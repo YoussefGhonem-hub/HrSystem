@@ -12,13 +12,8 @@ public class DeleteGoalCommandValidator : AbstractValidator<DeleteGoalCommand>
     {
         _context = context;
 
+        // A missing goal (or one of another organization or branch) is the handler's 404, like every other delete.
         RuleFor(x => x.Id)
-            .NotEmpty().WithMessage("Goal ID is required")
-            .MustAsync(GoalExists).WithMessage("Goal does not exist");
-    }
-
-    private async Task<bool> GoalExists(Guid goalId, CancellationToken cancellationToken)
-    {
-        return await _context.Goals.AnyAsync(g => g.Id == goalId, cancellationToken);
+            .NotEmpty().WithMessage("Goal ID is required");
     }
 }
