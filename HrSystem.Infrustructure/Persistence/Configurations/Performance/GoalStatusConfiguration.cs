@@ -34,6 +34,9 @@ public class GoalStatusConfiguration : IEntityTypeConfiguration<GoalStatus>
         builder.Property(x => x.DescriptionEn)
             .HasMaxLength(500);
 
+        builder.Property(x => x.ColorCode)
+            .HasMaxLength(20);
+
         builder.Property(x => x.DisplayOrder)
             .IsRequired();
 

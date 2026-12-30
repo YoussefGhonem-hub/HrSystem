@@ -90,7 +90,6 @@ public sealed class ModelTests
     }
 
     [Fact]
-    [Trait(KnownFailure.Name, "true"), Trait(KnownFailure.Phase, "P3")]
     public void Model_No_Entity_Has_More_Than_One_Configuration()
     {
         var configType = typeof(IEntityTypeConfiguration<>);
