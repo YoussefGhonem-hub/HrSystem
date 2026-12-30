@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Users.Commands.ActivateAccount;
 using HrSystem.Application.Features.Users.Commands.ChangeMyPassword;
 using HrSystem.Application.Features.Users.Commands.ChangeUserRole;
@@ -21,7 +22,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace HrSystem.API.Controllers;
 
 [Route("api/[controller]")]
-[Authorize(Roles = RoleNames.SuperAdmin + "," + RoleNames.OrganizationAdmin + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist)]
+[Authorize]
 public class UsersController : APIBaseController
 {
     private readonly ISender _mediator;
@@ -37,6 +38,7 @@ public class UsersController : APIBaseController
     /// Create a user with roles scoped to specific branches
     /// </summary>
     [HttpPost]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> CreateUser([FromBody] CreateUserWithBranchRolesCommand command)
     {
         var result = await _mediator.Send(command);
@@ -51,6 +53,7 @@ public class UsersController : APIBaseController
     /// Get a paginated list of users with optional filters
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> GetUsers(
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
@@ -83,6 +86,7 @@ public class UsersController : APIBaseController
     /// Get user by id
     /// </summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> GetUserById(Guid id)
     {
         var result = await _mediator.Send(new GetUserByIdQuery(id));
@@ -96,6 +100,7 @@ public class UsersController : APIBaseController
     /// Update user basic information
     /// </summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateUser(Guid id, [FromBody] UpdateUserCommand command)
     {
         if (id != command.Id)
@@ -114,6 +119,7 @@ public class UsersController : APIBaseController
     /// Deactivate user account
     /// </summary>
     [HttpPost("{id:guid}/deactivate")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> DeactivateAccount(Guid id)
     {
         var result = await _mediator.Send(new DeactivateAccountCommand(id));
@@ -127,6 +133,7 @@ public class UsersController : APIBaseController
     /// Activate user account
     /// </summary>
     [HttpPost("{id:guid}/activate")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> ActivateAccount(Guid id)
     {
         var result = await _mediator.Send(new ActivateAccountCommand(id));
@@ -140,6 +147,7 @@ public class UsersController : APIBaseController
     /// Change user roles for a specific branch
     /// </summary>
     [HttpPut("{id:guid}/roles")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> ChangeUserRole(Guid id, [FromBody] ChangeUserRoleCommand command)
     {
         if (id != command.UserId)
@@ -158,7 +166,7 @@ public class UsersController : APIBaseController
     /// Get account settings for a specific user
     /// </summary>
     [HttpGet("{id:guid}/account-settings")]
-    [Authorize(Roles = RoleNames.SuperAdmin + "," + RoleNames.OrganizationAdmin + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist)]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetAccountSettings(Guid id)
     {
         var result = await _mediator.Send(new GetAccountSettingsQuery(id));
@@ -172,7 +180,7 @@ public class UsersController : APIBaseController
     /// Update account settings (username, email, status)
     /// </summary>
     [HttpPut("{id:guid}/account-settings")]
-    [Authorize(Roles = RoleNames.SuperAdmin + "," + RoleNames.OrganizationAdmin + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist)]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateAccountSettings(Guid id, [FromBody] UpdateAccountSettingsCommand command)
     {
         if (id != command.UserId)
@@ -191,7 +199,7 @@ public class UsersController : APIBaseController
     /// Reset user password (Admin action)
     /// </summary>
     [HttpPost("{id:guid}/reset-password")]
-    [Authorize(Roles = RoleNames.SuperAdmin + "," + RoleNames.OrganizationAdmin + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist)]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> ResetUserPassword(Guid id, [FromBody] ResetUserPasswordCommand command)
     {
         if (id != command.UserId)
@@ -210,7 +218,7 @@ public class UsersController : APIBaseController
     /// Change the current user's own password (self-service — any authenticated user)
     /// </summary>
     [HttpPost("me/change-password")]
-    [Authorize]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> ChangeMyPassword([FromBody] ChangeMyPasswordCommand command)
     {
         var result = await _mediator.Send(command);
@@ -224,7 +232,7 @@ public class UsersController : APIBaseController
     /// Get roles for the current logged-in user
     /// </summary>
     [HttpGet("me/roles")]
-    [Authorize]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyRoles()
     {
         var result = await _mediator.Send(new GetMyRolesQuery());

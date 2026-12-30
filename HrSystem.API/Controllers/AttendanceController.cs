@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Attendance.Commands.CheckInOut;
 using HrSystem.Application.Features.Attendance.Commands.CreateAttendance;
 using HrSystem.Application.Features.Attendance.Commands.CreateCheckInPoint;
@@ -39,6 +40,7 @@ public class AttendanceController : APIBaseController
     /// Get a paginated list of attendance records with filters and sorting
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetAttendance(
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
@@ -77,6 +79,7 @@ public class AttendanceController : APIBaseController
     /// Alias: Attendance history with filters and pagination
     /// </summary>
     [HttpGet("history")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetAttendanceHistory(
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
@@ -115,6 +118,7 @@ public class AttendanceController : APIBaseController
     /// Get attendance dashboard statistics for a date (defaults to today)
     /// </summary>
     [HttpGet("dashboard")]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetAttendanceDashboard([FromQuery] DateTime? date = null)
     {
         var result = await _mediator.Send(new GetAttendanceDashboardQuery(date));
@@ -129,6 +133,7 @@ public class AttendanceController : APIBaseController
     /// Get attendance record by ID
     /// </summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetAttendanceById(Guid id)
     {
         var query = new GetAttendanceByIdQuery(id);
@@ -144,6 +149,7 @@ public class AttendanceController : APIBaseController
     /// Create a new attendance record
     /// </summary>
     [HttpPost]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> CreateAttendance([FromBody] CreateAttendanceCommand command)
     {
         var result = await _mediator.Send(command);
@@ -158,6 +164,7 @@ public class AttendanceController : APIBaseController
     /// Update an existing attendance record
     /// </summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpdateAttendance(Guid id, [FromBody] UpdateAttendanceCommand command)
     {
         if (id != command.Id)
@@ -177,6 +184,7 @@ public class AttendanceController : APIBaseController
     /// Delete an attendance record (soft delete)
     /// </summary>
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> DeleteAttendance(Guid id)
     {
         var command = new DeleteAttendanceCommand(id);
@@ -192,6 +200,7 @@ public class AttendanceController : APIBaseController
     /// Enroll biometric template for an employee (HR or owner)
     /// </summary>
     [HttpPost("biometrics/enroll")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> EnrollBiometric([FromBody] EnrollEmployeeBiometricCommand command)
     {
         var result = await _mediator.Send(command);
@@ -206,6 +215,7 @@ public class AttendanceController : APIBaseController
     /// Verify biometric and record attendance (check-in/out)
     /// </summary>
     [HttpPost("biometrics/verify")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> VerifyBiometric([FromBody] VerifyBiometricAttendanceCommand command)
     {
         var result = await _mediator.Send(command);
@@ -225,6 +235,7 @@ public class AttendanceController : APIBaseController
     /// Validates against branch settings and check-in points (geofencing).
     /// </summary>
     [HttpPost("check")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> CheckInOut([FromBody] CheckInOutCommand command)
     {
         var result = await _mediator.Send(command);
@@ -240,7 +251,7 @@ public class AttendanceController : APIBaseController
     /// Request only needs EmployeeId, PunchType, and EventDateTime.
     /// </summary>
     [HttpPost("quick-check")]
-    [Authorize(Roles = RoleNames.HRManager + "," + RoleNames.HRSpecialist + "," + RoleNames.OrganizationAdmin)]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> QuickCheckInOut([FromBody] QuickCheckInOutCommand command)
     {
         var result = await _mediator.Send(command);
@@ -260,6 +271,7 @@ public class AttendanceController : APIBaseController
     /// Returns defaults if no settings have been configured yet.
     /// </summary>
     [HttpGet("branches/{branchId:guid}/settings")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetBranchAttendanceSetting(Guid branchId)
     {
         var result = await _mediator.Send(new GetBranchAttendanceSettingQuery(branchId));
@@ -276,6 +288,7 @@ public class AttendanceController : APIBaseController
     /// geofencing, auto-checkout, and other attendance rules.
     /// </summary>
     [HttpPut("branches/{branchId:guid}/settings")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpsertBranchAttendanceSetting(
         Guid branchId, [FromBody] UpsertBranchAttendanceSettingCommand command)
     {
@@ -298,6 +311,7 @@ public class AttendanceController : APIBaseController
     /// Get all check-in/check-out points for a branch.
     /// </summary>
     [HttpGet("branches/{branchId:guid}/check-in-points")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetBranchCheckInPoints(Guid branchId)
     {
         var result = await _mediator.Send(new GetBranchCheckInPointsQuery(branchId));
@@ -312,6 +326,7 @@ public class AttendanceController : APIBaseController
     /// Add a check-in/check-out point (GPS location) to a branch.
     /// </summary>
     [HttpPost("branches/{branchId:guid}/check-in-points")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> CreateCheckInPoint(
         Guid branchId, [FromBody] CreateCheckInPointCommand command)
     {
@@ -330,6 +345,7 @@ public class AttendanceController : APIBaseController
     /// Update a check-in/check-out point.
     /// </summary>
     [HttpPut("check-in-points/{id:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateCheckInPoint(Guid id, [FromBody] UpdateCheckInPointCommand command)
     {
         if (id != command.Id)
@@ -347,6 +363,7 @@ public class AttendanceController : APIBaseController
     /// Delete a check-in/check-out point (soft delete).
     /// </summary>
     [HttpDelete("check-in-points/{id:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> DeleteCheckInPoint(Guid id)
     {
         var result = await _mediator.Send(new DeleteCheckInPointCommand(id));
@@ -367,6 +384,7 @@ public class AttendanceController : APIBaseController
     /// Supports .xlsx, .xls, and .csv formats.
     /// </summary>
     [HttpPost("branches/{branchId:guid}/import")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> ImportAttendanceExcel(
         Guid branchId,
         IFormFile file,

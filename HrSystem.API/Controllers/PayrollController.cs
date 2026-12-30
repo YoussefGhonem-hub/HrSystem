@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
 using HrSystem.Application.Features.Payroll.Commands.CreateBankExportProfile;
 using HrSystem.Application.Features.Payroll.Commands.DeleteBankExportProfile;
@@ -48,7 +49,7 @@ public class PayrollController : APIBaseController
     /// Only HR Managers and Admins can generate payslips.
     /// </summary>
     [HttpPost("generate-payslips")]
-    [Authorize(Roles = "HRManager,OrganizationAdmin,SuperAdmin")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GeneratePayslips([FromBody] GeneratePayslipsCommand command)
     {
         var result = await _mediator.Send(command);
@@ -64,7 +65,7 @@ public class PayrollController : APIBaseController
     /// payroll cycle settings (calendar month, custom cut-off, bi-weekly or weekly).
     /// </summary>
     [HttpGet("pay-periods")]
-    [Authorize(Roles = "HRManager,HRSpecialist,OrganizationAdmin,SuperAdmin")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> GetPayPeriods([FromQuery] int month, [FromQuery] int year)
     {
         var result = await _mediator.Send(new GetPayPeriodsQuery(month, year));
@@ -80,7 +81,7 @@ public class PayrollController : APIBaseController
     /// Only HR Managers and Admins can delete payslips.
     /// </summary>
     [HttpDelete("delete-payslips")]
-    [Authorize(Roles = "HRManager,OrganizationAdmin,SuperAdmin")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> DeletePayslips([FromQuery] int month, [FromQuery] int year, [FromQuery] Guid? employeeId = null)
     {
         var command = new DeletePayslipsCommand(month, year, employeeId);
@@ -96,6 +97,7 @@ public class PayrollController : APIBaseController
     /// Configure payroll settings (salary, allowances, deductions, payment method) for a specific employee
     /// </summary>
     [HttpPost("employees/{employeeId:guid}/configuration")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> ConfigureEmployeePayroll(Guid employeeId, [FromBody] ConfigureEmployeePayrollCommand command)
     {
         if (employeeId != command.EmployeeId)
@@ -115,6 +117,7 @@ public class PayrollController : APIBaseController
     /// Get transfer/payment details for the currently logged-in user
     /// </summary>
     [HttpGet("my-payment-details")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyPaymentDetails([FromQuery] int? year = null, [FromQuery] int? month = null)
     {
         var result = await _mediator.Send(new GetMyPaymentDetailsQuery(year, month));
@@ -130,7 +133,7 @@ public class PayrollController : APIBaseController
     /// HR/Admin roles only.
     /// </summary>
     [HttpGet("employees/{employeeId:guid}/transfer-method")]
-    [Authorize(Roles = "HRManager,HRSpecialist,OrganizationAdmin,SuperAdmin")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetEmployeeTransferMethod(
         Guid employeeId,
         [FromQuery] int? year = null,
@@ -148,6 +151,7 @@ public class PayrollController : APIBaseController
     /// Get salary breakdown (earnings, deductions, totals) for current or given month
     /// </summary>
     [HttpGet("my-salary-breakdown")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMySalaryBreakdown([FromQuery] int? year = null, [FromQuery] int? month = null)
     {
         var result = await _mediator.Send(new GetMySalaryBreakdownQuery(year, month));
@@ -162,6 +166,7 @@ public class PayrollController : APIBaseController
     /// Get only net salary and current month paid status for the logged-in user
     /// </summary>
     [HttpGet("my-net-salary")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyNetSalaryStatus([FromQuery] int? year = null, [FromQuery] int? month = null)
     {
         var result = await _mediator.Send(new GetMyNetSalaryStatusQuery(year, month));
@@ -176,6 +181,7 @@ public class PayrollController : APIBaseController
     /// Get gross and net salary for the currently logged-in user
     /// </summary>
     [HttpGet("my-salary")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMySalary([FromQuery] int? year = null, [FromQuery] int? month = null)
     {
         var result = await _mediator.Send(new GetMySalarySummaryQuery(year, month));
@@ -191,6 +197,7 @@ public class PayrollController : APIBaseController
     /// - HR/Admin can filter by employee; others restricted to own data
     /// </summary>
     [HttpGet("history")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetPayslipsHistory(
         [FromQuery] Guid? employeeId = null,
         [FromQuery] int? year = null,
@@ -225,6 +232,7 @@ public class PayrollController : APIBaseController
     /// Get aggregated payroll summary (employees paid, gross, deductions, net)
     /// </summary>
     [HttpGet("summary")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetPayrollSummary([FromQuery] int? year = null, [FromQuery] int? month = null)
     {
         var result = await _mediator.Send(new GetPayrollSummaryQuery(year, month));
@@ -250,6 +258,7 @@ public class PayrollController : APIBaseController
     /// <param name="sortBy">Sort by field (DepartmentName, EmployeeCount, GrossSalary, NetSalary, Status)</param>
     /// <param name="sortDescending">Sort descending</param>
     [HttpGet("overview")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetPayrollOverview(
         [FromQuery] int month,
         [FromQuery] int year,
@@ -297,6 +306,7 @@ public class PayrollController : APIBaseController
     /// <param name="sortBy">Sort by field (EmployeeCode, EmployeeName, Department, GrossSalary, NetSalary, Status)</param>
     /// <param name="sortDescending">Sort descending</param>
     [HttpGet("payslips")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetPayslips(
         [FromQuery] int month,
         [FromQuery] int year,
@@ -344,6 +354,7 @@ public class PayrollController : APIBaseController
     /// <param name="pageNumber">Page number (default: 1)</param>
     /// <param name="pageSize">Page size (default: 10)</param>
     [HttpGet("payroll-history")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetPayrollHistory(
         [FromQuery] int? year = null,
         [FromQuery] int? month = null,
@@ -380,6 +391,7 @@ public class PayrollController : APIBaseController
     /// Get loans list for the currently logged-in user
     /// </summary>
     [HttpGet("my-loans")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyLoans([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
     {
         var result = await _mediator.Send(new GetMyLoansQuery(pageNumber, pageSize));
@@ -394,6 +406,7 @@ public class PayrollController : APIBaseController
     /// Get loan details for the currently logged-in user
     /// </summary>
     [HttpGet("my-loans/{loanId:guid}")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyLoanDetails(Guid loanId)
     {
         var result = await _mediator.Send(new GetMyLoanDetailsQuery(loanId));
@@ -408,6 +421,7 @@ public class PayrollController : APIBaseController
     /// Get payslips list for the currently logged-in user
     /// </summary>
     [HttpGet("my-payslips")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyPayslips(
         [FromQuery] int? year = null,
         [FromQuery] int pageNumber = 1,
@@ -425,6 +439,7 @@ public class PayrollController : APIBaseController
     /// Get payslip full details for the currently logged-in user
     /// </summary>
     [HttpGet("my-payslips/{payslipId:guid}")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyPayslipDetails(Guid payslipId)
     {
         var result = await _mediator.Send(new GetMyPayslipDetailsQuery(payslipId));
@@ -439,6 +454,7 @@ public class PayrollController : APIBaseController
     /// Get full payslip details for HR/Admin - can view any employee's payslip
     /// </summary>
     [HttpGet("payslips/{payslipId:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetPayslipDetails(Guid payslipId)
     {
         var result = await _mediator.Send(new GetPayslipDetailsQuery(payslipId));
@@ -453,6 +469,7 @@ public class PayrollController : APIBaseController
     /// Generate and download PDF for a specific payslip
     /// </summary>
     [HttpGet("payslips/{payslipId:guid}/pdf")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GeneratePayslipPdf(Guid payslipId)
     {
         var result = await _mediator.Send(new GeneratePayslipPdfQuery(payslipId));
@@ -468,6 +485,7 @@ public class PayrollController : APIBaseController
     /// Uses the specified bank export profile, or the default profile if none specified.
     /// </summary>
     [HttpGet("export-bank-file")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> ExportBankFile([FromQuery] int month, [FromQuery] int year, [FromQuery] Guid? profileId)
     {
         var result = await _mediator.Send(new ExportBankFileQuery(month, year, profileId));
@@ -487,6 +505,7 @@ public class PayrollController : APIBaseController
     /// Mark payslips as paid for a given month/year. Optionally specify payslip IDs to mark specific ones.
     /// </summary>
     [HttpPost("mark-as-paid")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> MarkPayslipsAsPaid([FromBody] MarkPayslipsAsPaidCommand command)
     {
         var result = await _mediator.Send(command);
@@ -505,6 +524,7 @@ public class PayrollController : APIBaseController
     /// Get all bank export profiles.
     /// </summary>
     [HttpGet("bank-export-profiles")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetBankExportProfiles()
     {
         var result = await _mediator.Send(new GetBankExportProfilesQuery());
@@ -518,6 +538,7 @@ public class PayrollController : APIBaseController
     /// Create a new bank export profile.
     /// </summary>
     [HttpPost("bank-export-profiles")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> CreateBankExportProfile([FromBody] CreateBankExportProfileCommand command)
     {
         var result = await _mediator.Send(command);
@@ -531,6 +552,7 @@ public class PayrollController : APIBaseController
     /// Update an existing bank export profile.
     /// </summary>
     [HttpPut("bank-export-profiles/{id:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateBankExportProfile(Guid id, [FromBody] UpdateBankExportProfileCommand command)
     {
         if (id != command.Id)
@@ -547,6 +569,7 @@ public class PayrollController : APIBaseController
     /// Delete a bank export profile.
     /// </summary>
     [HttpDelete("bank-export-profiles/{id:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> DeleteBankExportProfile(Guid id)
     {
         var result = await _mediator.Send(new DeleteBankExportProfileCommand(id));
@@ -561,6 +584,7 @@ public class PayrollController : APIBaseController
     /// When exporting, data will be filled into this template instead of generating from scratch.
     /// </summary>
     [HttpPost("bank-export-profiles/{id:guid}/template")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UploadBankProfileTemplate(Guid id, IFormFile templateFile)
     {
         var result = await _mediator.Send(new UploadBankProfileTemplateCommand(id, templateFile));

@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Lookups.Queries.GetAttendanceStatuses;
 using HrSystem.Application.Features.Lookups.Queries.GetContractTypes;
 using HrSystem.Application.Features.Lookups.Queries.GetRolesLookup;
@@ -46,6 +47,7 @@ public class LookupsController : APIBaseController
     /// Get master request types (categories) for dropdowns
     /// </summary>
     [HttpGet("request-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetRequestTypes([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetRequestTypesLookupQuery(includeInactive));
@@ -56,6 +58,7 @@ public class LookupsController : APIBaseController
     /// Get vacation request sub-types for dropdowns
     /// </summary>
     [HttpGet("vacation-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetVacationTypes([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetVacationTypesLookupQuery(includeInactive));
@@ -66,6 +69,7 @@ public class LookupsController : APIBaseController
     /// Get training request sub-types for dropdowns
     /// </summary>
     [HttpGet("training-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetTrainingTypes([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetTrainingTypesLookupQuery(includeInactive));
@@ -76,6 +80,7 @@ public class LookupsController : APIBaseController
     /// Get personal request sub-types for dropdowns
     /// </summary>
     [HttpGet("personal-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetPersonalTypes([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetPersonalTypesLookupQuery(includeInactive));
@@ -86,6 +91,7 @@ public class LookupsController : APIBaseController
     /// Get permission request sub-types for dropdowns
     /// </summary>
     [HttpGet("permission-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetPermissionTypes([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetPermissionTypesLookupQuery(includeInactive));
@@ -96,6 +102,7 @@ public class LookupsController : APIBaseController
     /// Get overtime request sub-types for dropdowns
     /// </summary>
     [HttpGet("overtime-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetOvertimeTypes([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetOvertimeTypesLookupQuery(includeInactive));
@@ -106,6 +113,7 @@ public class LookupsController : APIBaseController
     /// Get miscellaneous request sub-types for dropdowns
     /// </summary>
     [HttpGet("miscellaneous-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMiscellaneousTypes([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetMiscellaneousTypesLookupQuery(includeInactive));
@@ -116,6 +124,7 @@ public class LookupsController : APIBaseController
     /// Get feedback request sub-types for dropdowns
     /// </summary>
     [HttpGet("feedback-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetFeedbackTypes([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetFeedbackTypesLookupQuery(includeInactive));
@@ -126,6 +135,7 @@ public class LookupsController : APIBaseController
     /// Get attendance correction request sub-types for dropdowns.
     /// </summary>
     [HttpGet("attendance-correction-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetAttendanceCorrectionTypes([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetAttendanceCorrectionTypesLookupQuery(includeInactive));
@@ -140,6 +150,7 @@ public class LookupsController : APIBaseController
     /// Get all active review types for dropdown
     /// </summary>
     [HttpGet("review-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetReviewTypes()
     {
         var result = await _mediator.Send(new GetReviewTypesQuery());
@@ -150,6 +161,7 @@ public class LookupsController : APIBaseController
     /// Get all active review statuses for dropdown
     /// </summary>
     [HttpGet("review-statuses")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetReviewStatuses()
     {
         var result = await _mediator.Send(new GetReviewStatusesQuery());
@@ -160,6 +172,7 @@ public class LookupsController : APIBaseController
     /// Get all active goal statuses for dropdown
     /// </summary>
     [HttpGet("goal-statuses")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetGoalStatuses()
     {
         var result = await _mediator.Send(new GetGoalStatusesQuery());
@@ -170,6 +183,7 @@ public class LookupsController : APIBaseController
     /// Get all active goal priorities for dropdown
     /// </summary>
     [HttpGet("goal-priorities")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetGoalPriorities()
     {
         var result = await _mediator.Send(new GetGoalPrioritiesQuery());
@@ -184,6 +198,7 @@ public class LookupsController : APIBaseController
     /// Get all active attendance statuses for dropdown
     /// </summary>
     [HttpGet("attendance-statuses")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetAttendanceStatuses()
     {
         var result = await _mediator.Send(new GetAttendanceStatusesQuery());
@@ -198,6 +213,7 @@ public class LookupsController : APIBaseController
     /// Get assignable roles for dropdown
     /// </summary>
     [HttpGet("roles")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetRoles()
     {
         var result = await _mediator.Send(new GetRolesLookupQuery());
@@ -208,6 +224,7 @@ public class LookupsController : APIBaseController
     /// Get all active contract types for dropdown
     /// </summary>
     [HttpGet("contract-types")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetContractTypes()
     {
         var result = await _mediator.Send(new GetContractTypesQuery());
@@ -218,6 +235,7 @@ public class LookupsController : APIBaseController
     /// Get all active branches for dropdown
     /// </summary>
     [HttpGet("branches")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetBranches()
     {
         var result = await _mediator.Send(new GetBranchLookupQuery());
@@ -228,6 +246,7 @@ public class LookupsController : APIBaseController
     /// Get all departments (non-paginated) for dropdown
     /// </summary>
     [HttpGet("departments")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetDepartments()
     {
         var result = await _mediator.Send(new GetDepartmentLookupQuery());
@@ -238,6 +257,7 @@ public class LookupsController : APIBaseController
     /// Get all job titles (non-paginated) for dropdown
     /// </summary>
     [HttpGet("job-titles")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetJobTitles()
     {
         var result = await _mediator.Send(new GetJobTitlesLookupQuery());
@@ -248,6 +268,7 @@ public class LookupsController : APIBaseController
     /// Get all active genders for dropdown
     /// </summary>
     [HttpGet("genders")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetGenders()
     {
         var result = await _mediator.Send(new GetGendersQuery());
@@ -258,6 +279,7 @@ public class LookupsController : APIBaseController
     /// Get all active marital statuses for dropdown
     /// </summary>
     [HttpGet("marital-statuses")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMaritalStatuses()
     {
         var result = await _mediator.Send(new GetMaritalStatusesQuery());
@@ -268,6 +290,7 @@ public class LookupsController : APIBaseController
     /// Get all active employee statuses for dropdown
     /// </summary>
     [HttpGet("employee-statuses")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetEmployeeStatuses()
     {
         var result = await _mediator.Send(new GetEmployeeStatusesQuery());
@@ -282,6 +305,7 @@ public class LookupsController : APIBaseController
     /// Get all active payroll statuses for dropdown
     /// </summary>
     [HttpGet("payroll-statuses")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetPayrollStatuses()
     {
         var result = await _mediator.Send(new GetPayrollStatusesQuery());
@@ -296,6 +320,7 @@ public class LookupsController : APIBaseController
     /// Get all active invoice statuses for dropdown
     /// </summary>
     [HttpGet("invoice-statuses")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetInvoiceStatuses()
     {
         var result = await _mediator.Send(new GetInvoiceStatusesQuery());
@@ -306,6 +331,7 @@ public class LookupsController : APIBaseController
     /// Get all active countries for dropdown
     /// </summary>
     [HttpGet("countries")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetCountries()
     {
         var result = await _mediator.Send(new GetCountriesQuery());
@@ -320,7 +346,7 @@ public class LookupsController : APIBaseController
     /// Get all employees (non-paginated) for dropdowns
     /// </summary>
     [HttpGet("employees")]
-    [Authorize(Roles = RoleNames.SuperAdmin + "," + RoleNames.OrganizationAdmin + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist + "," + RoleNames.DepartmentManager)]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetEmployees()
     {
         var result = await _mediator.Send(new GetEmployeesLookupQuery());
@@ -331,7 +357,7 @@ public class LookupsController : APIBaseController
     /// Get all direct managers (non-paginated) for dropdowns
     /// </summary>
     [HttpGet("directmanagers")]
-    [Authorize(Roles = RoleNames.SuperAdmin + "," + RoleNames.OrganizationAdmin + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist + "," + RoleNames.DepartmentManager)]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetDirectManagers()
     {
         var result = await _mediator.Send(new GetDirectManagersLookupQuery());

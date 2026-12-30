@@ -1,3 +1,4 @@
+using HrSystem.API.Authorization;
 using System;
 using System.Collections.Generic;
 using HrSystem.API.Controllers.Shared;
@@ -10,8 +11,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace HrSystem.API.Controllers;
 
-[Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
 [Route("api/employee-request-limits")]
+[Authorize(Policy = Policies.HrStaff)]
 public class EmployeeRequestLimitsController : APIBaseController
 {
     private readonly ISender _mediator;

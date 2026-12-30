@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Performance.KPIs.Commands.CreateKPI;
 using HrSystem.Application.Features.Performance.KPIs.Commands.DeleteKPI;
 using HrSystem.Application.Features.Performance.KPIs.Commands.UpdateKPI;
@@ -25,6 +26,7 @@ public class KPIsController : APIBaseController
     /// Get a paginated list of KPIs with filters and sorting
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetKPIs(
         [FromQuery] string? searchTerm = null,
         [FromQuery] string? category = null,
@@ -59,6 +61,7 @@ public class KPIsController : APIBaseController
     /// Get KPI by ID
     /// </summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetKPIById(Guid id)
     {
         var query = new GetKPIByIdQuery(id);
@@ -74,6 +77,7 @@ public class KPIsController : APIBaseController
     /// Create a new KPI
     /// </summary>
     [HttpPost]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> CreateKPI([FromBody] CreateKPICommand command)
     {
         var result = await _mediator.Send(command);
@@ -88,6 +92,7 @@ public class KPIsController : APIBaseController
     /// Update an existing KPI
     /// </summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> UpdateKPI(Guid id, [FromBody] UpdateKPICommand command)
     {
         if (id != command.Id)
@@ -107,6 +112,7 @@ public class KPIsController : APIBaseController
     /// Delete a KPI (soft delete)
     /// </summary>
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> DeleteKPI(Guid id)
     {
         var command = new DeleteKPICommand(id);

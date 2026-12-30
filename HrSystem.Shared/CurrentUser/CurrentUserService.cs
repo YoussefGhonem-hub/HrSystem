@@ -1,7 +1,6 @@
 ﻿using HrSystem.Shared.Constants;
 using HrSystem.Shared.Extensions;
 using Microsoft.AspNetCore.Http;
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 
 namespace HrSystem.Shared.CurrentUser;
@@ -185,44 +184,17 @@ public static class CurrentUser
         }
     }
 
+    /// <summary>
+    /// A claim of the authenticated principal. Claims are never read from the raw Authorization header:
+    /// that token is unvalidated, so anyone could forge the user, tenant, branch or roles (SEC-02).
+    /// </summary>
     public static string? GetClaimValue(string key)
     {
         var principal = HttpContextAccessor?.HttpContext?.User;
-        if (principal?.Identity is { IsAuthenticated: true })
-        {
-            var value = principal.Claims.FirstOrDefault(c => c.Type == key)?.Value;
-            if (!string.IsNullOrEmpty(value)) return value;
-        }
+        if (principal?.Identity is not { IsAuthenticated: true }) return null;
 
-        // Fallback to raw JWT if claim not present on principal
-        var jwt = GetRawToken();
-        return jwt?.Claims.FirstOrDefault(c => c.Type == key)?.Value;
-    }
-
-    public static JwtSecurityToken? GetRawToken()
-    {
-        var http = HttpContextAccessor?.HttpContext;
-        if (http is null) return null;
-
-        const string cacheKey = "__CurrentUserRawJwt__";
-        if (http.Items.TryGetValue(cacheKey, out var cached) && cached is JwtSecurityToken jt)
-            return jt;
-
-        var header = http.Request.Headers.Authorization.FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(header)) return null;
-
-        var bearer = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? header[7..].Trim()
-            : header.Trim();
-
-        if (string.IsNullOrEmpty(bearer)) return null;
-
-        var handler = new JwtSecurityTokenHandler();
-        if (!handler.CanReadToken(bearer)) return null;
-
-        var token = handler.ReadToken(bearer) as JwtSecurityToken;
-        if (token != null) http.Items[cacheKey] = token;
-        return token;
+        var value = principal.Claims.FirstOrDefault(c => c.Type == key)?.Value;
+        return string.IsNullOrEmpty(value) ? null : value;
     }
 
     private static List<string> GetRoles()
@@ -247,26 +219,6 @@ public static class CurrentUser
                 if (arr is { Count: > 0 }) roles.AddRange(arr);
             }
             catch { /* ignore malformed */ }
-        }
-
-        // Fallback to raw token for any additional roles
-        var jwt = GetRawToken();
-        if (jwt != null)
-        {
-            roles.AddRange(jwt.Claims
-                .Where(c => c.Type == RoleClaim || c.Type == "role")
-                .Select(c => c.Value));
-
-            var jwtRolesJson = jwt.Claims.FirstOrDefault(c => c.Type == RolesArrayClaim)?.Value;
-            if (!string.IsNullOrEmpty(jwtRolesJson))
-            {
-                try
-                {
-                    var arr = jwtRolesJson.Deserialized<List<string>>();
-                    if (arr is { Count: > 0 }) roles.AddRange(arr);
-                }
-                catch { /* ignore malformed */ }
-            }
         }
 
         return roles
@@ -299,13 +251,6 @@ public static class CurrentUser
         var principal = HttpContextAccessor!.HttpContext!.User;
 
         var auds = principal.Claims.Where(c => c.Type == AudienceClaim).Select(c => c.Value).ToList();
-        if (auds.Count == 0)
-        {
-            var jwt = GetRawToken();
-            if (jwt != null)
-                auds = jwt.Claims.Where(c => c.Type == AudienceClaim).Select(c => c.Value).ToList();
-        }
-
         if (auds.Count == 0) return new();
 
         // aud may be a single string or a JSON array
@@ -329,16 +274,5 @@ public static class CurrentUser
     {
         var raw = GetClaimValue(OrganizationIdClaim) ?? GetClaimValue("OrganizationId");
         return Guid.TryParse(raw, out var orgId) ? orgId : null;
-    }
-
-    // Manual token parsing helper
-    public static string GetClaimValue(string token, string key)
-    {
-        if (string.IsNullOrWhiteSpace(token)) return string.Empty;
-        var handler = new JwtSecurityTokenHandler();
-        if (!handler.CanReadToken(token)) return string.Empty;
-
-        var jwt = handler.ReadToken(token) as JwtSecurityToken;
-        return jwt?.Claims.FirstOrDefault(c => c.Type == key)?.Value ?? string.Empty;
     }
 }

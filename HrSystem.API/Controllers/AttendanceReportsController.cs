@@ -1,3 +1,4 @@
+using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Attendance.Queries.Reports;
 using HrSystem.Shared.Constants;
@@ -30,11 +31,7 @@ public class AttendanceReportsController : APIBaseController
     /// Defaults to today when <paramref name="date"/> is not provided.
     /// </summary>
     [HttpGet("daily")]
-    [Authorize(Roles =
-        RoleNames.HRManager + "," +
-        RoleNames.HRSpecialist + "," +
-        RoleNames.DepartmentManager + "," +
-        RoleNames.OrganizationAdmin)]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetDailyAttendanceReport(
         [FromQuery] DateTime? date = null,
         [FromQuery] Guid? departmentId = null,
@@ -74,11 +71,7 @@ public class AttendanceReportsController : APIBaseController
     /// Full monthly attendance performance summary per employee.
     /// </summary>
     [HttpGet("monthly-summary")]
-    [Authorize(Roles =
-        RoleNames.HRManager + "," +
-        RoleNames.HRSpecialist + "," +
-        RoleNames.DepartmentManager + "," +
-        RoleNames.OrganizationAdmin)]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetMonthlyAttendanceSummaryReport(
         [FromQuery] int? month = null,
         [FromQuery] int? year = null,
@@ -125,7 +118,7 @@ public class AttendanceReportsController : APIBaseController
     /// Restricted to Payroll team (HRManager / OrganizationAdmin).
     /// </summary>
     [HttpGet("payroll")]
-    [Authorize(Roles = RoleNames.HRManager + "," + RoleNames.OrganizationAdmin)]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetPayrollAttendanceReport(
         [FromQuery] int? month = null,
         [FromQuery] int? year = null,
@@ -171,11 +164,7 @@ public class AttendanceReportsController : APIBaseController
     /// Late arrivals report with per-employee punctuality trends.
     /// </summary>
     [HttpGet("late-arrivals")]
-    [Authorize(Roles =
-        RoleNames.HRManager + "," +
-        RoleNames.HRSpecialist + "," +
-        RoleNames.DepartmentManager + "," +
-        RoleNames.OrganizationAdmin)]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetLateArrivalsReport(
         [FromQuery] DateTime? fromDate = null,
         [FromQuery] DateTime? toDate = null,
@@ -220,7 +209,7 @@ public class AttendanceReportsController : APIBaseController
     /// Absenteeism report analyzing absence patterns, reasons, and risks.
     /// </summary>
     [HttpGet("absenteeism")]
-    [Authorize(Roles = RoleNames.HRManager + "," + RoleNames.OrganizationAdmin)]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetAbsenteeismReport(
         [FromQuery] DateTime? fromDate = null,
         [FromQuery] DateTime? toDate = null,
@@ -266,11 +255,7 @@ public class AttendanceReportsController : APIBaseController
     /// Overtime report tracking usage and cost impact per employee and department.
     /// </summary>
     [HttpGet("overtime")]
-    [Authorize(Roles =
-        RoleNames.HRManager + "," +
-        RoleNames.HRSpecialist + "," +
-        RoleNames.DepartmentManager + "," +
-        RoleNames.OrganizationAdmin)]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetOvertimeReport(
         [FromQuery] DateTime? fromDate = null,
         [FromQuery] DateTime? toDate = null,
@@ -316,7 +301,7 @@ public class AttendanceReportsController : APIBaseController
     /// Cross-department attendance comparison — attendance %, absent days, late instances, overtime.
     /// </summary>
     [HttpGet("departments")]
-    [Authorize(Roles = RoleNames.HRManager + "," + RoleNames.OrganizationAdmin)]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetDepartmentAttendanceReport(
         [FromQuery] DateTime? fromDate = null,
         [FromQuery] DateTime? toDate = null,

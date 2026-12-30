@@ -1,3 +1,4 @@
+using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.AuditLogs.Queries.GetAuditLogsList;
 using HrSystem.Shared.Constants;
@@ -11,7 +12,7 @@ namespace HrSystem.API.Controllers;
 /// Audit trail for employees, attendance records and organization settings.
 /// </summary>
 [Route("api/[controller]")]
-[Authorize(Roles = RoleNames.SuperAdmin + "," + RoleNames.OrganizationAdmin + "," + RoleNames.HRManager)]
+[Authorize(Policy = Policies.HrManagers)]
 public class AuditLogsController : APIBaseController
 {
     private readonly ISender _mediator;

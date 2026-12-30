@@ -1,4 +1,5 @@
 using HrSystem.Application;
+using HrSystem.API.Authorization;
 using HrSystem.API.Common.Localization;
 using HrSystem.API.Middleware;
 using HrSystem.Domain.Entities.Account;
@@ -26,6 +27,8 @@ builder.Services.AddControllers(options =>
 });
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
+// Role level of the permission matrix (PHASES_ROADMAP.md section 10). Controllers use Policies.*, not role strings.
+builder.Services.AddAuthorization(options => options.AddHrPolicies());
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IApiMessageLocalizer, ApiMessageLocalizer>();
 builder.Services.AddScoped<LocalizeApiResponseFilter>();

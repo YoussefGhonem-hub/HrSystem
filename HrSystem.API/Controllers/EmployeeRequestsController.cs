@@ -1,3 +1,4 @@
+using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Application.Features.EmployeeRequests.Commands.ApprovePermissionRequest;
@@ -45,8 +46,8 @@ using System.Linq;
 
 namespace HrSystem.API.Controllers;
 
-[Authorize(Roles = RoleNames.OrganizationAdmin + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist + "," + RoleNames.DepartmentManager + "," + RoleNames.Employee + ",Organization Admin,HR Manager,HR Specialist,Department Manager,Dept Manager,Manager Department")]
 [Route("api/[controller]")]
+[Authorize]
 public class EmployeeRequestsController : APIBaseController
 {
     private readonly ISender _mediator;
@@ -66,6 +67,7 @@ public class EmployeeRequestsController : APIBaseController
     /// A request reaches "Approved" only when BOTH manager AND HR have approved.
     /// </summary>
     [HttpGet("dashboard")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetDashboard(
         [FromQuery] string? requestTypeCode = null,
         [FromQuery] EmployeeRequestStatus? status = null,
@@ -97,8 +99,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// Requests overview cards and list for HR/manager dashboards (filters + statistics).
     /// </summary>
-    [Authorize(Roles = RoleNames.OrganizationAdmin + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist + "," + RoleNames.DepartmentManager + ",Organization Admin,HR Manager,HR Specialist,Department Manager,Dept Manager,Manager Department")]
     [HttpGet("overview")]
+    [Authorize(Policy = Policies.TenantStaff)]
     public async Task<IActionResult> GetRequestsOverview(
         [FromQuery] string? searchTerm = null,
         [FromQuery] string? requestTypeCode = null,
@@ -132,6 +134,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Includes type-specific detail (Vacation, Training, Permission, Overtime, Miscellaneous, Personal, Feedback).
     /// </summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetRequestDetail(Guid id)
     {
         var result = await _mediator.Send(new GetRequestDetailQuery(id));
@@ -142,8 +145,8 @@ public class EmployeeRequestsController : APIBaseController
     /// Manager approves or rejects any employee request.
     /// The request type is auto-detected. Request must be in Pending status.
     /// </summary>
-    [Authorize(Roles = RoleNames.DepartmentManager + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist + "," + RoleNames.OrganizationAdmin + ",Department Manager,Dept Manager,Manager Department,HR Manager,HR Specialist,Organization Admin")]
     [HttpPost("{requestId:guid}/manager-approval")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> ManagerApproveRequest(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -157,8 +160,8 @@ public class EmployeeRequestsController : APIBaseController
     /// HR approves or rejects any employee request (after manager approval).
     /// The request type is auto-detected. Request must be in ManagerApproved status.
     /// </summary>
-    [Authorize(Roles = RoleNames.HRManager + "," + RoleNames.HRSpecialist + "," + RoleNames.OrganizationAdmin + ",HR Manager,HR Specialist,Organization Admin")]
     [HttpPost("{requestId:guid}/hr-approval")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> HRApproveRequest(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -181,6 +184,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Returns the request types that are enabled for the user's branch (or the provided branchId).
     /// </summary>
     [HttpGet("available")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetAvailableRequests([FromQuery] Guid? branchId)
     {
         var resolvedBranchId = branchId ?? CurrentUser.BranchId;
@@ -197,6 +201,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Returns the current employee's submitted requests with optional filtering by type.
     /// </summary>
     [HttpGet("me")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetMyRequests([FromQuery] string? requestTypeCode)
     {
         var employeeId = CurrentUser.EmployeeId;
@@ -214,8 +219,8 @@ public class EmployeeRequestsController : APIBaseController
     /// Returns all requests for a specific employee with status statistics.
     /// Supports filtering by one or multiple request types, pagination, and sorts by created date descending.
     /// </summary>
-    [Authorize(Roles = RoleNames.OrganizationAdmin + "," + RoleNames.HRManager + "," + RoleNames.HRSpecialist + "," + RoleNames.DepartmentManager + ",Organization Admin,HR Manager,HR Specialist,Department Manager,Dept Manager,Manager Department")]
     [HttpGet("employee/{employeeId:guid}")]
+    [Authorize(Policy = Policies.TenantStaff)]
     public async Task<IActionResult> GetEmployeeRequests(
         Guid employeeId,
         [FromQuery] string? requestTypeCode = null,
@@ -253,6 +258,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Submits a new self-service request on behalf of the logged-in employee (or the provided employee Id for admins).
     /// </summary>
     [HttpPost]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitRequest([FromForm] SubmitEmployeeRequestDto request)
     {
         var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
@@ -285,8 +291,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// Updates the request settings for a branch. Restricted to SuperAdmin.
     /// </summary>
-    [Authorize(Roles = "SuperAdmin")]
     [HttpPut("branches/{branchId:guid}/settings")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpsertBranchSettings(
         Guid branchId,
         [FromBody] List<BranchRequestSettingPayload> settings)
@@ -300,6 +306,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Submits a vacation/leave request with type-specific details.
     /// </summary>
     [HttpPost("vacation")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitVacationRequest([FromForm] SubmitVacationRequestDto request)
     {
         var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
@@ -327,6 +334,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Submits a training request with type-specific details.
     /// </summary>
     [HttpPost("training")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitTrainingRequest([FromForm] SubmitTrainingRequestDto request)
     {
         var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
@@ -360,6 +368,7 @@ public class EmployeeRequestsController : APIBaseController
     /// This is hours-based and validates against monthly hour limits.
     /// </summary>
     [HttpPost("permission")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitPermissionRequest([FromForm] SubmitPermissionRequestDto request)
     {
         var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
@@ -388,6 +397,7 @@ public class EmployeeRequestsController : APIBaseController
     /// RequestTypeCode is AttendanceCorrection and subtype is resolved from AttendanceCorrectionTypeId.
     /// </summary>
     [HttpPost("attendance-correction")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitAttendanceCorrectionRequest([FromForm] SubmitAttendanceCorrectionRequestDto request)
     {
         var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
@@ -451,6 +461,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Useful for showing remaining hours before submitting a permission request.
     /// </summary>
     [HttpGet("permission/monthly-hours")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetMonthlyPermissionHours(
         [FromQuery] Guid permissionTypeId,
         [FromQuery] int? year,
@@ -478,6 +489,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Useful for displaying on the annual leaves balance page.
     /// </summary>
     [HttpGet("permission/balances")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetPermissionBalances(
         [FromQuery] int? year,
         [FromQuery] int? month)
@@ -498,8 +510,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// Manager approves or rejects a vacation request.
     /// </summary>
-    [Authorize(Roles = "DepartmentManager,HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("vacation/{requestId:guid}/manager-approval")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> ManagerApproveVacation(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -518,8 +530,8 @@ public class EmployeeRequestsController : APIBaseController
     /// HR approves or rejects a vacation request (after manager approval).
     /// Also updates employee's leave balance when approved.
     /// </summary>
-    [Authorize(Roles = "HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("vacation/{requestId:guid}/hr-approval")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> HRApproveVacation(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -543,6 +555,7 @@ public class EmployeeRequestsController : APIBaseController
     /// - HR Manager: Gets manager-approved requests waiting for HR approval
     /// </summary>
     [HttpGet("vacation")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetVacationRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? vacationTypeId = null,
@@ -573,6 +586,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get vacation request details by ID
     /// </summary>
     [HttpGet("vacation/{id:guid}")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetVacationRequestById(Guid id)
     {
         var result = await _mediator.Send(new GetVacationRequestByIdQuery(id));
@@ -583,7 +597,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch vacation summary (counts by status)
     /// </summary>
     [HttpGet("vacation/hr/summary")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrVacationSummary([FromQuery] DateTime? startDateFrom = null, [FromQuery] DateTime? startDateTo = null)
     {
         var result = await _mediator.Send(new GetHrVacationSummaryQuery(startDateFrom, startDateTo));
@@ -594,7 +608,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch vacation requests (all statuses)
     /// </summary>
     [HttpGet("vacation/hr/requests")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrVacationRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? vacationTypeId = null,
@@ -625,7 +639,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Manager overview: own vacation requests + pending approvals from direct reports
     /// </summary>
     [HttpGet("vacation/manager/overview")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.DepartmentManager}")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> GetManagerVacationOverview(
         [FromQuery] int myPageNumber = 1,
         [FromQuery] int myPageSize = 10,
@@ -640,6 +654,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Explicit endpoint for employees to get their own vacation requests
     /// </summary>
     [HttpGet("vacation/my-requests")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetMyVacationRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? vacationTypeId = null,
@@ -675,6 +690,7 @@ public class EmployeeRequestsController : APIBaseController
     /// - HR Manager: Gets manager-approved requests waiting for HR approval
     /// </summary>
     [HttpGet("permission/list")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetPermissionRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? permissionTypeId = null,
@@ -705,6 +721,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get permission request details by ID
     /// </summary>
     [HttpGet("permission/{id:guid}")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetPermissionRequestById(Guid id)
     {
         var result = await _mediator.Send(new GetPermissionRequestByIdQuery(id));
@@ -715,7 +732,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch permission summary (counts by status)
     /// </summary>
     [HttpGet("permission/hr/summary")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrPermissionSummary([FromQuery] DateTime? startDateFrom = null, [FromQuery] DateTime? startDateTo = null)
     {
         var result = await _mediator.Send(new GetHrPermissionSummaryQuery(startDateFrom, startDateTo));
@@ -726,7 +743,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch permission requests (all statuses)
     /// </summary>
     [HttpGet("permission/hr/requests")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrPermissionRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? permissionTypeId = null,
@@ -757,7 +774,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Manager overview: own permission requests + pending approvals from direct reports
     /// </summary>
     [HttpGet("permission/manager/overview")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.DepartmentManager}")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> GetManagerPermissionOverview(
         [FromQuery] int myPageNumber = 1,
         [FromQuery] int myPageSize = 10,
@@ -772,6 +789,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Explicit endpoint for employees to get their own permission requests
     /// </summary>
     [HttpGet("permission/my-requests")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetMyPermissionRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? permissionTypeId = null,
@@ -799,8 +817,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// Manager approves or rejects a permission request.
     /// </summary>
-    [Authorize(Roles = "DepartmentManager,HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("permission/{requestId:guid}/manager-approval")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> ManagerApprovePermission(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -819,8 +837,8 @@ public class EmployeeRequestsController : APIBaseController
     /// HR approves or rejects a permission request (after manager approval).
     /// May update employee's leave balance if the permission type deducts from leave.
     /// </summary>
-    [Authorize(Roles = "HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("permission/{requestId:guid}/hr-approval")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> HRApprovePermission(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -843,6 +861,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get training requests based on current user's role
     /// </summary>
     [HttpGet("training/list")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetTrainingRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? trainingTypeId = null,
@@ -873,6 +892,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get training request details by ID
     /// </summary>
     [HttpGet("training/{id:guid}")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetTrainingRequestById(Guid id)
     {
         var result = await _mediator.Send(new GetTrainingRequestByIdQuery(id));
@@ -883,7 +903,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch training summary
     /// </summary>
     [HttpGet("training/hr/summary")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrTrainingSummary([FromQuery] DateTime? startDateFrom = null, [FromQuery] DateTime? startDateTo = null)
     {
         var result = await _mediator.Send(new GetHrTrainingSummaryQuery(startDateFrom, startDateTo));
@@ -894,7 +914,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch training requests
     /// </summary>
     [HttpGet("training/hr/requests")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrTrainingRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? trainingTypeId = null,
@@ -925,7 +945,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Manager overview: own training requests + pending approvals
     /// </summary>
     [HttpGet("training/manager/overview")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.DepartmentManager}")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> GetManagerTrainingOverview(
         [FromQuery] int myPageNumber = 1,
         [FromQuery] int myPageSize = 10,
@@ -939,8 +959,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// Manager approves or rejects a training request
     /// </summary>
-    [Authorize(Roles = "DepartmentManager,HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("training/{requestId:guid}/manager-approval")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> ManagerApproveTraining(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -958,8 +978,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// HR approves or rejects a training request
     /// </summary>
-    [Authorize(Roles = "HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("training/{requestId:guid}/hr-approval")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> HRApproveTraining(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -982,6 +1002,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Submits a miscellaneous request with type-specific details.
     /// </summary>
     [HttpPost("miscellaneous")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitMiscellaneousRequest([FromForm] SubmitMiscellaneousRequestDto request)
     {
         var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
@@ -1010,6 +1031,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get miscellaneous requests based on current user's role
     /// </summary>
     [HttpGet("miscellaneous/list")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetMiscellaneousRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? miscellaneousTypeId = null,
@@ -1040,6 +1062,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get miscellaneous request details by ID
     /// </summary>
     [HttpGet("miscellaneous/{id:guid}")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetMiscellaneousRequestById(Guid id)
     {
         var result = await _mediator.Send(new GetMiscellaneousRequestByIdQuery(id));
@@ -1050,7 +1073,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch miscellaneous summary
     /// </summary>
     [HttpGet("miscellaneous/hr/summary")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrMiscellaneousSummary([FromQuery] DateTime? startDateFrom = null, [FromQuery] DateTime? startDateTo = null)
     {
         var result = await _mediator.Send(new GetHrMiscellaneousSummaryQuery(startDateFrom, startDateTo));
@@ -1061,7 +1084,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch miscellaneous requests
     /// </summary>
     [HttpGet("miscellaneous/hr/requests")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrMiscellaneousRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? miscellaneousTypeId = null,
@@ -1092,7 +1115,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Manager overview: own miscellaneous requests + pending approvals
     /// </summary>
     [HttpGet("miscellaneous/manager/overview")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.DepartmentManager}")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> GetManagerMiscellaneousOverview(
         [FromQuery] int myPageNumber = 1,
         [FromQuery] int myPageSize = 10,
@@ -1106,8 +1129,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// Manager approves or rejects a miscellaneous request
     /// </summary>
-    [Authorize(Roles = "DepartmentManager,HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("miscellaneous/{requestId:guid}/manager-approval")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> ManagerApproveMiscellaneous(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -1125,8 +1148,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// HR approves or rejects a miscellaneous request
     /// </summary>
-    [Authorize(Roles = "HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("miscellaneous/{requestId:guid}/hr-approval")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> HRApproveMiscellaneous(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -1149,6 +1172,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Submits a personal request with type-specific details.
     /// </summary>
     [HttpPost("personal")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitPersonalRequest([FromForm] SubmitPersonalRequestDto request)
     {
         var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
@@ -1178,6 +1202,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get personal requests based on current user's role
     /// </summary>
     [HttpGet("personal/list")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetPersonalRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? personalTypeId = null,
@@ -1208,6 +1233,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get personal request details by ID
     /// </summary>
     [HttpGet("personal/{id:guid}")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetPersonalRequestById(Guid id)
     {
         var result = await _mediator.Send(new GetPersonalRequestByIdQuery(id));
@@ -1218,7 +1244,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch personal summary
     /// </summary>
     [HttpGet("personal/hr/summary")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrPersonalSummary([FromQuery] DateTime? startDateFrom = null, [FromQuery] DateTime? startDateTo = null)
     {
         var result = await _mediator.Send(new GetHrPersonalSummaryQuery(startDateFrom, startDateTo));
@@ -1229,7 +1255,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch personal requests
     /// </summary>
     [HttpGet("personal/hr/requests")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrPersonalRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? personalTypeId = null,
@@ -1260,7 +1286,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Manager overview: own personal requests + pending approvals
     /// </summary>
     [HttpGet("personal/manager/overview")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.DepartmentManager}")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> GetManagerPersonalOverview(
         [FromQuery] int myPageNumber = 1,
         [FromQuery] int myPageSize = 10,
@@ -1274,8 +1300,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// Manager approves or rejects a personal request
     /// </summary>
-    [Authorize(Roles = "DepartmentManager,HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("personal/{requestId:guid}/manager-approval")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> ManagerApprovePersonal(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -1293,8 +1319,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// HR approves or rejects a personal request
     /// </summary>
-    [Authorize(Roles = "HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("personal/{requestId:guid}/hr-approval")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> HRApprovePersonal(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -1317,6 +1343,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Submits a feedback request with type-specific details.
     /// </summary>
     [HttpPost("feedback")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitFeedbackRequest([FromForm] SubmitFeedbackRequestDto request)
     {
         var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
@@ -1346,6 +1373,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get feedback requests based on current user's role
     /// </summary>
     [HttpGet("feedback/list")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetFeedbackRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? feedbackTypeId = null,
@@ -1376,6 +1404,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get feedback request details by ID
     /// </summary>
     [HttpGet("feedback/{id:guid}")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetFeedbackRequestById(Guid id)
     {
         var result = await _mediator.Send(new GetFeedbackRequestByIdQuery(id));
@@ -1386,7 +1415,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch feedback summary
     /// </summary>
     [HttpGet("feedback/hr/summary")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrFeedbackSummary([FromQuery] DateTime? startDateFrom = null, [FromQuery] DateTime? startDateTo = null)
     {
         var result = await _mediator.Send(new GetHrFeedbackSummaryQuery(startDateFrom, startDateTo));
@@ -1397,7 +1426,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch feedback requests
     /// </summary>
     [HttpGet("feedback/hr/requests")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrFeedbackRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? feedbackTypeId = null,
@@ -1428,7 +1457,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Manager overview: own feedback requests + pending approvals
     /// </summary>
     [HttpGet("feedback/manager/overview")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.DepartmentManager}")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> GetManagerFeedbackOverview(
         [FromQuery] int myPageNumber = 1,
         [FromQuery] int myPageSize = 10,
@@ -1442,8 +1471,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// Manager approves or rejects a feedback request
     /// </summary>
-    [Authorize(Roles = "DepartmentManager,HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("feedback/{requestId:guid}/manager-approval")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> ManagerApproveFeedback(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -1461,8 +1490,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// HR approves or rejects a feedback request
     /// </summary>
-    [Authorize(Roles = "HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("feedback/{requestId:guid}/hr-approval")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> HRApproveFeedback(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -1485,6 +1514,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Submits an overtime request with type-specific details.
     /// </summary>
     [HttpPost("overtime")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitOvertimeRequest([FromForm] SubmitOvertimeRequestDto request)
     {
         var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
@@ -1521,6 +1551,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get overtime requests based on current user's role
     /// </summary>
     [HttpGet("overtime/list")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetOvertimeRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? overtimeTypeId = null,
@@ -1551,6 +1582,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get overtime request details by ID
     /// </summary>
     [HttpGet("overtime/{id:guid}")]
+    [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> GetOvertimeRequestById(Guid id)
     {
         var result = await _mediator.Send(new GetOvertimeRequestByIdQuery(id));
@@ -1561,7 +1593,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch overtime summary (counts by status + total hours)
     /// </summary>
     [HttpGet("overtime/hr/summary")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrOvertimeSummary([FromQuery] DateTime? startDateFrom = null, [FromQuery] DateTime? startDateTo = null)
     {
         var result = await _mediator.Send(new GetHrOvertimeSummaryQuery(startDateFrom, startDateTo));
@@ -1572,7 +1604,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Get HR branch overtime requests (all statuses)
     /// </summary>
     [HttpGet("overtime/hr/requests")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> GetHrOvertimeRequests(
         [FromQuery] EmployeeRequestStatus? status = null,
         [FromQuery] Guid? overtimeTypeId = null,
@@ -1603,7 +1635,7 @@ public class EmployeeRequestsController : APIBaseController
     /// Manager overview: own overtime requests + pending approvals from direct reports
     /// </summary>
     [HttpGet("overtime/manager/overview")]
-    [Authorize(Roles = $"{RoleNames.OrganizationAdmin},{RoleNames.DepartmentManager}")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> GetManagerOvertimeOverview(
         [FromQuery] int myPageNumber = 1,
         [FromQuery] int myPageSize = 10,
@@ -1617,8 +1649,8 @@ public class EmployeeRequestsController : APIBaseController
     /// <summary>
     /// Manager approves or rejects an overtime request
     /// </summary>
-    [Authorize(Roles = "DepartmentManager,HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("overtime/{requestId:guid}/manager-approval")]
+    [Authorize(Policy = Policies.RequestManagerApprovers)]
     public async Task<IActionResult> ManagerApproveOvertime(
         Guid requestId,
         [FromBody] ApprovalDto approval)
@@ -1637,8 +1669,8 @@ public class EmployeeRequestsController : APIBaseController
     /// HR approves or rejects an overtime request (after manager approval).
     /// Updates overtime detail with approval metadata.
     /// </summary>
-    [Authorize(Roles = "HRManager,HRSpecialist,OrganizationAdmin")]
     [HttpPost("overtime/{requestId:guid}/hr-approval")]
+    [Authorize(Policy = Policies.RequestHrApprovers)]
     public async Task<IActionResult> HRApproveOvertime(
         Guid requestId,
         [FromBody] ApprovalDto approval)

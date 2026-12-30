@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Shared.Constants;
 using HrSystem.Application.Features.Employees.Commands.AssignDirectManager;
 using HrSystem.Application.Features.Employees.Commands.AddEmployeeSalary;
@@ -45,6 +46,7 @@ public class EmployeesController : APIBaseController
     /// Get a paginated list of employees with filters and sorting
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetEmployees(
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
@@ -76,6 +78,7 @@ public class EmployeesController : APIBaseController
         );
     }
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetEmployeeById(Guid id)
     {
         var query = new GetEmployeeByIdQuery(id);
@@ -91,6 +94,7 @@ public class EmployeesController : APIBaseController
     /// Update payroll configuration for a specific employee (salary, allowances, deductions, payment method)
     /// </summary>
     [HttpPut("{employeeId:guid}/payroll")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateEmployeePayroll(Guid employeeId, [FromBody] UpdateEmployeePayrollCommand command)
     {
         if (employeeId != command.EmployeeId)
@@ -109,8 +113,8 @@ public class EmployeesController : APIBaseController
     /// <summary>
     /// Create a new employee with full details
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
     [HttpPost("full")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> CreateEmployee([FromForm] CreateEmployeeFullCommand command)
     {
         // Manually bind nested IFormFile lists – ASP.NET model binder doesn't auto-bind
@@ -159,8 +163,8 @@ public class EmployeesController : APIBaseController
     /// <summary>
     /// Get full employee details (personal info, job info, latest payroll summary, recent attendance, documents, assets)
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist},{RoleNames.DepartmentManager}")]
     [HttpGet("{id:guid}/details")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetEmployeeDetails(Guid id, [FromQuery] int attendanceRecentCount = 30)
     {
         var result = await _mediator.Send(new GetEmployeeDetailsQuery(id, attendanceRecentCount));
@@ -175,6 +179,7 @@ public class EmployeesController : APIBaseController
     /// Get personal information for the currently logged-in user
     /// </summary>
     [HttpGet("me")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyProfile()
     {
         var result = await _mediator.Send(new GetMyProfileQuery());
@@ -189,6 +194,7 @@ public class EmployeesController : APIBaseController
     /// Get documents for the currently logged-in user grouped by category
     /// </summary>
     [HttpGet("me/documents")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyDocuments()
     {
         var result = await _mediator.Send(new GetMyDocumentsQuery());
@@ -203,6 +209,7 @@ public class EmployeesController : APIBaseController
     /// Update the current user's profile image (stored on S3)
     /// </summary>
     [HttpPost("me/profile-image")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> UpdateMyProfileImage([FromForm] UpdateMyProfileImageCommand command)
     {
         var result = await _mediator.Send(command);
@@ -217,6 +224,7 @@ public class EmployeesController : APIBaseController
     /// Get documents for a specific employee (HR or owner)
     /// </summary>
     [HttpGet("{id:guid}/documents")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> GetEmployeeDocuments(Guid id)
     {
         var result = await _mediator.Send(new GetEmployeeDocumentsQuery(id));
@@ -231,6 +239,7 @@ public class EmployeesController : APIBaseController
     /// Get a pre-signed download URL for an employee document
     /// </summary>
     [HttpGet("documents/{documentId:guid}/download-url")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> GetDocumentDownloadUrl(Guid documentId)
     {
         var result = await _mediator.Send(new GetEmployeeDocumentDownloadUrlQuery(documentId));
@@ -245,6 +254,7 @@ public class EmployeesController : APIBaseController
     /// Download an employee document file directly
     /// </summary>
     [HttpGet("documents/{documentId:guid}/download")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> DownloadDocument(Guid documentId)
     {
         var result = await _mediator.Send(new DownloadEmployeeDocumentQuery(documentId));
@@ -259,6 +269,7 @@ public class EmployeesController : APIBaseController
     /// Upload a document for a specific employee (HR or owner)
     /// </summary>
     [HttpPost("{id:guid}/documents")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UploadEmployeeDocument(Guid id, [FromForm] UploadEmployeeDocumentCommand command)
     {
         if (id != command.EmployeeId)
@@ -278,6 +289,7 @@ public class EmployeesController : APIBaseController
     /// Update profile image for a specific employee (HR/admin)
     /// </summary>
     [HttpPost("{id:guid}/profile-image")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpdateEmployeeProfileImage(Guid id, [FromForm] UpdateProfileImageCommand command)
     {
         if (id != command.EmployeeId)
@@ -298,6 +310,7 @@ public class EmployeesController : APIBaseController
     /// Update roles for a specific employee (HR/admin)
     /// </summary>
     [HttpPut("{id:guid}/roles")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateEmployeeRoles(Guid id, [FromBody] UpdateEmployeeRolesCommand command)
     {
         if (id != command.EmployeeId)
@@ -317,6 +330,7 @@ public class EmployeesController : APIBaseController
     /// Update an existing employee document with optional file replacement (HR or owner)
     /// </summary>
     [HttpPut("documents/{documentId:guid}")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpdateEmployeeDocument(Guid documentId, [FromForm] UpdateEmployeeDocumentCommand command)
     {
         if (documentId != command.DocumentId)
@@ -339,6 +353,7 @@ public class EmployeesController : APIBaseController
     /// - Documents in DB but not in request: delete
     /// </summary>
     [HttpPut("{id:guid}/documents/sync")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> SyncEmployeeDocuments(Guid id, [FromForm] SyncEmployeeDocumentsCommand command)
     {
         if (id != command.EmployeeId)
@@ -358,6 +373,7 @@ public class EmployeesController : APIBaseController
     /// Get salaries for a specific employee (HR or owner)
     /// </summary>
     [HttpGet("{id:guid}/salaries")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetEmployeeSalaries(Guid id)
     {
         var result = await _mediator.Send(new GetEmployeeSalariesQuery(id));
@@ -372,6 +388,7 @@ public class EmployeesController : APIBaseController
     /// Add salary for a specific employee (HR or owner)
     /// </summary>
     [HttpPost("{id:guid}/salaries")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> AddEmployeeSalary(Guid id, [FromBody] AddEmployeeSalaryCommand command)
     {
         if (id != command.EmployeeId)
@@ -390,8 +407,8 @@ public class EmployeesController : APIBaseController
     /// <summary>
     /// Update personal information for an existing employee
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
     [HttpPut("{employeeId:guid}/personal-info")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpdateEmployeePersonalInfo(Guid employeeId, [FromBody] UpdateEmployeePersonalInfoCommand command)
     {
         if (employeeId != command.EmployeeId)
@@ -410,8 +427,8 @@ public class EmployeesController : APIBaseController
     /// <summary>
     /// Update attendance configuration for an existing employee.
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
     [HttpPut("{id:guid}/attendance")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpdateEmployeeAttendance(Guid id, [FromBody] UpdateEmployeeAttendanceCommand command)
     {
         if (id != command.EmployeeId)
@@ -430,8 +447,8 @@ public class EmployeesController : APIBaseController
     /// <summary>
     /// Update job information for an existing employee
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
     [HttpPut("{employeeId:guid}/job-info")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpdateEmployeeJobInfo(Guid employeeId, [FromBody] UpdateEmployeeJobInfoCommand command)
     {
         if (employeeId != command.EmployeeId)
@@ -451,6 +468,7 @@ public class EmployeesController : APIBaseController
     /// Update employee status and/or profile picture
     /// </summary>
     [HttpPost("{employeeId:guid}/status-profile")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateEmployeeStatusAndProfile(Guid employeeId, [FromForm] UpdateEmployeeStatusAndProfileCommand command)
     {
         if (employeeId != command.EmployeeId)
@@ -470,6 +488,7 @@ public class EmployeesController : APIBaseController
     /// Assign direct manager to an existing employee (command as parameter)
     /// </summary>
     [HttpPost("direct-manager")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> AssignDirectManager([FromBody] AssignDirectManagerCommand command)
     {
         var result = await _mediator.Send(command);
@@ -483,6 +502,7 @@ public class EmployeesController : APIBaseController
     /// Update an existing employee
     /// </summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpdateEmployee(Guid id, [FromBody] UpdateEmployeeCommand command)
     {
         if (id != command.Id)
@@ -501,8 +521,8 @@ public class EmployeesController : APIBaseController
     /// <summary>
     /// Delete an employee (soft delete)
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager}")]
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> DeleteEmployee(Guid id)
     {
         var command = new DeleteEmployeeCommand(id);
@@ -521,6 +541,7 @@ public class EmployeesController : APIBaseController
     /// - AssetsToRemove: list of asset IDs to delete
     /// </summary>
     [HttpPut("{id:guid}/assets/sync")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> SyncEmployeeAssets(Guid id, [FromBody] SyncEmployeeAssetsCommand command)
     {
         if (id != command.EmployeeId)
@@ -541,6 +562,7 @@ public class EmployeesController : APIBaseController
     /// Maps the frontend payload (leavePolicyId/totalDays) to the backend UpsertEmployeeLeaveBalancesCommand.
     /// </summary>
     [HttpPut("{employeeId:guid}/leave-balances")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpdateLeaveBalances(Guid employeeId, [FromBody] UpdateLeaveBalancesRequest request)
     {
         if (request?.LeaveBalances == null || request.LeaveBalances.Count == 0)

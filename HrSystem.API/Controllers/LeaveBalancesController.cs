@@ -1,3 +1,4 @@
+using HrSystem.API.Authorization;
 using System;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.LeaveBalances.Commands.UpsertEmployeeLeaveBalances;
@@ -12,8 +13,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace HrSystem.API.Controllers;
 
-[Authorize]
 [Route("api/[controller]")]
+[Authorize]
 public class LeaveBalancesController : APIBaseController
 {
     private readonly ISender _mediator;
@@ -27,6 +28,7 @@ public class LeaveBalancesController : APIBaseController
     /// Upserts (creates or updates) the annual leave balance buckets for a specific employee and year.
     /// </summary>
     [HttpPost("{employeeId:guid}")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpsertLeaveBalances(Guid employeeId, [FromBody] UpsertLeaveBalancesRequest request)
     {
         if (request is null)
@@ -47,6 +49,7 @@ public class LeaveBalancesController : APIBaseController
     /// Retrieves the leave balance history for an employee with optional filtering.
     /// </summary>
     [HttpGet("{employeeId:guid}")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetLeaveHistory(
         Guid employeeId,
         [FromQuery] Guid? vacationTypeId,
@@ -69,6 +72,7 @@ public class LeaveBalancesController : APIBaseController
     /// Retrieves the leave balance summary for an employee (remaining balance, carry over, consumed, etc.).
     /// </summary>
     [HttpGet("{employeeId:guid}/summary")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetLeaveBalanceSummary(
         Guid employeeId,
         [FromQuery] int? year = null)
@@ -83,7 +87,7 @@ public class LeaveBalancesController : APIBaseController
     /// Retrieves the leave balance summary for the current logged-in employee.
     /// </summary>
     [HttpGet("my-summary")]
-    [Authorize] // Any authenticated user can access their own balance
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyLeaveBalanceSummary([FromQuery] int? year = null)
     {
         var query = new GetEmployeeLeaveBalanceSummaryQuery(null, year);
@@ -106,6 +110,7 @@ public class LeaveBalancesController : APIBaseController
     /// <param name="pageNumber">Page number (default: 1)</param>
     /// <param name="pageSize">Page size (default: 10)</param>
     [HttpGet("report")]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetLeaveReport(
         [FromQuery] int? year = null,
         [FromQuery] Guid? employeeId = null,

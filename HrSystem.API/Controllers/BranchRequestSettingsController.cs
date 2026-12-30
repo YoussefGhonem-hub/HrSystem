@@ -1,3 +1,4 @@
+using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.EmployeeRequests.Commands.BranchSettings;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
@@ -12,8 +13,8 @@ namespace HrSystem.API.Controllers;
 /// Controller for managing branch-level request settings.
 /// Controls which request types are available for employees in each branch.
 /// </summary>
-[Authorize(Roles = "SuperAdmin,OrganizationAdmin,HRManager,DepartmentManager")]
 [Route("api/[controller]")]
+[Authorize(Policy = Policies.HrManagers)]
 public class BranchRequestSettingsController : APIBaseController
 {
     private readonly ISender _mediator;

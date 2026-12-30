@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Shared.Constants;
 using HrSystem.Application.Features.Lifecycle.EmployeeAssets.Commands.CreateEmployeeAsset;
 using HrSystem.Application.Features.Lifecycle.EmployeeAssets.Commands.DeleteEmployeeAsset;
@@ -26,8 +27,8 @@ public class EmployeeAssetsController : APIBaseController
     /// <summary>
     /// Get a paginated list of employee assets with filters and sorting
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist},{RoleNames.DepartmentManager}")]
     [HttpGet]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetEmployeeAssets(
         [FromQuery] Guid? employeeId = null,
         [FromQuery] string? assetType = null,
@@ -62,6 +63,7 @@ public class EmployeeAssetsController : APIBaseController
     /// Get assets for the currently logged-in employee
     /// </summary>
     [HttpGet("me")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyAssets(
         [FromQuery] string? assetType = null,
         [FromQuery] string? status = null,
@@ -94,6 +96,7 @@ public class EmployeeAssetsController : APIBaseController
     /// Get employee asset by ID
     /// </summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetEmployeeAssetById(Guid id)
     {
         var query = new GetEmployeeAssetByIdQuery(id);
@@ -108,9 +111,9 @@ public class EmployeeAssetsController : APIBaseController
     /// <summary>
     /// Create a new employee asset assignment
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
     [HttpPost]
     [Consumes("multipart/form-data")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> CreateEmployeeAsset([FromForm] CreateEmployeeAssetCommand command)
     {
         var result = await _mediator.Send(command);
@@ -124,9 +127,9 @@ public class EmployeeAssetsController : APIBaseController
     /// <summary>
     /// Update an existing employee asset assignment
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
     [HttpPut("{id:guid}")]
     [Consumes("multipart/form-data")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> UpdateEmployeeAsset(Guid id, [FromForm] UpdateEmployeeAssetCommand command)
     {
         if (id != command.Id)
@@ -145,8 +148,8 @@ public class EmployeeAssetsController : APIBaseController
     /// <summary>
     /// Delete an employee asset assignment (soft delete)
     /// </summary>
-    [Authorize(Roles = $"{RoleNames.SuperAdmin},{RoleNames.OrganizationAdmin},{RoleNames.HRManager},{RoleNames.HRSpecialist}")]
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> DeleteEmployeeAsset(Guid id)
     {
         var command = new DeleteEmployeeAssetCommand(id);

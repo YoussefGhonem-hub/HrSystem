@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Payroll.Loans.Commands.CreateLoan;
 using HrSystem.Application.Features.Payroll.Loans.Commands.DeleteLoan;
 using HrSystem.Application.Features.Payroll.Loans.Commands.UpdateLoan;
@@ -26,6 +27,7 @@ public class LoansController : APIBaseController
     /// Get loans list with paging and filters
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> GetLoans(
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
@@ -56,6 +58,7 @@ public class LoansController : APIBaseController
     /// Get loan by ID
     /// </summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> GetLoanById(Guid id)
     {
         var result = await _mediator.Send(new GetLoanByIdQuery(id));
@@ -70,6 +73,7 @@ public class LoansController : APIBaseController
     /// Create a new loan
     /// </summary>
     [HttpPost]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> CreateLoan([FromBody] CreateLoanCommand command)
     {
         var result = await _mediator.Send(command);
@@ -84,6 +88,7 @@ public class LoansController : APIBaseController
     /// Update an existing loan
     /// </summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateLoan(Guid id, [FromBody] UpdateLoanCommand command)
     {
         if (id != command.Id)
@@ -103,6 +108,7 @@ public class LoansController : APIBaseController
     /// Delete a loan (soft delete)
     /// </summary>
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> DeleteLoan(Guid id)
     {
         var result = await _mediator.Send(new DeleteLoanCommand(id));
@@ -118,6 +124,7 @@ public class LoansController : APIBaseController
     /// Used by the Generate Payslips dialog to warn HR about new loans.
     /// </summary>
     [HttpGet("pending-disbursements")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> GetPendingDisbursements([FromQuery] int month, [FromQuery] int year)
     {
         var result = await _mediator.Send(new GetPendingDisbursementsQuery(month, year));

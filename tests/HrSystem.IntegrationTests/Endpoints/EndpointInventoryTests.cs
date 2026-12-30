@@ -68,7 +68,6 @@ public sealed class EndpointInventoryTests
     }
 
     [Fact]
-    [Trait(KnownFailure.Name, "true"), Trait(KnownFailure.Phase, "P1")]
     public async Task EndpointInventory_No_Anonymous_Endpoints_Except_Login()
     {
         var shared = await _sql.WorldAsync();
@@ -83,7 +82,6 @@ public sealed class EndpointInventoryTests
     }
 
     [Fact]
-    [Trait(KnownFailure.Name, "true"), Trait(KnownFailure.Phase, "P1")]
     public async Task EndpointInventory_NoAnonymousOrRolelessEndpoints()
     {
         var shared = await _sql.WorldAsync();

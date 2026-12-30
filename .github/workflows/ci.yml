@@ -17,8 +17,9 @@ jobs:
     env:
       DOTNET_NOLOGO: "true"
       DOTNET_CLI_TELEMETRY_OPTOUT: "true"
-      # Warnings on main when CI was added. A new warning fails the build; lower this as warnings get fixed.
-      WARNING_BASELINE: "50"
+      # Unique warnings of a clean build when CI was added (2026-12-30). A new warning fails the build;
+      # lower this as warnings get fixed.
+      WARNING_BASELINE: "41"
     steps:
       - uses: actions/checkout@v4
 
@@ -45,9 +46,12 @@ jobs:
         run: |
           dotnet build HR-System.sln --no-restore -nologo -v q | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $line = Select-String -Path build.log -Pattern '^\s*(\d+) Warning\(s\)' | Select-Object -Last 1
-          $warnings = [int]$line.Matches[0].Groups[1].Value
-          Write-Host "Warnings: $warnings (baseline $env:WARNING_BASELINE)"
+          # The "N Warning(s)" summary counts a warning once per project that reports it; count unique ones.
+          $unique = Select-String -Path build.log -Pattern ': warning ' |
+            ForEach-Object { ($_.Line -replace '\s*\[[^\]]*\]\s*$', '').Trim() } |
+            Sort-Object -Unique
+          $warnings = @($unique).Count
+          Write-Host "Unique warnings: $warnings (baseline $env:WARNING_BASELINE)"
           if ($warnings -gt [int]$env:WARNING_BASELINE) {
             Write-Error "Build has $warnings warnings, more than the baseline of $env:WARNING_BASELINE. Fix the new warning(s)."
             exit 1

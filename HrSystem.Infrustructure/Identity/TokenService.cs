@@ -1,3 +1,4 @@
+using HrSystem.Shared.Constants;
 using HrSystem.Domain.Entities.Account;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -69,10 +70,18 @@ public class TokenService : ITokenService
             claims.Add(new Claim("direct_manager_id", directManagerId.Value.ToString()));
         }
 
-        foreach (var role in roles ?? Array.Empty<string>())
+        // Role aliases ("HR Manager", "Admin", ...) are mapped to the canonical names once, here, so the
+        // authorization policies only ever see RoleNames.* (P1, PHASES_ROADMAP.md section 10).
+        var canonicalRoles = (roles ?? Array.Empty<string>())
+            .Select(RoleNames.Normalize)
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        foreach (var role in canonicalRoles)
             claims.Add(new Claim(ClaimTypes.Role, role));
 
-        claims.Add(new Claim("roles", JsonSerializer.Serialize(roles ?? Array.Empty<string>())));
+        claims.Add(new Claim("roles", JsonSerializer.Serialize(canonicalRoles)));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Key));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

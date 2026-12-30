@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.JobTitles.Commands.CreateJobTitle;
 using HrSystem.Application.Features.JobTitles.Commands.DeleteJobTitle;
 using HrSystem.Application.Features.JobTitles.Commands.UpdateJobTitle;
@@ -25,6 +26,7 @@ public class JobTitlesController : APIBaseController
     /// Get a paginated list of job titles with filters and sorting
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetJobTitles(
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
@@ -51,6 +53,7 @@ public class JobTitlesController : APIBaseController
     /// Get job title by ID
     /// </summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetJobTitleById(Guid id)
     {
         var query = new GetJobTitleByIdQuery(id);
@@ -66,6 +69,7 @@ public class JobTitlesController : APIBaseController
     /// Create a new job title
     /// </summary>
     [HttpPost]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreateJobTitle([FromBody] CreateJobTitleCommand command)
     {
         var result = await _mediator.Send(command);
@@ -80,6 +84,7 @@ public class JobTitlesController : APIBaseController
     /// Update an existing job title
     /// </summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateJobTitle(Guid id, [FromBody] UpdateJobTitleCommand command)
     {
         if (id != command.Id)
@@ -99,6 +104,7 @@ public class JobTitlesController : APIBaseController
     /// Delete a job title (soft delete)
     /// </summary>
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeleteJobTitle(Guid id)
     {
         var command = new DeleteJobTitleCommand(id);

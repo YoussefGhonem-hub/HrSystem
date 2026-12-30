@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Branches.Commands.CreateBranch;
 using HrSystem.Application.Features.Branches.Commands.DeleteBranch;
 using HrSystem.Application.Features.Branches.Commands.UpdateBranch;
@@ -12,7 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace HrSystem.API.Controllers;
 
 [Route("api/[controller]")]
-[AllowAnonymous]
+[Authorize]
 public class BranchesController : APIBaseController
 {
     private readonly ISender _mediator;
@@ -26,6 +27,7 @@ public class BranchesController : APIBaseController
     /// Get a paginated list of branches with filters and sorting
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetBranches(
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
@@ -56,6 +58,7 @@ public class BranchesController : APIBaseController
     /// Get branch by ID
     /// </summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetBranchById(Guid id)
     {
         var query = new GetBranchByIdQuery(id);
@@ -71,6 +74,7 @@ public class BranchesController : APIBaseController
     /// Create a new branch
     /// </summary>
     [HttpPost]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreateBranch([FromBody] CreateBranchCommand command)
     {
         var result = await _mediator.Send(command);
@@ -85,6 +89,7 @@ public class BranchesController : APIBaseController
     /// Update an existing branch
     /// </summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateBranch(Guid id, [FromBody] UpdateBranchCommand command)
     {
         if (id != command.Id)
@@ -104,6 +109,7 @@ public class BranchesController : APIBaseController
     /// Delete a branch (soft delete)
     /// </summary>
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeleteBranch(Guid id)
     {
         var command = new DeleteBranchCommand(id);

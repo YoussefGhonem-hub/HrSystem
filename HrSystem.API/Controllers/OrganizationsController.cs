@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Organizations.Commands.CreateOrganizationFull;
 using HrSystem.Application.Features.Organizations.Commands.CreateOrganizationWithAdmin;
 using HrSystem.Application.Features.Organizations.Commands.CreateSubscriptionPlan;
@@ -48,7 +49,7 @@ public class OrganizationsController : APIBaseController
     /// Create a new organization with branches and an OrganizationAdmin user (basic)
     /// </summary>
     [HttpPost]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> CreateOrganization([FromBody] CreateOrganizationWithAdminCommand command)
     {
         var result = await _mediator.Send(command);
@@ -63,7 +64,7 @@ public class OrganizationsController : APIBaseController
     /// Create a complete organization with all components: branches, departments, job titles, schedules, holidays, and admin user
     /// </summary>
     [HttpPost("full")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> CreateOrganizationFull([FromBody] CreateOrganizationFullCommand command)
     {
         var result = await _mediator.Send(command);
@@ -78,7 +79,7 @@ public class OrganizationsController : APIBaseController
     /// Get all organizations (paginated). Only SuperAdmin.
     /// </summary>
     [HttpGet]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> GetOrganizations(
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
@@ -96,7 +97,7 @@ public class OrganizationsController : APIBaseController
     /// Get active subscription plans. Only SuperAdmin.
     /// </summary>
     [HttpGet("subscription-plans")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> GetSubscriptionPlans([FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetSubscriptionPlansQuery(includeInactive));
@@ -111,7 +112,7 @@ public class OrganizationsController : APIBaseController
     /// Create a new subscription plan. Only SuperAdmin.
     /// </summary>
     [HttpPost("subscription-plans")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> CreateSubscriptionPlan([FromBody] UpsertSubscriptionPlanRequest request)
     {
         var command = new CreateSubscriptionPlanCommand(
@@ -148,7 +149,7 @@ public class OrganizationsController : APIBaseController
     /// Update an existing subscription plan. Only SuperAdmin.
     /// </summary>
     [HttpPut("subscription-plans/{id:guid}")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> UpdateSubscriptionPlan(Guid id, [FromBody] UpsertSubscriptionPlanRequest request)
     {
         var command = new UpdateSubscriptionPlanCommand(
@@ -186,6 +187,7 @@ public class OrganizationsController : APIBaseController
     /// Get organization details by id (basic).
     /// </summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetOrganizationById(Guid id)
     {
         var accessCheck = EnsureOrganizationAccess(id);
@@ -207,7 +209,7 @@ public class OrganizationsController : APIBaseController
     /// Use this to decide whether to block app access after trial end.
     /// </summary>
     [HttpGet("{id:guid}/trial-status")]
-    [AllowAnonymous]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetOrganizationTrialStatus(Guid id)
     {
         var result = await _mediator.Send(new GetOrganizationTrialStatusQuery(id));
@@ -222,6 +224,7 @@ public class OrganizationsController : APIBaseController
     /// Get organization-admin dashboard data for the current organization.
     /// </summary>
     [HttpGet("dashboard/org-admin")]
+    [Authorize(Policy = Policies.HrStaff)]
     public async Task<IActionResult> GetOrganizationAdminDashboard(
         [FromQuery] DateTime? date = null,
         [FromQuery] int employeePageNumber = 1,
@@ -267,7 +270,7 @@ public class OrganizationsController : APIBaseController
     /// Get super-admin billing dashboard KPI cards.
     /// </summary>
     [HttpGet("dashboard/super-admin-billing")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> GetSuperAdminBillingDashboard()
     {
         var result = await _mediator.Send(new GetSuperAdminBillingDashboardQuery());
@@ -282,6 +285,7 @@ public class OrganizationsController : APIBaseController
     /// Get full organization details including all tabs data: company info, branches, structure, schedules, holidays
     /// </summary>
     [HttpGet("{id:guid}/full")]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> GetOrganizationFullDetails(Guid id)
     {
         var accessCheck = EnsureOrganizationAccess(id);
@@ -306,6 +310,7 @@ public class OrganizationsController : APIBaseController
     /// Update organization company profile information (Company Info Tab)
     /// </summary>
     [HttpPut("{id:guid}/company-info")]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateCompanyInfo(Guid id, [FromBody] UpdateCompanyInfoRequest request)
     {
         var accessCheck = EnsureOrganizationAccess(id);
@@ -354,6 +359,7 @@ public class OrganizationsController : APIBaseController
     /// Update organization branches (Branches Tab) - supports add, update, delete operations
     /// </summary>
     [HttpPut("{id:guid}/branches")]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateBranches(Guid id, [FromBody] UpdateBranchesRequest request)
     {
         var accessCheck = EnsureOrganizationAccess(id);
@@ -380,6 +386,7 @@ public class OrganizationsController : APIBaseController
     /// Update organization structure - departments and job titles (Structure Tab)
     /// </summary>
     [HttpPut("{id:guid}/structure")]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateStructure(Guid id, [FromBody] UpdateStructureRequest request)
     {
         var accessCheck = EnsureOrganizationAccess(id);
@@ -406,6 +413,7 @@ public class OrganizationsController : APIBaseController
     /// Update work schedules for a specific branch (Work Schedule Tab)
     /// </summary>
     [HttpPut("{organizationId:guid}/branches/{branchId:guid}/work-schedules")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateBranchWorkSchedules(
         Guid organizationId,
         Guid branchId,
@@ -435,6 +443,7 @@ public class OrganizationsController : APIBaseController
     /// Update holidays for a specific branch (Holidays Tab)
     /// </summary>
     [HttpPut("{organizationId:guid}/branches/{branchId:guid}/holidays")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpdateBranchHolidays(
         Guid organizationId,
         Guid branchId,
@@ -464,7 +473,7 @@ public class OrganizationsController : APIBaseController
     /// Update organization subscription and validate monthly limits against active employees.
     /// </summary>
     [HttpPut("{id:guid}/subscription")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> UpdateSubscription(Guid id, [FromBody] UpdateSubscriptionRequest request)
     {
         var command = new UpdateOrganizationSubscriptionCommand(
@@ -487,7 +496,7 @@ public class OrganizationsController : APIBaseController
     /// Generates one invoice per organization for the selected month and skips already-generated invoices.
     /// </summary>
     [HttpPost("invoices/generate-monthly")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> GenerateMonthlyInvoices([FromBody] GenerateMonthlyInvoicesRequest? request)
     {
         var command = new GenerateMonthlyOrganizationInvoicesCommand(
@@ -507,7 +516,7 @@ public class OrganizationsController : APIBaseController
     /// List invoices for collection tracking. Supports filtering by collected/uncollected state.
     /// </summary>
     [HttpGet("invoices/collection")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> GetInvoicesForCollection([FromQuery] bool? isCollected = null)
     {
         var result = await _mediator.Send(new GetInvoiceCollectionsQuery(isCollected));
@@ -522,7 +531,7 @@ public class OrganizationsController : APIBaseController
     /// List all invoices for SuperAdmin invoice management screen with line-item details.
     /// </summary>
     [HttpGet("invoices/super-admin")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> GetSuperAdminInvoices()
     {
         var result = await _mediator.Send(new GetSuperAdminInvoicesQuery());
@@ -537,7 +546,7 @@ public class OrganizationsController : APIBaseController
     /// Mark a specific invoice as collected (paid).
     /// </summary>
     [HttpPut("invoices/{invoiceId:guid}/collect")]
-    [Authorize(Roles = RoleNames.SuperAdmin)]
+    [Authorize(Policy = Policies.PlatformAdmin)]
     public async Task<IActionResult> CollectInvoice(Guid invoiceId, [FromBody] CollectInvoiceRequest? request)
     {
         var command = new CollectOrganizationInvoiceCommand(
@@ -599,7 +608,7 @@ public class OrganizationsController : APIBaseController
     /// Get the payroll cycle configuration for the given organization.
     /// </summary>
     [HttpGet("{organizationId:guid}/payroll-settings")]
-    [Authorize(Roles = $"{RoleNames.HRManager},{RoleNames.OrganizationAdmin},{RoleNames.SuperAdmin}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> GetPayrollSettings(Guid organizationId, CancellationToken ct)
     {
         var result = await _mediator.Send(new GetPayrollSettingsQuery(organizationId), ct);
@@ -610,7 +619,7 @@ public class OrganizationsController : APIBaseController
     /// Create or update the payroll cycle configuration for the given organization.
     /// </summary>
     [HttpPut("{organizationId:guid}/payroll-settings")]
-    [Authorize(Roles = $"{RoleNames.HRManager},{RoleNames.OrganizationAdmin},{RoleNames.SuperAdmin}")]
+    [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> UpsertPayrollSettings(
         Guid organizationId,
         [FromBody] UpsertPayrollSettingsRequest body,
