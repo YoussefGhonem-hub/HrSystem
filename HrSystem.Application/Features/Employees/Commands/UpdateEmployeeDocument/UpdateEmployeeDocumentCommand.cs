@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Features.Employees.Queries.GetMyDocuments;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
@@ -110,10 +111,10 @@ public class UpdateEmployeeDocumentCommandHandler : IRequestHandler<UpdateEmploy
             document.FileSize = request.File.Length;
             document.ContentType = request.File.ContentType;
 
-            // Delete old file from S3 after successful upload
+            // SEC-23: never delete from storage. The old file stays, and a deleted copy of the row keeps its key.
             if (!string.IsNullOrWhiteSpace(oldFilePath))
             {
-                await _storageService.Delete(oldFilePath, cancellationToken);
+                _context.EmployeeDocuments.Add(DocumentHistory.PreviousVersion(document, oldFilePath));
             }
         }
 

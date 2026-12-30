@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Features.Employees.Queries.GetMyDocuments;
 using HrSystem.Domain.Entities.Employee;
 using HrSystem.Domain.Enums;
@@ -135,16 +136,9 @@ public class SyncEmployeeDocumentsCommandHandler : IRequestHandler<SyncEmployeeD
             .Where(d => !requestDocumentIds.Contains(d.Id))
             .ToList();
 
-        // Delete old files from S3 and soft delete documents
+        // SEC-23: removed documents are soft-deleted only; the file stays in storage so it can be recovered.
         foreach (var docToDelete in documentsToDelete)
         {
-            // Delete file from S3
-            if (!string.IsNullOrWhiteSpace(docToDelete.FilePath))
-            {
-                await _storageService.Delete(docToDelete.FilePath, cancellationToken);
-            }
-
-            // Soft delete
             docToDelete.MarkAsDeleted(CurrentUser.Id ?? Guid.Empty);
         }
 
@@ -191,10 +185,10 @@ public class SyncEmployeeDocumentsCommandHandler : IRequestHandler<SyncEmployeeD
                         existingDoc.FileSize = item.File.Length;
                         existingDoc.ContentType = item.File.ContentType;
 
-                        // Delete old file from S3
+                        // SEC-23: never delete from storage. The old file stays, and a deleted copy of the row keeps its key.
                         if (!string.IsNullOrWhiteSpace(oldFilePath))
                         {
-                            await _storageService.Delete(oldFilePath, cancellationToken);
+                            _context.EmployeeDocuments.Add(DocumentHistory.PreviousVersion(existingDoc, oldFilePath));
                         }
                     }
                 }

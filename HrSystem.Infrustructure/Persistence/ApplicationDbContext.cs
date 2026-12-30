@@ -300,7 +300,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
                         entity.BranchId = branchId.Value;
                     }
 
-                    if (entity is BaseAuditableEntity auditableAdded)
+                    // A row inserted already deleted (MarkAsDeleted sets DeletedDate) stays deleted:
+                    // SEC-23 keeps replaced document files on such history rows.
+                    if (entity is BaseAuditableEntity auditableAdded && auditableAdded.DeletedDate == null)
                     {
                         auditableAdded.IsDeleted = false;
                     }
