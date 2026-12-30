@@ -272,7 +272,7 @@ public class OrganizationsController : APIBaseController
     /// Get full organization details including all tabs data: company info, branches, structure, schedules, holidays
     /// </summary>
     [HttpGet("{id:guid}/full")]
-    [Authorize(Policy = Policies.Admins)]
+    [Authorize(Policy = Policies.HrManagers)] // D-09: an HR manager reads their own branch's schedules and holidays
     public async Task<IActionResult> GetOrganizationFullDetails(Guid id)
     {
         var accessCheck = EnsureOrganizationAccess(id);

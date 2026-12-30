@@ -112,7 +112,7 @@ public sealed class AuthorizationMatrixTests
         (@" api/Organizations/\{organizationId:guid\}/payroll-settings$", Policies.HrManagers),
         (@"^PUT api/Organizations/\{organizationId:guid\}/branches/\{branchId:guid\}/(holidays|work-schedules)$", Policies.HrManagers), // D-09
         (@"^PUT api/Organizations/\{id:guid\}/(branches|company-info|structure)$", Policies.Admins),
-        (@"^GET api/Organizations/\{id:guid\}/full$", Policies.Admins),
+        (@"^GET api/Organizations/\{id:guid\}/full$", Policies.HrManagers), // D-09: branches limited to the caller's
         (@"^GET api/Organizations/\{id:guid\}(/trial-status)?$", Policies.AnyUser),
 
         // Payroll: own payslips, salary and loans S; payslip PDF S or HR (checked in the handler); the rest HRM (D-08).

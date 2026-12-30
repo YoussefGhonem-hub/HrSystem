@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Common.Security;
 using HrSystem.Domain.Entities.Organization;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -148,6 +149,11 @@ public class UpdateBranchWorkScheduleCommandHandler
 
         if (branch == null)
             return Error.NotFound("Branch.NotFound", "Branch not found or does not belong to this organization");
+
+        // ORG-08 (D-09): an HR manager edits their own branch only; OA and SA edit any branch of the organization.
+        var branchScope = BranchGuard.EnsureOwnBranch(branch.Id);
+        if (branchScope.IsError)
+            return branchScope.Errors;
 
         // Get existing schedules
         var existingSchedules = await _context.BranchWorkSchedules

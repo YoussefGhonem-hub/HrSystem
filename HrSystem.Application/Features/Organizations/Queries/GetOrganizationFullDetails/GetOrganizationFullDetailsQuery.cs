@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Security;
 
 namespace HrSystem.Application.Features.Organizations.Queries.GetOrganizationFullDetails;
 
@@ -282,6 +283,11 @@ public class GetOrganizationFullDetailsQueryHandler
             .ThenBy(b => b.NameEn)
             .ToListAsync(cancellationToken);
 
+        // ORG-08 (D-09): an HR manager sees their own branch only, and no account details of the admins.
+        var organizationWide = BranchGuard.IsOrganizationWide;
+        if (!organizationWide)
+            branches = branches.Where(b => BranchGuard.InScope(b.Id)).ToList();
+
         // Load departments
         var departments = await _context.Departments
             .AsNoTracking()
@@ -419,8 +425,8 @@ public class GetOrganizationFullDetailsQueryHandler
                 MaxEmployees = org.MaxEmployees,
                 CurrentEmployeeCount = totalEmployees
             },
-            AdminUser = adminUser,
-            HrManagerUser = hrManagerUser,
+            AdminUser = organizationWide ? adminUser : null,
+            HrManagerUser = organizationWide ? hrManagerUser : null,
             Branches = branches.Select(b => new BranchFullDetailsDto
             {
                 Id = b.Id,

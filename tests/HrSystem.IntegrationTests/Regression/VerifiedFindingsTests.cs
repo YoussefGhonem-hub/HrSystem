@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using System.Net.Http.Json;
 using FluentAssertions;
 using HrSystem.Infrustructure.Persistence;
@@ -136,7 +137,6 @@ public sealed class VerifiedFindingsTests
     }
 
     [Fact]
-    [Trait(KnownFailure.Name, "true"), Trait(KnownFailure.Phase, "P2")]
     public async Task HRM_BranchA_Update_BranchB_WorkSchedule_403()
     {
         var shared = await _sql.WorldAsync();
@@ -149,6 +149,80 @@ public sealed class VerifiedFindingsTests
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden,
             "an HR manager of branch 1 must not change branch 2's schedule; body: " + await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task HRM_BranchA_Update_BranchB_Holidays_403()
+    {
+        var shared = await _sql.WorldAsync();
+        var a = shared.World.A;
+        var client = await shared.Api.AsAsync(a.User(RoleNames.HRManager, branch: 1));
+
+        var response = await client.PutAsJsonAsync(
+            $"/api/Organizations/{a.OrganizationId}/branches/{a.Branch2.Id}/holidays",
+            Holiday("ORG-08 cross branch"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task HRM_Updates_Own_Branch_Schedule_And_Holidays_200()
+    {
+        var shared = await _sql.WorldAsync();
+        var a = shared.World.A;
+        var client = await shared.Api.AsAsync(a.User(RoleNames.HRManager, branch: 1));
+
+        var schedule = await client.PutAsJsonAsync(
+            $"/api/Organizations/{a.OrganizationId}/branches/{a.Branch1.Id}/work-schedules",
+            Schedule("ORG-08 own branch"));
+        schedule.StatusCode.Should().Be(HttpStatusCode.OK, await schedule.Content.ReadAsStringAsync());
+
+        var holidays = await client.PutAsJsonAsync(
+            $"/api/Organizations/{a.OrganizationId}/branches/{a.Branch1.Id}/holidays",
+            Holiday("ORG-08 own branch"));
+        holidays.StatusCode.Should().Be(HttpStatusCode.OK, await holidays.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task OrgAdmin_Updates_Any_Branch_Schedule_200()
+    {
+        var shared = await _sql.WorldAsync();
+        var a = shared.World.A;
+        var client = await shared.Api.AsAsync(a.OrgAdmin);
+
+        var response = await client.PutAsJsonAsync(
+            $"/api/Organizations/{a.OrganizationId}/branches/{a.Branch2.Id}/work-schedules",
+            Schedule("ORG-08 org admin"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task HRM_Reads_Organization_Settings_Of_Own_Branch_Only()
+    {
+        var shared = await _sql.WorldAsync();
+        var a = shared.World.A;
+
+        var asHrm = await (await shared.Api.AsAsync(a.User(RoleNames.HRManager, branch: 1)))
+            .GetAsync($"/api/Organizations/{a.OrganizationId}/full");
+        asHrm.StatusCode.Should().Be(HttpStatusCode.OK, await asHrm.Content.ReadAsStringAsync());
+        using (var doc = JsonDocument.Parse(await asHrm.Content.ReadAsStringAsync()))
+        {
+            var data = doc.RootElement.GetProperty("data");
+            data.GetProperty("branches").EnumerateArray().Select(b => b.GetProperty("id").GetGuid())
+                .Should().Equal(a.Branch1.Id);
+            data.GetProperty("adminUser").ValueKind.Should().Be(JsonValueKind.Null);
+        }
+
+        var asAdmin = await (await shared.Api.AsAsync(a.OrgAdmin)).GetAsync($"/api/Organizations/{a.OrganizationId}/full");
+        using (var doc = JsonDocument.Parse(await asAdmin.Content.ReadAsStringAsync()))
+        {
+            doc.RootElement.GetProperty("data").GetProperty("branches").GetArrayLength().Should().BeGreaterThanOrEqualTo(2);
+        }
+
+        // HR specialists and employees still cannot open the organization settings.
+        (await (await shared.Api.AsAsync(a.User(RoleNames.HRSpecialist))).GetAsync($"/api/Organizations/{a.OrganizationId}/full"))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     private static object Holiday(string name) => new
