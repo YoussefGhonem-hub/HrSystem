@@ -44,17 +44,33 @@ public static class AppDbContextSeed
         ["Employee"] = RoleNames.Employee
     };
 
+    /// <summary>
+    /// Seeds the database.
+    /// Reference data (roles, lookups, request types, default branch request settings) is always seeded:
+    /// every step is insert-only and never changes an existing row.
+    /// Demo data (organizations, employees, salaries, payroll cycles, requests, leave balances,
+    /// managers, attendance settings) is seeded only when <paramref name="includeDemoData"/> is true.
+    /// Demo seeding writes into existing tenants, so it must never run against a real database.
+    /// </summary>
     public static async Task SeedAsync(
         ApplicationDbContext context,
         UserManager<ApplicationUser> userManager,
         RoleManager<ApplicationRole> roleManager,
-        IWebHostEnvironment env)
+        IWebHostEnvironment env,
+        bool includeDemoData)
     {
         var seedDataPath = Path.Combine(env.WebRootPath, "SeedData");
 
         if (!Directory.Exists(seedDataPath))
         {
             Console.WriteLine($"SeedData directory not found at: {seedDataPath}");
+            return;
+        }
+
+        if (!includeDemoData)
+        {
+            await SeedReferenceDataAsync(context, roleManager, seedDataPath);
+            Console.WriteLine("Reference data seeding completed (demo data disabled).");
             return;
         }
 
@@ -125,6 +141,44 @@ public static class AppDbContextSeed
         catch (Exception ex)
         {
             Console.WriteLine($"Error during seeding: {ex.Message}");
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Insert-only reference data that is safe to run on every startup in every environment.
+    /// Lookups that still need an organization (MT-03) are skipped when none exists.
+    /// Public so tests can rerun it after creating tenants, as a production restart would.
+    /// </summary>
+    public static async Task SeedReferenceDataAsync(
+        ApplicationDbContext context,
+        RoleManager<ApplicationRole> roleManager,
+        string seedDataPath)
+    {
+        try
+        {
+            await SeedSubscriptionPlansAsync(context, seedDataPath);
+            await SeedRolesAsync(roleManager, seedDataPath);
+            await SeedCountriesAsync(context, seedDataPath);
+            await SeedContractTypesAsync(context, seedDataPath);
+            await SeedGendersAsync(context, seedDataPath);
+            await SeedMaritalStatusesAsync(context, seedDataPath);
+            await SeedEmployeeStatusesAsync(context, seedDataPath);
+            await SeedAttendanceStatusesAsync(context, seedDataPath);
+            await SeedRequestTypeMastersAsync(context);
+            await SeedBranchRequestSettingsAsync(context);
+            await SeedSocialInsuranceRatesAsync(context, seedDataPath);
+            await SeedTaxBracketsAsync(context, seedDataPath);
+            await SeedPayrollStatusesAsync(context, seedDataPath);
+            await SeedReviewTypesAsync(context, seedDataPath);
+            await SeedReviewStatusesAsync(context, seedDataPath);
+            await SeedGoalStatusesAsync(context, seedDataPath);
+            await SeedGoalPrioritiesAsync(context, seedDataPath);
+            await SeedInvoiceStatusesAsync(context, seedDataPath);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error during reference data seeding: {ex.Message}");
             throw;
         }
     }

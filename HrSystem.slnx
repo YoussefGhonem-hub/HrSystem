@@ -7,4 +7,8 @@
   <Project Path="HrSystem.Domain/HrSystem.Domain.csproj" />
   <Project Path="HrSystem.Infrustructure/HrSystem.Infrustructure.csproj" />
   <Project Path="HrSystem.Shared/HrSystem.Shared.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="tests/HrSystem.IntegrationTests/HrSystem.IntegrationTests.csproj" />
+    <Project Path="tests/HrSystem.UnitTests/HrSystem.UnitTests.csproj" />
+  </Folder>
 </Solution>

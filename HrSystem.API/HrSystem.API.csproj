@@ -4,6 +4,8 @@
 		<TargetFramework>net8.0</TargetFramework>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
+		<!-- Local secrets: dotnet user-secrets set "ConnectionStrings:DefaultConnection" "..." (SEC-01, Docs/SECRETS.md) -->
+		<UserSecretsId>hrsystem-api-dev</UserSecretsId>
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="FirebaseAdmin" Version="3.4.0" />

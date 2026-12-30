@@ -16,8 +16,23 @@ public static class ServicesRegistrationExtensions
     public static IServiceCollection AddInfrastructureServices(this IServiceCollection services,
         IConfiguration configuration)
     {
+        // Secrets come from the environment or user-secrets, never appsettings.json (SEC-01). Fail at startup with
+        // the variable to set, instead of failing later on the first query or signing tokens with an empty key.
         var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:DefaultConnection is not set. Set the environment variable " +
+                "ConnectionStrings__DefaultConnection (see Docs/SECRETS.md).");
+        }
 
+        var jwtKey = configuration["JwtSettings:Key"];
+        if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
+        {
+            throw new InvalidOperationException(
+                "JwtSettings:Key is not set or shorter than 32 bytes. Set the environment variable " +
+                "JwtSettings__Key (see Docs/SECRETS.md).");
+        }
 
         services.AddDbContext<ApplicationDbContext>((opts) =>
         {

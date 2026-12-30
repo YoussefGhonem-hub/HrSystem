@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # Windows, because the integration tests run on SQL Server LocalDB (no Docker; see PHASES_ROADMAP.md P0).
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      # Warnings on main when CI was added. A new warning fails the build; lower this as warnings get fixed.
+      WARNING_BASELINE: "50"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Start SQL Server LocalDB
+        shell: pwsh
+        run: |
+          if (-not (Get-Command sqllocaldb -ErrorAction SilentlyContinue)) {
+            choco install sqllocaldb -y --no-progress
+            $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          }
+          sqllocaldb create MSSQLLocalDB 2>$null
+          sqllocaldb start MSSQLLocalDB
+          sqllocaldb info MSSQLLocalDB
+
+      - name: Restore
+        run: dotnet restore HR-System.sln
+
+      - name: Build (no new warnings)
+        shell: pwsh
+        run: |
+          dotnet build HR-System.sln --no-restore -nologo -v q | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $line = Select-String -Path build.log -Pattern '^\s*(\d+) Warning\(s\)' | Select-Object -Last 1
+          $warnings = [int]$line.Matches[0].Groups[1].Value
+          Write-Host "Warnings: $warnings (baseline $env:WARNING_BASELINE)"
+          if ($warnings -gt [int]$env:WARNING_BASELINE) {
+            Write-Error "Build has $warnings warnings, more than the baseline of $env:WARNING_BASELINE. Fix the new warning(s)."
+            exit 1
+          }
+
+      - name: Test (known failures excluded)
+        run: >
+          dotnet test HR-System.sln --no-build -nologo
+          --filter "KnownFailure!=true"
+          --logger "trx;LogFilePrefix=results"
+          --results-directory TestResults
+
+      - name: Known failures (report only)
+        if: always()
+        continue-on-error: true
+        run: >
+          dotnet test tests/HrSystem.IntegrationTests --no-build -nologo
+          --filter "KnownFailure=true"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: TestResults
+
+  secrets-scan:
+    # The working tree must hold no secrets (SEC-01). Old commits still contain the rotated ones:
+    # the history rewrite is the owner's call (PHASES_ROADMAP.md SEC-01), so only the tree is scanned here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: gitleaks (working tree)
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks dir . --config .gitleaks.toml --redact --verbose

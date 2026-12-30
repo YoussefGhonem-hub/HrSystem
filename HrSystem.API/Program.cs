@@ -122,11 +122,16 @@ using (var scope = app.Services.CreateScope())
     var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
     var env = services.GetRequiredService<IWebHostEnvironment>();
 
+    // Demo data writes into existing tenants (salaries, payroll cycles, requests, managers),
+    // so it runs only when explicitly enabled AND the environment is Development.
+    // Every other environment gets insert-only reference data. See PHASES_ROADMAP.md (DATA-01..05, INF-06).
+    var seedDemoData = env.IsDevelopment() && app.Configuration.GetValue<bool>("Seed:Demo");
+
     CurrentUser.BypassScopeFilters = true;
     try
     {
         await dbContext.Database.MigrateAsync();
-        await AppDbContextSeed.SeedAsync(dbContext, userManager, roleManager, env);
+        await AppDbContextSeed.SeedAsync(dbContext, userManager, roleManager, env, seedDemoData);
     }
     finally
     {
@@ -169,3 +174,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// Exposed for WebApplicationFactory<Program> in the integration tests.
+public partial class Program { }

@@ -1,0 +1,7 @@
+# gitleaks config for CI (secrets-scan job). Default rules, plus an allowlist for documentation examples.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Truncated example JWTs in the API docs (header only, ends with ...)"
+regexes = ['''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.\.\.''']

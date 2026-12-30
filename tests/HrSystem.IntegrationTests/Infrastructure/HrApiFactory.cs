@@ -1,0 +1,69 @@
+using HrSystem.Infrustructure.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+
+namespace HrSystem.IntegrationTests.Infrastructure;
+
+/// <summary>
+/// Boots the real API (Program.cs, including migrations and seeding) against a test database.
+/// The DbContext registration is replaced, so the app can never reach the database in appsettings.json.
+/// </summary>
+public sealed class HrApiFactory : WebApplicationFactory<Program>
+{
+    private readonly string _connectionString;
+    private readonly string _environment;
+    private readonly bool _seedDemoFlag;
+
+    public HrApiFactory(string connectionString, string environment, bool seedDemoFlag)
+    {
+        var database = new SqlConnectionStringBuilder(connectionString).InitialCatalog;
+        if (!database.StartsWith(SqlServerFixture.DatabasePrefix, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Integration tests may only use a throwaway {SqlServerFixture.DatabasePrefix}* database, not '{database}'.");
+        }
+
+        _connectionString = connectionString;
+        _environment = environment;
+        _seedDemoFlag = seedDemoFlag;
+    }
+
+    public const string TestJwtKey = "integration-tests-only-signing-key-0123456789-abcdefghijklmnopqrstuvwxyz";
+
+    public string ConnectionString => _connectionString;
+
+    /// <summary>Unhandled exceptions logged by ExceptionMiddleware since the last <see cref="CapturedErrors.Drain"/>.</summary>
+    public CapturedErrors Errors { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment(_environment);
+        builder.UseSetting("ConnectionStrings:DefaultConnection", _connectionString);
+        builder.UseSetting("Seed:Demo", _seedDemoFlag ? "true" : "false");
+        // Tests sign and validate tokens with their own key, never the one in appsettings.json (SEC-01).
+        builder.UseSetting("JwtSettings:Key", TestJwtKey);
+
+        builder.ConfigureLogging(logging => logging.AddProvider(Errors));
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
+            services.RemoveAll<DbContextOptions>();
+            services.AddDbContext<ApplicationDbContext>(options =>
+                options.UseSqlServer(_connectionString, sql =>
+                {
+                    sql.CommandTimeout(300);
+                    sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null);
+                }));
+        });
+    }
+
+    /// <summary>Builds and starts the host, which runs Program.cs startup (migrate + seed).</summary>
+    public void Start() => _ = Services;
+}

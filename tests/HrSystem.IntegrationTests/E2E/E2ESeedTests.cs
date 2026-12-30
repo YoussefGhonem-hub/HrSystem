@@ -1,0 +1,73 @@
+using System.Text.Json;
+using HrSystem.IntegrationTests.Infrastructure;
+using Microsoft.Data.SqlClient;
+
+namespace HrSystem.IntegrationTests.E2E;
+
+/// <summary>
+/// Runs only when HR_E2E_DB is set (the frontend Playwright suite sets it; see hr/e2e/start-api.mjs).
+/// Rebuilds the fixed database <see cref="Database"/> with the same <see cref="TenantFixture"/> the
+/// integration tests use, and writes the users with their passwords to HR_E2E_USERS_OUT as JSON.
+/// The database is kept so the real API process can run against it.
+/// </summary>
+public sealed class E2ESeedTests
+{
+    public const string Database = "hrtest_e2e";
+
+    [E2ESeedFact]
+    public async Task E2E_Seed_World()
+    {
+        var server = Environment.GetEnvironmentVariable("HR_TEST_SQL") ?? SqlServerFixture.LocalDbServer;
+        var builder = new SqlConnectionStringBuilder(server) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(builder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText =
+                $"IF DB_ID('{Database}') IS NOT NULL BEGIN ALTER DATABASE [{Database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{Database}]; END";
+            await drop.ExecuteNonQueryAsync();
+        }
+
+        builder.InitialCatalog = Database;
+        TenantWorld world;
+        await using (var factory = new HrApiFactory(builder.ConnectionString, "Testing", seedDemoFlag: false))
+        {
+            factory.Start();
+            world = await TenantFixture.BuildAsync(factory);
+        }
+
+        SqlConnection.ClearAllPools();
+
+        var output = Environment.GetEnvironmentVariable("HR_E2E_USERS_OUT");
+        if (!string.IsNullOrWhiteSpace(output))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+            var users = world.AllUsers.Select(u => new
+            {
+                tenant = u.OrganizationId == world.A.OrganizationId ? "A" : "B",
+                role = u.Role,
+                username = u.Username,
+                password = u.Password,
+                branchId = u.BranchId
+            });
+            await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
+            {
+                connectionString = builder.ConnectionString,
+                jwtKey = HrApiFactory.TestJwtKey,
+                users
+            }, new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+}
+
+/// <summary>A fact that is skipped unless HR_E2E_DB is set, so normal test runs never touch the e2e database.</summary>
+public sealed class E2ESeedFactAttribute : FactAttribute
+{
+    public E2ESeedFactAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HR_E2E_DB")))
+        {
+            Skip = "Set HR_E2E_DB=1 to seed the Playwright database (hr/e2e).";
+        }
+    }
+}

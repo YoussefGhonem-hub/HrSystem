@@ -27,3 +27,15 @@ Debug
 /src/RIS.NotificationEngine/logs
 /src/RIS.MobileAPI/Properties/PublishProfiles/FolderProfile.pubxml.user
 /src/Contracting.API/Properties/PublishProfiles/amrsherif-002-site2 - FTP.pubxml.user
+
+# Secrets and local settings (SEC-01). Real values live in env vars or dotnet user-secrets.
+appsettings.*.local.json
+secrets.json
+.env
+.env.*
+*.user
+
+# Build and test leftovers
+bin-temp/
+TestResults/
+*.trx
