@@ -43,7 +43,7 @@ public class ChangeMyPasswordCommandHandler : IRequestHandler<ChangeMyPasswordCo
         if (!result.Succeeded)
         {
             var errors = string.Join(", ", result.Errors.Select(e => e.Description));
-            return Error.Failure(description: $"Password change failed: {errors}");
+            return Error.Validation(code: "Password.ChangeFailed", description: $"Password change failed: {errors}");
         }
 
         user.ModifiedDate = DateTimeOffset.UtcNow;
