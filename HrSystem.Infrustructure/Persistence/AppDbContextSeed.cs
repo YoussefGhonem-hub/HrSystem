@@ -1446,7 +1446,6 @@ public static class AppDbContextSeed
                 NameEn = deptData.NameEn,
                 Description = deptData.Description,
                 BranchId = headquarter?.Id, // Assign to headquarter by default
-                OrganizationId = organization.Id,
                 TenantId = organization.Id,
                 CreatedDate = DateTimeOffset.UtcNow
             };
@@ -1487,7 +1486,6 @@ public static class AppDbContextSeed
                 Level = titleData.Level,
                 MinSalary = titleData.MinSalary,
                 MaxSalary = titleData.MaxSalary,
-                OrganizationId = organization.Id,
                 TenantId = organization.Id,
                 BranchId = defaultBranchId.Value,
                 CreatedDate = DateTimeOffset.UtcNow
@@ -2645,11 +2643,11 @@ public static class AppDbContextSeed
             {
                 var defaultDepts = new[]
                 {
-                    new Department { NameAr = "الإدارة", NameEn = "Management", Code = "MGMT", Description = "General Management", OrganizationId = orgId, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 1, CreatedDate = DateTimeOffset.UtcNow },
-                    new Department { NameAr = "الموارد البشرية", NameEn = "Human Resources", Code = "HR", Description = "Human Resources Department", OrganizationId = orgId, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 2, CreatedDate = DateTimeOffset.UtcNow },
-                    new Department { NameAr = "تكنولوجيا المعلومات", NameEn = "Information Technology", Code = "IT", Description = "IT Department", OrganizationId = orgId, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 3, CreatedDate = DateTimeOffset.UtcNow },
-                    new Department { NameAr = "المالية", NameEn = "Finance", Code = "FIN", Description = "Finance Department", OrganizationId = orgId, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 4, CreatedDate = DateTimeOffset.UtcNow },
-                    new Department { NameAr = "العمليات", NameEn = "Operations", Code = "OPS", Description = "Operations Department", OrganizationId = orgId, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 5, CreatedDate = DateTimeOffset.UtcNow },
+                    new Department { NameAr = "الإدارة", NameEn = "Management", Code = "MGMT", Description = "General Management", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 1, CreatedDate = DateTimeOffset.UtcNow },
+                    new Department { NameAr = "الموارد البشرية", NameEn = "Human Resources", Code = "HR", Description = "Human Resources Department", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 2, CreatedDate = DateTimeOffset.UtcNow },
+                    new Department { NameAr = "تكنولوجيا المعلومات", NameEn = "Information Technology", Code = "IT", Description = "IT Department", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 3, CreatedDate = DateTimeOffset.UtcNow },
+                    new Department { NameAr = "المالية", NameEn = "Finance", Code = "FIN", Description = "Finance Department", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 4, CreatedDate = DateTimeOffset.UtcNow },
+                    new Department { NameAr = "العمليات", NameEn = "Operations", Code = "OPS", Description = "Operations Department", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 5, CreatedDate = DateTimeOffset.UtcNow },
                 };
                 await context.Departments.AddRangeAsync(defaultDepts);
                 await context.SaveChangesAsync();
@@ -2668,9 +2666,9 @@ public static class AppDbContextSeed
             {
                 var defaultJobs = new[]
                 {
-                    new JobTitle { TitleAr = "مدير عام", TitleEn = "General Manager", Code = "GM", Level = 1, MinSalary = 30000, MaxSalary = 80000, OrganizationId = orgId, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 1, CreatedDate = DateTimeOffset.UtcNow },
-                    new JobTitle { TitleAr = "مدير موارد بشرية", TitleEn = "HR Manager", Code = "HR-MGR", Level = 3, MinSalary = 15000, MaxSalary = 35000, OrganizationId = orgId, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 2, CreatedDate = DateTimeOffset.UtcNow },
-                    new JobTitle { TitleAr = "موظف", TitleEn = "Employee", Code = "EMP", Level = 5, MinSalary = 5000, MaxSalary = 15000, OrganizationId = orgId, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 3, CreatedDate = DateTimeOffset.UtcNow },
+                    new JobTitle { TitleAr = "مدير عام", TitleEn = "General Manager", Code = "GM", Level = 1, MinSalary = 30000, MaxSalary = 80000, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 1, CreatedDate = DateTimeOffset.UtcNow },
+                    new JobTitle { TitleAr = "مدير موارد بشرية", TitleEn = "HR Manager", Code = "HR-MGR", Level = 3, MinSalary = 15000, MaxSalary = 35000, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 2, CreatedDate = DateTimeOffset.UtcNow },
+                    new JobTitle { TitleAr = "موظف", TitleEn = "Employee", Code = "EMP", Level = 5, MinSalary = 5000, MaxSalary = 15000, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 3, CreatedDate = DateTimeOffset.UtcNow },
                 };
                 await context.JobTitles.AddRangeAsync(defaultJobs);
                 await context.SaveChangesAsync();

@@ -29,4 +29,13 @@ public class ScopeColumnHidingTests
 
         hiding.Should().BeEmpty("the scope columns must be the BaseEntity properties");
     }
+
+    /// <summary>MT-11: a department or job title belongs to its tenant; a second OrganizationId column can disagree with it.</summary>
+    [Theory]
+    [InlineData(typeof(HrSystem.Domain.Entities.Employee.Department))]
+    [InlineData(typeof(HrSystem.Domain.Entities.Employee.JobTitle))]
+    public void Organization_Of_Department_And_JobTitle_Is_TenantId(Type entity)
+    {
+        entity.GetProperty("OrganizationId").Should().BeNull("the organization is TenantId");
+    }
 }

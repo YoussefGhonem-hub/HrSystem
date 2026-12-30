@@ -23,6 +23,12 @@ public class DepartmentConfiguration : IEntityTypeConfiguration<Department>
             .HasForeignKey(d => d.ParentDepartmentId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // MT-11: the organization is the tenant; there is no separate OrganizationId column.
+        builder.HasOne(d => d.Organization)
+            .WithMany()
+            .HasForeignKey(d => d.TenantId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.HasOne(d => d.Branch)
             .WithMany(b => b.Departments)
             .HasForeignKey(d => d.BranchId)

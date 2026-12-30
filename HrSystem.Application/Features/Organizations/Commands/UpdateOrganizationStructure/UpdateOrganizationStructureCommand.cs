@@ -126,7 +126,7 @@ public class UpdateOrganizationStructureCommandHandler
         if (request.Departments is not null)
         {
             var existingDepts = await _context.Departments
-                .Where(d => d.OrganizationId == request.OrganizationId && !d.IsDeleted)
+                .Where(d => d.TenantId == request.OrganizationId && !d.IsDeleted)
                 .ToListAsync(cancellationToken);
 
             int deptAdded = 0, deptUpdated = 0, deptDeleted = 0;
@@ -153,7 +153,6 @@ public class UpdateOrganizationStructureCommandHandler
                             Id = Guid.NewGuid(),
                             TenantId = organization.Id,
                             BranchId = input.BranchId,
-                            OrganizationId = organization.Id,
                             NameAr = input.NameAr,
                             NameEn = input.NameEn,
                             Code = input.Code,
@@ -234,7 +233,7 @@ public class UpdateOrganizationStructureCommandHandler
         if (request.JobTitles is not null)
         {
             var existingTitles = await _context.JobTitles
-                .Where(j => j.OrganizationId == request.OrganizationId && !j.IsDeleted)
+                .Where(j => j.TenantId == request.OrganizationId && !j.IsDeleted)
                 .ToListAsync(cancellationToken);
 
             int titleAdded = 0, titleUpdated = 0, titleDeleted = 0;
@@ -261,7 +260,6 @@ public class UpdateOrganizationStructureCommandHandler
                             Id = Guid.NewGuid(),
                             TenantId = organization.Id,
                             BranchId = input.BranchId,
-                            OrganizationId = organization.Id,
                             TitleAr = input.TitleAr,
                             TitleEn = input.TitleEn,
                             Code = input.Code,
@@ -352,13 +350,13 @@ public class UpdateOrganizationStructureCommandHandler
 
         // Get all active entities for response
         var allDepartments = await _context.Departments
-            .Where(d => d.OrganizationId == request.OrganizationId && !d.IsDeleted)
+            .Where(d => d.TenantId == request.OrganizationId && !d.IsDeleted)
             .OrderBy(d => d.SortOrder)
             .ThenBy(d => d.NameEn)
             .ToListAsync(cancellationToken);
 
         var allJobTitles = await _context.JobTitles
-            .Where(j => j.OrganizationId == request.OrganizationId && !j.IsDeleted)
+            .Where(j => j.TenantId == request.OrganizationId && !j.IsDeleted)
             .OrderBy(j => j.SortOrder)
             .ThenBy(j => j.Level)
             .ThenBy(j => j.TitleEn)

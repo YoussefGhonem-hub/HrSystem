@@ -14,5 +14,11 @@ public class JobTitleConfiguration : IEntityTypeConfiguration<JobTitle>
         builder.Property(j => j.TitleEn).IsRequired().HasMaxLength(200);
         builder.Property(j => j.MinSalary).HasColumnType("decimal(18,2)");
         builder.Property(j => j.MaxSalary).HasColumnType("decimal(18,2)");
+
+        // MT-11: the organization is the tenant; there is no separate OrganizationId column.
+        builder.HasOne(j => j.Organization)
+            .WithMany()
+            .HasForeignKey(j => j.TenantId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

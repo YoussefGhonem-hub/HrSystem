@@ -119,12 +119,12 @@ public static class TenantFixture
 
             var department = new HrSystem.Domain.Entities.Employee.Department
             {
-                Id = Guid.NewGuid(), TenantId = tenant.OrganizationId, OrganizationId = tenant.OrganizationId,
+                Id = Guid.NewGuid(), TenantId = tenant.OrganizationId,
                 BranchId = branchId, NameEn = $"Dept {n}", NameAr = $"Dept {n}", Code = $"D{n}"
             };
             var jobTitle = new HrSystem.Domain.Entities.Employee.JobTitle
             {
-                Id = Guid.NewGuid(), TenantId = tenant.OrganizationId, OrganizationId = tenant.OrganizationId,
+                Id = Guid.NewGuid(), TenantId = tenant.OrganizationId,
                 BranchId = branchId, TitleEn = $"Title {n}", TitleAr = $"Title {n}", Code = $"J{n}"
             };
             db.Departments.Add(department);

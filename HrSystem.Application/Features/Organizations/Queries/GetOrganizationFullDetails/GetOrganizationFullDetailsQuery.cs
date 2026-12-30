@@ -292,7 +292,7 @@ public class GetOrganizationFullDetailsQueryHandler
         var departments = await _context.Departments
             .AsNoTracking()
             .Include(d => d.Branch)
-            .Where(d => d.OrganizationId == request.Id && !d.IsDeleted)
+            .Where(d => d.TenantId == request.Id && !d.IsDeleted)
             .OrderBy(d => d.SortOrder)
             .ThenBy(d => d.NameEn)
             .ToListAsync(cancellationToken);
@@ -301,7 +301,7 @@ public class GetOrganizationFullDetailsQueryHandler
         var jobTitles = await _context.JobTitles
             .AsNoTracking()
             .Include(j => j.Branch)
-            .Where(j => j.OrganizationId == request.Id && !j.IsDeleted)
+            .Where(j => j.TenantId == request.Id && !j.IsDeleted)
             .OrderBy(j => j.SortOrder)
             .ThenBy(j => j.Level)
             .ThenBy(j => j.TitleEn)

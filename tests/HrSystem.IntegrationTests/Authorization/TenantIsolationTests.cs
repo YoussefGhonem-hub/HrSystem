@@ -75,7 +75,7 @@ public sealed class TenantIsolationTests
         var department = new HrSystem.Domain.Entities.Employee.Department
         {
             NameAr = "قسم", NameEn = "MT dept", Code = "MD" + Guid.NewGuid().ToString("N")[..6],
-            OrganizationId = tenantId, TenantId = tenantId, BranchId = branchId
+            TenantId = tenantId, BranchId = branchId
         };
         db.Departments.Add(department);
         var departmentId = department.Id;
@@ -85,7 +85,7 @@ public sealed class TenantIsolationTests
             var jobTitle = new HrSystem.Domain.Entities.Employee.JobTitle
             {
                 TitleAr = "وظيفة", TitleEn = "MT job", Code = "MT" + Guid.NewGuid().ToString("N")[..6],
-                OrganizationId = tenantId, TenantId = tenantId, BranchId = branchId
+                TenantId = tenantId, BranchId = branchId
             };
             db.JobTitles.Add(jobTitle);
             jobTitleId = jobTitle.Id;

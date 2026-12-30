@@ -608,7 +608,6 @@ public class CreateOrganizationFullCommandHandler
                 {
                     Id = deptId,
                     TenantId = orgId,
-                    OrganizationId = orgId,
                     NameAr = deptInput.NameAr,
                     NameEn = deptInput.NameEn,
                     Code = deptInput.Code,
@@ -649,7 +648,6 @@ public class CreateOrganizationFullCommandHandler
                 {
                     Id = Guid.NewGuid(),
                     TenantId = orgId,
-                    OrganizationId = orgId,
                     TitleAr = titleInput.TitleAr,
                     TitleEn = titleInput.TitleEn,
                     Code = titleInput.Code,

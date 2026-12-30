@@ -322,24 +322,20 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     private static bool IsGlobalEntity(BaseEntity entity) =>
         SharedLookupTypes.Contains(entity.GetType()) || entity is RefreshToken;
 
+    /// <summary>A branch keeps OrganizationId (MT-11); it must equal its TenantId. Department and JobTitle have only TenantId.</summary>
     private static void AlignOrganization(BaseEntity entity)
     {
-        static Guid Align(Guid organizationId, Guid tenantId, string name)
-        {
-            if (organizationId == Guid.Empty || tenantId == Guid.Empty)
-                return organizationId == Guid.Empty ? tenantId : organizationId;
+        if (entity is not Branch b)
+            return;
 
-            return organizationId == tenantId
-                ? organizationId
-                : throw new InvalidOperationException($"{name}.OrganizationId must equal its TenantId.");
+        if (b.OrganizationId == Guid.Empty || b.TenantId == Guid.Empty)
+        {
+            b.OrganizationId = b.OrganizationId == Guid.Empty ? b.TenantId : b.OrganizationId;
+            return;
         }
 
-        switch (entity)
-        {
-            case Branch b: b.OrganizationId = Align(b.OrganizationId, b.TenantId, nameof(Branch)); break;
-            case HrSystem.Domain.Entities.Employee.Department d: d.OrganizationId = Align(d.OrganizationId, d.TenantId, "Department"); break;
-            case HrSystem.Domain.Entities.Employee.JobTitle j: j.OrganizationId = Align(j.OrganizationId, j.TenantId, "JobTitle"); break;
-        }
+        if (b.OrganizationId != b.TenantId)
+            throw new InvalidOperationException("Branch.OrganizationId must equal its TenantId.");
     }
 
     private void ApplyAuditing()

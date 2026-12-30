@@ -18,14 +18,12 @@ public class JobTitle : BaseAuditableEntity
     public decimal MinSalary { get; set; }
     public decimal MaxSalary { get; set; }
     
-    // Organization Reference (for multi-tenant isolation)
-    public Guid OrganizationId { get; set; }
-    
     // Status
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; } = 0;
 
     public virtual Organization.Branch? Branch { get; set; }
+    // The organization is TenantId (MT-11): the column OrganizationId was a copy of it.
     public virtual Organization.Organization Organization { get; set; } = null!;
 
     // Navigation properties
