@@ -33,7 +33,7 @@ public sealed class IgnoreQueryFiltersAllowlistTests
         ["HrSystem.Application/Features/Organizations/Queries/GetPayrollSettings/GetPayrollSettingsQuery.cs"] = "TenantId == route organization + TenantGuard",
         ["HrSystem.Application/Features/Organizations/Commands/UpsertPayrollSettings/UpsertPayrollSettingsCommand.cs"] = "TenantId == route organization + TenantGuard",
         ["HrSystem.Application/Features/Payroll/Common/PayrollPeriodCalculator.cs"] = "TenantId == caller's organization",
-        ["HrSystem.Application/Features/Payroll/Commands/GeneratePayslips/GeneratePayslipsCommand.cs"] = "cycle by TenantId; payslip numbers are globally unique until MT-08",
+        ["HrSystem.Application/Features/Payroll/Commands/GeneratePayslips/GeneratePayslipsCommand.cs"] = "cycle and payslip numbers filtered by TenantId (deleted payslips keep their numbers)",
         ["HrSystem.Application/Features/Attendance/Queries/GetBranchCheckInPoints/GetBranchCheckInPointsQuery.cs"] = "branch must be in the caller's organization",
 
         // Rows reached through an entity already checked against the caller's scope.
@@ -42,9 +42,6 @@ public sealed class IgnoreQueryFiltersAllowlistTests
         ["HrSystem.Application/Features/EmployeeRequests/Common/EmployeeRequestWorkflowHelper.cs"] = "roles of the request's manager",
         ["HrSystem.Application/Features/Payroll/Common/PayrollCycleTotals.cs"] = "payslips of a cycle loaded through the tenant filter",
         ["HrSystem.Infrustructure/Persistence/AuditTrailCollector.cs"] = "employee of a row being saved, for the audit trail",
-
-        // Global uniqueness of codes until MT-08 makes them per tenant.
-        ["HrSystem.Application/Features/Employees/Commands/CreateEmployee/EmployeeCommandHelper.cs"] = "EmployeeCode is globally unique until MT-08",
 
         // The guard itself only mentions the method in its documentation.
         ["HrSystem.Application/Common/Security/TenantGuard.cs"] = "documentation comment",

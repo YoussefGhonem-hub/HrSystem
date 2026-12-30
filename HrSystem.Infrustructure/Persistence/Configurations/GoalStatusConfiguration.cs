@@ -10,7 +10,7 @@ public class GoalStatusConfiguration : IEntityTypeConfiguration<GoalStatus>
     {
         builder.ToTable("GoalStatuses", "Performance");
 
-        builder.HasIndex(gs => gs.Code).IsUnique();
+        builder.HasIndex(gs => gs.Code).IsUnique().HasFilter("[IsDeleted] = 0");
 
         builder.Property(gs => gs.Code).IsRequired().HasMaxLength(50);
         builder.Property(gs => gs.NameAr).IsRequired().HasMaxLength(200);

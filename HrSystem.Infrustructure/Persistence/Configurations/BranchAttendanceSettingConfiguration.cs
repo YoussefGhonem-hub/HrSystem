@@ -13,7 +13,7 @@ public class BranchAttendanceSettingConfiguration : IEntityTypeConfiguration<Bra
         builder.HasKey(x => x.Id);
 
         // One setting per branch
-        builder.HasIndex(x => x.BranchId).IsUnique();
+        builder.HasIndex(x => x.BranchId).IsUnique().HasFilter("[IsDeleted] = 0");
 
         // ── Enum stored as string ────────────────────────────
         builder.Property(x => x.PrimaryMethod)

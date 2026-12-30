@@ -77,7 +77,6 @@ public sealed class ModelTests
     }
 
     [Fact]
-    [Trait(KnownFailure.Name, "true"), Trait(KnownFailure.Phase, "P2")]
     public async Task Model_Unique_Indexes_On_Soft_Deletable_Entities_Filter_IsDeleted()
     {
         var model = await ModelAsync();

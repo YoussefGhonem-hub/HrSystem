@@ -28,7 +28,7 @@ public class EmployeeBiometricConfiguration : IEntityTypeConfiguration<EmployeeB
         builder.Property(b => b.DeviceId)
             .HasMaxLength(200);
 
-        builder.HasIndex(b => new { b.EmployeeId, b.BiometricType }).IsUnique();
+        builder.HasIndex(b => new { b.EmployeeId, b.BiometricType }).IsUnique().HasFilter("[IsDeleted] = 0");
 
         builder.HasOne(b => b.Employee)
             .WithMany(e => e.Biometrics)

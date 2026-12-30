@@ -17,7 +17,7 @@ public class EmployeeLeaveBalanceConfiguration : IEntityTypeConfiguration<Employ
         builder.Property(b => b.UsedDays).HasPrecision(9, 2).HasDefaultValue(0m);
         builder.Property(b => b.Notes).HasMaxLength(1000);
 
-        builder.HasIndex(b => new { b.EmployeeId, b.VacationTypeId, b.Year }).IsUnique();
+        builder.HasIndex(b => new { b.EmployeeId, b.VacationTypeId, b.Year }).IsUnique().HasFilter("[IsDeleted] = 0");
 
         builder.HasOne(b => b.Employee)
             .WithMany()

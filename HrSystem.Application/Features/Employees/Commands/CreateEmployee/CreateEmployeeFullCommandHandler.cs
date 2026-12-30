@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Storage.AWS3.Services;
 using System.IO;
+using HrSystem.Shared.CurrentUser;
 
 namespace HrSystem.Application.Features.Employees.Commands.CreateEmployee;
 
@@ -139,7 +140,9 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         CreateEmployeeJobInfoSection job,
         CancellationToken cancellationToken)
     {
-        var employeeCode = await EmployeeCommandHelper.GenerateEmployeeCodeAsync(_context, cancellationToken);
+        var tenantId = CurrentUser.WriteOrganizationId
+            ?? throw new TenantRequiredException(nameof(Employee));
+        var employeeCode = await EmployeeCommandHelper.GenerateEmployeeCodeAsync(_context, tenantId, cancellationToken);
 
         var employee = new Employee
         {

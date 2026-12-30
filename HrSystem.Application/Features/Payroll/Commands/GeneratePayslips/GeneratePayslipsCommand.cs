@@ -105,11 +105,11 @@ public class GeneratePayslipsCommandHandler
             result.Warnings.Add($"Skipped pay period {future.RangeLabel}: it has not started yet.");
         }
 
-        // Payslip numbers are PS-YYYYMM-NNNN and must stay unique across all periods of the month.
+        // Payslip numbers are PS-YYYYMM-NNNN, unique per organization across all periods of the month (MT-08).
         var payslipPrefix = $"PS-{request.Year}{request.Month:D2}-";
         var existingPayslipNumbers = await _context.Payslips
             .IgnoreQueryFilters()
-            .Where(p => p.PayslipNumber.StartsWith(payslipPrefix))
+            .Where(p => p.TenantId == currentTenantId && p.PayslipNumber.StartsWith(payslipPrefix))
             .Select(p => p.PayslipNumber)
             .ToListAsync(cancellationToken);
 

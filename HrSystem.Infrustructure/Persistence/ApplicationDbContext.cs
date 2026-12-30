@@ -43,6 +43,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
 
     // Identity
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<TenantSequence> TenantSequences => Set<TenantSequence>();
     public DbSet<UserBranchRole> UserBranchRoles => Set<UserBranchRole>();
 
     // Employee Management

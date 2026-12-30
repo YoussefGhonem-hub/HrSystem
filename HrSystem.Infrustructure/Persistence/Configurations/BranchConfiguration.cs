@@ -11,7 +11,8 @@ public class BranchConfiguration : IEntityTypeConfiguration<Branch>
         builder.ToTable("Branches", "Organization");
 
         // Indexes
-        builder.HasIndex(b => b.Code).IsUnique();
+        // MT-08: branch codes are unique per organization.
+        builder.HasIndex(b => new { b.TenantId, b.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.HasIndex(b => new { b.OrganizationId, b.IsActive });
         builder.HasIndex(b => b.CountryId);
 

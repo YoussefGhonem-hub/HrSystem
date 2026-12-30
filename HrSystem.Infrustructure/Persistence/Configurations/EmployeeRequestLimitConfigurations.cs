@@ -13,7 +13,7 @@ public class EmployeeVacationLimitConfiguration : IEntityTypeConfiguration<Emplo
         builder.Property(l => l.MaxDaysPerYear);
         builder.Property(l => l.Notes).HasMaxLength(500);
 
-        builder.HasIndex(l => new { l.EmployeeId, l.VacationTypeId }).IsUnique();
+        builder.HasIndex(l => new { l.EmployeeId, l.VacationTypeId }).IsUnique().HasFilter("[IsDeleted] = 0");
 
         builder.HasOne(l => l.Employee)
             .WithMany()
@@ -36,7 +36,7 @@ public class EmployeePermissionLimitConfiguration : IEntityTypeConfiguration<Emp
         builder.Property(l => l.MaxHoursPerMonth).HasPrecision(5, 2);
         builder.Property(l => l.Notes).HasMaxLength(500);
 
-        builder.HasIndex(l => new { l.EmployeeId, l.PermissionTypeId }).IsUnique();
+        builder.HasIndex(l => new { l.EmployeeId, l.PermissionTypeId }).IsUnique().HasFilter("[IsDeleted] = 0");
 
         builder.HasOne(l => l.Employee)
             .WithMany()

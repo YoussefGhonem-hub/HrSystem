@@ -10,7 +10,8 @@ public class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
     {
         builder.ToTable("Payslips", "Payroll");
 
-        builder.HasIndex(p => p.PayslipNumber).IsUnique();
+        // MT-08: payslip numbers are unique per organization.
+        builder.HasIndex(p => new { p.TenantId, p.PayslipNumber }).IsUnique().HasFilter("[IsDeleted] = 0");
 
         builder.Property(p => p.PayslipNumber).IsRequired().HasMaxLength(50);
         builder.Property(p => p.BasicSalary).HasColumnType("decimal(18,2)");

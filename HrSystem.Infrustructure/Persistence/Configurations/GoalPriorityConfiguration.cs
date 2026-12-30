@@ -10,7 +10,7 @@ public class GoalPriorityConfiguration : IEntityTypeConfiguration<GoalPriority>
     {
         builder.ToTable("GoalPriorities", "Performance");
 
-        builder.HasIndex(gp => gp.Code).IsUnique();
+        builder.HasIndex(gp => gp.Code).IsUnique().HasFilter("[IsDeleted] = 0");
 
         builder.Property(gp => gp.Code).IsRequired().HasMaxLength(50);
         builder.Property(gp => gp.NameAr).IsRequired().HasMaxLength(200);

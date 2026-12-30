@@ -465,7 +465,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("StatusId");
 
                     b.HasIndex("EmployeeId", "Date", "IsConfigurationRecord")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("Attendances", "Attendance");
                 });
@@ -634,7 +635,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BranchId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.HasIndex("IsDeleted");
 
@@ -796,7 +798,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("EmployeeId", "BiometricType")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("EmployeeBiometrics", "Attendance");
                 });
@@ -1183,9 +1186,6 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.HasIndex("Email");
 
-                    b.HasIndex("EmployeeCode")
-                        .IsUnique();
-
                     b.HasIndex("GenderId");
 
                     b.HasIndex("IsDeleted");
@@ -1194,10 +1194,15 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.HasIndex("MaritalStatusId");
 
-                    b.HasIndex("NationalId")
-                        .IsUnique();
-
                     b.HasIndex("StatusId");
+
+                    b.HasIndex("TenantId", "EmployeeCode")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("TenantId", "NationalId")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("Employees", "Employee");
                 });
@@ -1627,7 +1632,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("VacationTypeId");
 
                     b.HasIndex("EmployeeId", "VacationTypeId", "Year")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("EmployeeLeaveBalances", "Leave");
                 });
@@ -1942,14 +1948,15 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.HasIndex("BranchManagerId");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
                     b.HasIndex("CountryId");
 
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("OrganizationId", "IsActive");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("Branches", "Organization");
                 });
@@ -2786,6 +2793,23 @@ namespace HrSystem.Infrustructure.Migrations
                     b.ToTable("SubscriptionPlans", "Organization");
                 });
 
+            modelBuilder.Entity("HrSystem.Domain.Entities.Organization.TenantSequence", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("int");
+
+                    b.HasKey("TenantId", "Name");
+
+                    b.ToTable("TenantSequences", (string)null);
+                });
+
             modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.BankExportProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3029,7 +3053,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("StatusId");
 
                     b.HasIndex("TenantId", "Month", "Year", "PeriodStartDate")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("PayrollCycles", "Payroll");
                 });
@@ -3215,8 +3240,9 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.HasIndex("PayrollCycleId");
 
-                    b.HasIndex("PayslipNumber")
-                        .IsUnique();
+                    b.HasIndex("TenantId", "PayslipNumber")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("Payslips", "Payroll");
                 });
@@ -3646,7 +3672,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("Year")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("SocialInsuranceRates", "Payroll");
                 });
@@ -4011,7 +4038,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Code")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.HasIndex("IsDeleted");
 
@@ -4089,7 +4117,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Code")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.HasIndex("IsDeleted");
 
@@ -4721,7 +4750,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("PermissionTypeId");
 
                     b.HasIndex("EmployeeId", "PermissionTypeId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("EmployeePermissionLimits", "Requests");
                 });
@@ -4882,7 +4912,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("VacationTypeId");
 
                     b.HasIndex("EmployeeId", "VacationTypeId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("EmployeeVacationLimits", "Requests");
                 });

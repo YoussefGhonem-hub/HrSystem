@@ -18,6 +18,6 @@ public class PayrollCycleConfiguration : IEntityTypeConfiguration<PayrollCycle>
         builder.Property(pc => pc.TotalInsurance).HasColumnType("decimal(18,2)");
 
         // Weekly / bi-weekly pay cycles produce several cycles per month, each with its own period start.
-        builder.HasIndex(pc => new { pc.TenantId, pc.Month, pc.Year, pc.PeriodStartDate }).IsUnique();
+        builder.HasIndex(pc => new { pc.TenantId, pc.Month, pc.Year, pc.PeriodStartDate }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }

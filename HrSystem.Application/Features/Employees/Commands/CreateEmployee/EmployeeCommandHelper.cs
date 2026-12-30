@@ -74,27 +74,30 @@ internal static class EmployeeCommandHelper
         };
     }
 
+    /// <summary>
+    /// The next EMP-#### code of the organization (MT-08): numbered per tenant by an atomic counter, so
+    /// concurrent creations never get the same code. The counter starts after the highest code the
+    /// organization already has.
+    /// </summary>
     public static async Task<string> GenerateEmployeeCodeAsync(
         ApplicationDbContext context,
+        Guid tenantId,
         CancellationToken cancellationToken)
     {
-        // Must use IgnoreQueryFilters because IX_Employees_EmployeeCode is globally unique
-        var allCodes = await context.Employees
-            .AsNoTracking()
-            .IgnoreQueryFilters()
-            .Where(e => e.EmployeeCode.StartsWith(EmployeeCodePrefix))
-            .Select(e => e.EmployeeCode)
-            .ToListAsync(cancellationToken);
-
-        var maxValue = 0;
-        foreach (var code in allCodes)
+        var next = await TenantSequences.NextAsync(context, tenantId, TenantSequences.EmployeeCode, async () =>
         {
-            var numericPart = code[EmployeeCodePrefix.Length..];
-            if (int.TryParse(numericPart, out var parsed) && parsed > maxValue)
-                maxValue = parsed;
-        }
+            var codes = await context.Employees
+                .AsNoTracking()
+                .Where(e => e.TenantId == tenantId && e.EmployeeCode.StartsWith(EmployeeCodePrefix))
+                .Select(e => e.EmployeeCode)
+                .ToListAsync(cancellationToken);
 
-        var nextValue = maxValue + 1;
-        return $"{EmployeeCodePrefix}{nextValue:D4}";
+            return codes
+                .Select(code => int.TryParse(code[EmployeeCodePrefix.Length..], out var n) ? n : 0)
+                .DefaultIfEmpty(0)
+                .Max();
+        }, cancellationToken);
+
+        return $"{EmployeeCodePrefix}{next:D4}";
     }
 }

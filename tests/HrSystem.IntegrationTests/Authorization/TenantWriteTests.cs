@@ -100,6 +100,57 @@ public sealed class TenantWriteTests
             .Should().Be(code, "the organization's plan is read through the tenant filter");
     }
 
+    [Fact]
+    public async Task SameCode_In_Two_Tenants_Allowed()
+    {
+        var shared = await _sql.WorldAsync();
+
+        // MT-08: branch codes are unique per organization.
+        var (body, code) = await BranchBodyAsync(shared);
+        (await (await shared.Api.AsAsync(shared.World.A.OrgAdmin)).PostAsJsonAsync("api/Branches", body))
+            .IsSuccessStatusCode.Should().BeTrue();
+        var second = await (await shared.Api.AsAsync(shared.World.B.OrgAdmin)).PostAsJsonAsync("api/Branches", body);
+        second.IsSuccessStatusCode.Should().BeTrue(await second.Content.ReadAsStringAsync());
+
+        // Employee codes and national ids too: one person may work for two companies.
+        var inA = await TenantFixture.AddEmployeeWithoutAccountAsync(shared.Factory, shared.World.A);
+        var inB = await TenantFixture.AddEmployeeWithoutAccountAsync(shared.Factory, shared.World.B);
+        using var scope = shared.Factory.Services.CreateScope();
+        using (CurrentUser.SystemScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var a = await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == inA.EmployeeId);
+            var b = await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == inB.EmployeeId);
+            b.NationalId = a.NationalId;
+            b.EmployeeCode = a.EmployeeCode;
+            var save = async () => await db.SaveChangesAsync();
+            await save.Should().NotThrowAsync("the unique indexes include TenantId");
+        }
+    }
+
+    [Fact]
+    public async Task Concurrent_EmployeeCreate_Generates_Unique_Codes()
+    {
+        var shared = await _sql.WorldAsync();
+        var tenantId = shared.World.B.OrganizationId;
+        var counter = $"Test-{Guid.NewGuid():N}";
+        var start = new TaskCompletionSource();
+
+        // MT-08: the per-organization counter behind EMP-#### codes, advanced twenty times at the same moment,
+        // each call with its own DbContext as twenty requests would.
+        var calls = Enumerable.Range(0, 20).Select(_ => Task.Run(async () =>
+        {
+            await start.Task;
+            using var scope = shared.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            return await TenantSequences.NextAsync(db, tenantId, counter, () => Task.FromResult(0), CancellationToken.None);
+        })).ToList();
+        start.SetResult();
+        var values = await Task.WhenAll(calls);
+
+        values.Should().BeEquivalentTo(Enumerable.Range(1, 20), "no two callers get the same number and none is skipped");
+    }
+
     private static async Task<(object Body, string Code)> BranchBodyAsync(SharedWorld shared)
     {
         using var scope = shared.Factory.Services.CreateScope();

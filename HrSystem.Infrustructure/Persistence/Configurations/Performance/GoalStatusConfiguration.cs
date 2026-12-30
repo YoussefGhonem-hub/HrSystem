@@ -17,7 +17,8 @@ public class GoalStatusConfiguration : IEntityTypeConfiguration<GoalStatus>
             .HasMaxLength(50);
 
         builder.HasIndex(x => x.Code)
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("[IsDeleted] = 0");
 
         builder.Property(x => x.NameAr)
             .IsRequired()

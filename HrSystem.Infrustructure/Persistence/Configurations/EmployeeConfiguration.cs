@@ -10,8 +10,9 @@ public class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
     {
         builder.ToTable("Employees", "Employee");
 
-        builder.HasIndex(e => e.EmployeeCode).IsUnique();
-        builder.HasIndex(e => e.NationalId).IsUnique();
+        // MT-08: codes and national ids are unique per organization (one person may work for two companies).
+        builder.HasIndex(e => new { e.TenantId, e.EmployeeCode }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasIndex(e => new { e.TenantId, e.NationalId }).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.HasIndex(e => e.Email);
 
         builder.Property(e => e.EmployeeCode).IsRequired().HasMaxLength(50);
