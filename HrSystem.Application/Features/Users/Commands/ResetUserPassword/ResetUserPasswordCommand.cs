@@ -89,7 +89,7 @@ public class ResetUserPasswordCommandHandler : IRequestHandler<ResetUserPassword
             return Error.Forbidden(description: "Only HR/Admin can reset user passwords");
         }
 
-        var user = await _context.Users
+        var user = await _context.Users.InCallerScope()
             .FirstOrDefaultAsync(u => u.OrganizationId == orgId.Value && u.Id == request.UserId, cancellationToken);
 
         if (user == null)

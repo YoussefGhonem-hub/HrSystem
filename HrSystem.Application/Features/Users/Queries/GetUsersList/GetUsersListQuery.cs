@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Common.PaginatedList;
 using HrSystem.Domain.Entities.Account;
@@ -68,7 +69,7 @@ public class GetUsersListQueryHandler : IRequestHandler<GetUsersListQuery, Error
             roleNameFilter = role.Name;
         }
 
-        var query = _context.Users
+        var query = _context.Users.InCallerScope()
             .Where(u => u.OrganizationId == orgId.Value)
             .AsQueryable();
 

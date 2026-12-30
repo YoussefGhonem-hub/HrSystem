@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
@@ -32,7 +33,7 @@ public class GetAccountSettingsQueryHandler : IRequestHandler<GetAccountSettings
             return Error.Forbidden(description: "No organization context");
         }
         var emp = await _context.Employees.FirstOrDefaultAsync(x => x.Id == request.UserId);
-        var user = await _context.Users
+        var user = await _context.Users.InCallerScope()
             .Include(u => u.Employee)
             .Where(u => u.Id == emp.UserId)
             .Select(u => new AccountSettingsDto

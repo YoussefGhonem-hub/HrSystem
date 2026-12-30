@@ -7,7 +7,7 @@ namespace HrSystem.Domain.Entities.Organization;
 /// Stores organization-level payroll cycle configuration.
 /// One record per organization — upserted on save.
 /// </summary>
-public class OrganizationPayrollSettings : BaseEntity
+public class OrganizationPayrollSettings : BaseEntity, IOrganizationScoped
 {
     /// <summary>
     /// How payroll periods are calculated.

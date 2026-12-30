@@ -9,7 +9,7 @@ namespace HrSystem.Domain.Entities.Organization;
 /// information. Critical for business scalability, subscription management, and ensuring each
 /// organization's data privacy and security.
 /// </summary>
-public class Organization : BaseEntity
+public class Organization : BaseEntity, IOrganizationScoped
 {
     // Basic Information
     public string NameAr { get; set; } = string.Empty;

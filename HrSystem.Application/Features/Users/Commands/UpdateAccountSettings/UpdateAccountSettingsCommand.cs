@@ -74,7 +74,7 @@ public class UpdateAccountSettingsCommandHandler : IRequestHandler<UpdateAccount
             return Error.Forbidden(description: "Not authorized to update this account");
         }
 
-        var user = await _context.Users
+        var user = await _context.Users.InCallerScope()
             .Include(u => u.Employee)
             .FirstOrDefaultAsync(u => u.OrganizationId == orgId.Value && u.Id == request.UserId, cancellationToken);
 

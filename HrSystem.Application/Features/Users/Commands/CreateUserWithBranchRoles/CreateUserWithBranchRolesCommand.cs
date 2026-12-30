@@ -98,6 +98,12 @@ public class CreateUserWithBranchRolesCommandHandler : IRequestHandler<CreateUse
             return Error.Validation("Branch.Invalid", "One or more branches are invalid for this organization");
         }
 
+        // MT-07: below OrganizationAdmin, accounts are created in the caller's own branch only.
+        if (branchIds.Any(id => !BranchGuard.InScope(id)))
+        {
+            return Error.Forbidden("Branch.Forbidden", "You can only act on your own branch.");
+        }
+
         // Resolve and validate role IDs to role names
         var resolvedRoleNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var assignment in request.BranchRoles)

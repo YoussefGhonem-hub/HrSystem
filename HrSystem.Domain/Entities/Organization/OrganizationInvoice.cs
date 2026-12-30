@@ -8,7 +8,7 @@ namespace HrSystem.Domain.Entities.Organization;
 /// Essential for revenue tracking, accounts receivable management, financial reporting, and ensuring
 /// timely payments. Supports automated billing processes and helps maintain healthy cash flow.
 /// </summary>
-public class OrganizationInvoice : BaseEntity
+public class OrganizationInvoice : BaseEntity, IOrganizationScoped
 {
     public Guid OrganizationId { get; set; }
     public string InvoiceNumber { get; set; } = string.Empty;

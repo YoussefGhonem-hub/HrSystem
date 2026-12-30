@@ -8,6 +8,7 @@ using HrSystem.Domain.Entities.Payroll;
 using HrSystem.Domain.Entities.Performance;
 using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Extensions;
+using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -266,8 +267,47 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         ApplyAuditing();
+        EnforceBranchScope();
         AuditTrailCollector.Collect(this);
         return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// MT-07 write guard: a caller below OrganizationAdmin adds, changes and deletes rows of their own branch only.
+    /// Rows with no branch are organization-wide. A changed row is checked on its stored branch and on its new one,
+    /// so it can neither be edited in another branch nor moved into one. Seeding and fixtures (bypass) are exempt.
+    /// </summary>
+    private void EnforceBranchScope()
+    {
+        if (CurrentUser.BypassScopeFilters || !CurrentUser.IsAuthenticated
+            || CurrentUser.IsSuperAdmin || CurrentUser.IsOrganizationAdmin)
+        {
+            return;
+        }
+
+        var ownBranch = CurrentUser.BranchId;
+
+        foreach (var entry in ChangeTracker.Entries<BaseEntity>())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                || entry.Entity is IOrganizationScoped)
+            {
+                continue;
+            }
+
+            // Read the mapped column, not BaseEntity.BranchId: some entities hide it with their own BranchId (ATT-16).
+            var branchColumn = entry.Property(nameof(BaseEntity.BranchId));
+            var current = branchColumn.CurrentValue as Guid?;
+            Guid? stored = entry.State == EntityState.Added ? null : branchColumn.OriginalValue as Guid?;
+
+            if (OutOfScope(current) || OutOfScope(stored))
+            {
+                throw new ScopeViolationException(entry.Metadata.ClrType.Name);
+            }
+        }
+
+        bool OutOfScope(Guid? branch) =>
+            branch.HasValue && branch.Value != Guid.Empty && branch.Value != ownBranch;
     }
 
     private void ApplyAuditing()
@@ -295,7 +335,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
                             branchEntity.BranchId = branchEntity.Id;
                         }
                     }
-                    else if ((!entity.BranchId.HasValue || entity.BranchId == Guid.Empty) && branchId.HasValue)
+                    else if ((!entity.BranchId.HasValue || entity.BranchId == Guid.Empty) && branchId.HasValue
+                             && entity is not IOrganizationScoped)
                     {
                         entity.BranchId = branchId.Value;
                     }

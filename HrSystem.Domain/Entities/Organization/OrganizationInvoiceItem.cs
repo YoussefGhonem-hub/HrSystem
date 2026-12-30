@@ -8,7 +8,7 @@ namespace HrSystem.Domain.Entities.Organization;
 /// or usage-based charges. Enables transparent billing, facilitates dispute resolution, and supports
 /// detailed financial analysis of revenue sources.
 /// </summary>
-public class OrganizationInvoiceItem : BaseEntity
+public class OrganizationInvoiceItem : BaseEntity, IOrganizationScoped
 {
     public Guid InvoiceId { get; set; }
     public string DescriptionAr { get; set; } = string.Empty;

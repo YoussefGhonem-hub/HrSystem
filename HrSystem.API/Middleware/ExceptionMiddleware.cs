@@ -66,6 +66,11 @@ public class ExceptionMiddleware
 
         return exception switch
         {
+            ScopeViolationException => (
+                (int)HttpStatusCode.Forbidden,
+                "Forbidden",
+                new[] { exception.Message }
+            ),
             BusinessRuleException => (
                 (int)HttpStatusCode.BadRequest,
                 "Invalid operation",

@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
@@ -48,7 +49,7 @@ public class GetUserByIdQueryHandler : IRequestHandler<GetUserByIdQuery, ErrorOr
             return Error.Forbidden(description: "No organization context");
         }
 
-        var user = await _context.Users
+        var user = await _context.Users.InCallerScope()
             .Where(u => u.OrganizationId == orgId.Value && u.Id == request.Id)
             .Select(u => new UserDetailsDto
             {

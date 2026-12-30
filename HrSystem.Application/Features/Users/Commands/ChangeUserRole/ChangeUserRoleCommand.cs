@@ -41,7 +41,7 @@ public class ChangeUserRoleCommandHandler : IRequestHandler<ChangeUserRoleComman
         }
 
         // Validate user
-        var user = await _context.Users
+        var user = await _context.Users.InCallerScope()
             .FirstOrDefaultAsync(u => u.Id == request.UserId && u.OrganizationId == orgId.Value, cancellationToken);
 
         if (user == null)
@@ -56,6 +56,13 @@ public class ChangeUserRoleCommandHandler : IRequestHandler<ChangeUserRoleComman
         if (branch == null)
         {
             return Error.NotFound(code: "Branch.NotFound", description: "Branch not found");
+        }
+
+        // MT-07: below OrganizationAdmin, roles are assigned in the caller's own branch only.
+        var branchScope = BranchGuard.EnsureOwnBranch(branch.Id);
+        if (branchScope.IsError)
+        {
+            return branchScope.Errors;
         }
 
         // Validate and resolve role names from role IDs

@@ -27,7 +27,7 @@ public class ActivateAccountCommandHandler : IRequestHandler<ActivateAccountComm
             return Error.Forbidden(description: "No organization context");
         }
 
-        var user = await _context.Users
+        var user = await _context.Users.InCallerScope()
             .FirstOrDefaultAsync(u => u.OrganizationId == orgId.Value && u.Id == request.UserId, cancellationToken);
 
         if (user == null)
