@@ -297,7 +297,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
                 continue;
             }
 
-            // Read the mapped column, not BaseEntity.BranchId: some entities hide it with their own BranchId (ATT-16).
+            // Read the mapped column through the entry: it also gives the stored value (ATT-16 removed the entities that hid BaseEntity.BranchId).
             var branchColumn = entry.Property(nameof(BaseEntity.BranchId));
             var current = branchColumn.CurrentValue as Guid?;
             Guid? stored = entry.State == EntityState.Added ? null : branchColumn.OriginalValue as Guid?;

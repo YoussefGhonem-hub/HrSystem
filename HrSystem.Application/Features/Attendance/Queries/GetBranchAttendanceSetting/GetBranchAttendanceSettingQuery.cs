@@ -61,7 +61,7 @@ public class GetBranchAttendanceSettingQueryHandler
         var dto = new BranchAttendanceSettingDto
         {
             Id = setting.Id,
-            BranchId = setting.BranchId,
+            BranchId = setting.BranchId.GetValueOrDefault(),
             BranchNameEn = branch.NameEn,
             BranchNameAr = branch.NameAr,
             PrimaryMethod = setting.PrimaryMethod.ToString(),

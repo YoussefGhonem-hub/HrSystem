@@ -318,7 +318,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
                 branchAttendanceConfig = new BranchAttendanceConfigDto
                 {
                     SettingId = attendanceSetting.Id,
-                    BranchId = attendanceSetting.BranchId,
+                    BranchId = attendanceSetting.BranchId.GetValueOrDefault(),
                     PrimaryMethod = attendanceSetting.PrimaryMethod.ToString(),
                     AllowFaceId = attendanceSetting.AllowFaceId,
                     AllowLocation = attendanceSetting.AllowLocation,

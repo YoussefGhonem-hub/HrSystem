@@ -41,6 +41,7 @@ public class BranchAttendanceSettingConfiguration : IEntityTypeConfiguration<Bra
         builder.HasOne(x => x.Branch)
             .WithOne(b => b.AttendanceSetting)
             .HasForeignKey<BranchAttendanceSetting>(x => x.BranchId)
+            .IsRequired() // ATT-16: BaseEntity.BranchId, no longer hidden by a non-nullable copy
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasMany(x => x.CheckInPoints)

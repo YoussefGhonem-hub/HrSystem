@@ -9,7 +9,6 @@ namespace HrSystem.Domain.Entities.Organization;
 /// </summary>
 public class BranchWorkSchedule : BaseAuditableEntity
 {
-    public new Guid BranchId { get; set; }
     
     // Schedule Name
     public string Name { get; set; } = "Default Schedule";

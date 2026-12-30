@@ -6,7 +6,6 @@ namespace HrSystem.Domain.Entities.Attendance;
 
 public class BranchAttendanceSetting : BaseAuditableEntity
 {
-    public new Guid BranchId { get; set; }
 
     // ── Allowed Methods ──────────────────────────────────────
     /// <summary>

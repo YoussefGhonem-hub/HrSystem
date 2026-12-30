@@ -35,10 +35,10 @@ public sealed class AttendanceCalendar
 
         var schedules = await context.BranchWorkSchedules
             .AsNoTracking()
-            .Where(s => branchIds.Contains(s.BranchId) && s.IsActive && !s.IsDeleted)
+            .Where(s => branchIds.Contains(s.BranchId!.Value) && s.IsActive && !s.IsDeleted)
             .Select(s => new
             {
-                s.BranchId,
+                BranchId = s.BranchId!.Value,
                 s.IsDefault,
                 s.CreatedDate,
                 Days = new BranchScheduleDays(s.IsSunday, s.IsMonday, s.IsTuesday, s.IsWednesday, s.IsThursday, s.IsFriday, s.IsSaturday)
@@ -53,11 +53,11 @@ public sealed class AttendanceCalendar
 
         var holidays = await context.BranchHolidays
             .AsNoTracking()
-            .Where(h => branchIds.Contains(h.BranchId) &&
+            .Where(h => branchIds.Contains(h.BranchId!.Value) &&
                         h.IsActive &&
                         !h.IsDeleted &&
                         ((!h.IsRecurring && h.Date.Date >= minDate && h.Date.Date <= maxDate) || h.IsRecurring))
-            .Select(h => new BranchHolidayInfo(h.BranchId, h.Date.Date, h.IsRecurring, h.RecurringMonth, h.RecurringDay))
+            .Select(h => new BranchHolidayInfo(h.BranchId!.Value, h.Date.Date, h.IsRecurring, h.RecurringMonth, h.RecurringDay))
             .ToListAsync(cancellationToken);
 
         var holidayByBranch = holidays

@@ -270,13 +270,13 @@ public class GeneratePayslipsCommandHandler
             .ToList();
 
         var branchPolicies = await _context.BranchWorkSchedules
-            .Where(s => branchIds.Contains(s.BranchId) && s.IsActive && !s.IsDeleted)
+            .Where(s => branchIds.Contains(s.BranchId!.Value) && s.IsActive && !s.IsDeleted)
             .OrderByDescending(s => s.IsDefault)
             .ThenBy(s => s.StartTime)
             .ToListAsync(cancellationToken);
 
         var branchPolicyByBranchId = branchPolicies
-            .GroupBy(s => s.BranchId)
+            .GroupBy(s => s.BranchId!.Value)
             .ToDictionary(g => g.Key, g => g.First());
 
         var holidaysByBranch = await LoadHolidaysByBranchAsync(branchIds, periodStart, periodEnd, cancellationToken);
@@ -675,9 +675,9 @@ public class GeneratePayslipsCommandHandler
     {
         var rows = await _context.BranchHolidays
             .AsNoTracking()
-            .Where(h => !h.IsDeleted && h.IsActive && branchIds.Contains(h.BranchId)
+            .Where(h => !h.IsDeleted && h.IsActive && branchIds.Contains(h.BranchId!.Value)
                 && (h.IsRecurring || (h.Date >= periodStart && h.Date < periodEnd.AddDays(1))))
-            .Select(h => new { h.BranchId, h.Date, h.IsRecurring, h.RecurringMonth, h.RecurringDay })
+            .Select(h => new { BranchId = h.BranchId!.Value, h.Date, h.IsRecurring, h.RecurringMonth, h.RecurringDay })
             .ToListAsync(cancellationToken);
 
         var result = new Dictionary<Guid, HashSet<DateTime>>();

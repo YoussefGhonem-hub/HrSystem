@@ -409,9 +409,9 @@ public class GetAttendancesListQueryHandler : IRequestHandler<GetAttendancesList
         var schedules = await _context.BranchWorkSchedules
             .AsNoTracking()
             .ApplyBranchScope()
-            .Where(s => branchIds.Contains(s.BranchId) && s.IsActive && !s.IsDeleted)
+            .Where(s => branchIds.Contains(s.BranchId!.Value) && s.IsActive && !s.IsDeleted)
             .Select(s => new BranchScheduleInfo(
-                s.BranchId,
+                s.BranchId!.Value,
                 s.IsDefault,
                 s.CreatedDate,
                 s.IsSunday,
@@ -435,12 +435,12 @@ public class GetAttendancesListQueryHandler : IRequestHandler<GetAttendancesList
         var holidays = await _context.BranchHolidays
             .AsNoTracking()
             .ApplyBranchScope()
-            .Where(h => branchIds.Contains(h.BranchId) &&
+            .Where(h => branchIds.Contains(h.BranchId!.Value) &&
                         h.IsActive &&
                         !h.IsDeleted &&
                         ((!h.IsRecurring && h.Date.Date >= minDate && h.Date.Date <= maxDate) || h.IsRecurring))
             .Select(h => new BranchHolidayInfo(
-                h.BranchId,
+                h.BranchId!.Value,
                 h.Date.Date,
                 h.IsRecurring,
                 h.RecurringMonth,

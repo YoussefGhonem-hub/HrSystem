@@ -26,6 +26,7 @@ public class BranchHolidayConfiguration : IEntityTypeConfiguration<BranchHoliday
         builder.HasOne(x => x.Branch)
             .WithMany(b => b.Holidays)
             .HasForeignKey(x => x.BranchId)
+            .IsRequired() // ATT-16: BaseEntity.BranchId, no longer hidden by a non-nullable copy
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(x => x.BranchId);

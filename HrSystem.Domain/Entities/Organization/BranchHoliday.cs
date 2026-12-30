@@ -9,7 +9,6 @@ namespace HrSystem.Domain.Entities.Organization;
 /// </summary>
 public class BranchHoliday : BaseAuditableEntity
 {
-    public new Guid BranchId { get; set; }
     
     // Holiday Details
     public string NameAr { get; set; } = string.Empty;

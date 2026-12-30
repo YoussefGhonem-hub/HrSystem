@@ -570,7 +570,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<TimeSpan?>("AutoCheckoutTime")
                         .HasColumnType("time");
 
-                    b.Property<Guid>("BranchId")
+                    b.Property<Guid?>("BranchId")
+                        .IsRequired()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("CreatedBy")
@@ -1967,7 +1968,8 @@ namespace HrSystem.Infrustructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("BranchId")
+                    b.Property<Guid?>("BranchId")
+                        .IsRequired()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("CreatedBy")
@@ -2049,7 +2051,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<decimal>("AbsentThresholdHours")
                         .HasColumnType("decimal(5,2)");
 
-                    b.Property<Guid>("BranchId")
+                    b.Property<Guid?>("BranchId")
+                        .IsRequired()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<TimeSpan?>("BreakDuration")
