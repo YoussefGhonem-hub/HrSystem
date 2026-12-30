@@ -94,7 +94,8 @@ public class VerifyBiometricAttendanceCommandHandler : IRequestHandler<VerifyBio
                 Date = date,
                 StatusId = AttendanceStatusIds.Present,
                 DeviceId = request.DeviceId,
-                TenantId = employee.TenantId
+                TenantId = employee.TenantId,
+                BranchId = employee.BranchId // MT-06: the employee's branch, not the caller's
             };
 
             attendance.MarkAsCreated(CurrentUser.Id ?? Guid.Empty);

@@ -5,6 +5,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Shared.CurrentUser;
 
 namespace HrSystem.Application.Features.Branches.Commands.CreateBranch;
 
@@ -64,8 +65,9 @@ public class CreateBranchCommandHandler : IRequestHandler<CreateBranchCommand, E
             OpeningDate = request.OpeningDate,
             BranchManagerId = request.BranchManagerId,
             IsActive = true,
-            OrganizationId = Guid.NewGuid(), // Should come from CurrentUser.OrganizationId
-            TenantId = Guid.Empty
+            // STR-01 / MT-06: the caller's organization (SaveChanges refuses a SuperAdmin with none selected).
+            OrganizationId = CurrentUser.WriteOrganizationId ?? Guid.Empty,
+            TenantId = CurrentUser.WriteOrganizationId ?? Guid.Empty
         };
 
         _context.Branches.Add(branch);

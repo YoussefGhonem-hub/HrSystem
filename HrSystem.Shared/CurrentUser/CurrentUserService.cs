@@ -128,6 +128,12 @@ public static class CurrentUser
         }
     }
 
+    /// <summary>
+    /// The organization new rows are created in (MT-15). A SuperAdmin writes only into an organization selected
+    /// explicitly (X-Selected-Organization-Id), never silently into the one their account belongs to.
+    /// </summary>
+    public static Guid? WriteOrganizationId => IsSuperAdmin ? SelectedOrganizationId : GetClaimOrganizationId();
+
     public static Guid? SelectedOrganizationId
     {
         get

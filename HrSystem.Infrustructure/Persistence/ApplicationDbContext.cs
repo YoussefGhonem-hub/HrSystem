@@ -310,11 +310,37 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
             branch.HasValue && branch.Value != Guid.Empty && branch.Value != ownBranch;
     }
 
+    /// <summary>Rows with no tenant by design: shared lookups, subscription plans, refresh tokens.</summary>
+    private static bool IsGlobalEntity(BaseEntity entity) =>
+        SharedLookupTypes.Contains(entity.GetType())
+        || entity is SubscriptionPlan or RefreshToken;
+
+    private static void AlignOrganization(BaseEntity entity)
+    {
+        static Guid Align(Guid organizationId, Guid tenantId, string name)
+        {
+            if (organizationId == Guid.Empty || tenantId == Guid.Empty)
+                return organizationId == Guid.Empty ? tenantId : organizationId;
+
+            return organizationId == tenantId
+                ? organizationId
+                : throw new InvalidOperationException($"{name}.OrganizationId must equal its TenantId.");
+        }
+
+        switch (entity)
+        {
+            case Branch b: b.OrganizationId = Align(b.OrganizationId, b.TenantId, nameof(Branch)); break;
+            case HrSystem.Domain.Entities.Employee.Department d: d.OrganizationId = Align(d.OrganizationId, d.TenantId, "Department"); break;
+            case HrSystem.Domain.Entities.Employee.JobTitle j: j.OrganizationId = Align(j.OrganizationId, j.TenantId, "JobTitle"); break;
+        }
+    }
+
     private void ApplyAuditing()
     {
         var now = DateTimeOffset.UtcNow;
+        var enforceTenant = !CurrentUser.BypassScopeFilters && CurrentUser.IsAuthenticated;
         var userId = CurrentUser.Id;
-        var organizationId = CurrentUser.OrganizationId;
+        var organizationId = CurrentUser.WriteOrganizationId;
         var branchId = CurrentUser.BranchId;
 
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
@@ -327,6 +353,15 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
                     if (entity.CreatedDate == default) entity.CreatedDate = now;
                     if (!entity.CreatedBy.HasValue && userId.HasValue) entity.CreatedBy = userId.Value;
                     if (entity.TenantId == Guid.Empty && organizationId.HasValue) entity.TenantId = organizationId.Value;
+
+                    // MT-06 / MT-15: a request never creates organization data without an organization.
+                    if (entity.TenantId == Guid.Empty && enforceTenant && !IsGlobalEntity(entity))
+                    {
+                        throw new TenantRequiredException(entry.Metadata.ClrType.Name);
+                    }
+
+                    // MT-11: the organization of a branch, department or job title is its tenant.
+                    AlignOrganization(entity);
 
                     if (entity is Branch branchEntity)
                     {

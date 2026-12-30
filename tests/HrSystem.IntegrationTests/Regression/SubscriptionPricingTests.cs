@@ -26,7 +26,7 @@ public sealed class SubscriptionPricingTests
     public async Task Subscription_Screen_Total_Equals_Invoice_Total()
     {
         var shared = await _sql.WorldAsync();
-        var organizationId = shared.World.A.OrganizationId;
+        var organizationId = shared.World.B.OrganizationId; // not the SuperAdmin's own tenant (A): shows MT-05
         var planId = await SeedPlanAsync(shared, organizationId, pricePerEmployee: 12.35m);
         var admin = await shared.Api.AsAsync(shared.World.SuperAdmin);
 
@@ -55,6 +55,15 @@ public sealed class SubscriptionPricingTests
             .SingleAsync());
 
         invoiceTotal.Should().Be(screenTotal);
+
+        // MT-05: every invoice and item belongs to the billed organization, not to the SuperAdmin's own
+        // (the SuperAdmin account of the fixture belongs to tenant A, so tenant B's invoice shows the difference).
+        var invoices = await QueryAsync(shared, db => db.OrganizationInvoices.IgnoreQueryFilters()
+            .Where(i => i.PeriodStartDate == new DateTime(2099, 12, 1))
+            .Select(i => new { i.OrganizationId, i.TenantId, Items = i.Items.Select(item => item.TenantId).ToList() })
+            .ToListAsync());
+        invoices.Should().Contain(i => i.OrganizationId == organizationId);
+        invoices.Should().OnlyContain(i => i.TenantId == i.OrganizationId && i.Items.All(t => t == i.OrganizationId));
     }
 
     private static Task<Guid> SeedPlanAsync(SharedWorld shared, Guid organizationId, decimal pricePerEmployee) =>

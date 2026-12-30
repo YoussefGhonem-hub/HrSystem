@@ -60,6 +60,18 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
             }
         }
 
+        // MT-06: branch, department, job title and manager must belong to the caller's organization;
+        // the tenant filter hides other organizations' rows.
+        var job = request.JobInfo;
+        if (job.BranchId.HasValue && !await _context.Branches.AnyAsync(b => b.Id == job.BranchId.Value, cancellationToken))
+            return Error.NotFound("Branch.NotFound", "Branch not found");
+        if (!await _context.Departments.AnyAsync(d => d.Id == job.DepartmentId, cancellationToken))
+            return Error.NotFound("Department.NotFound", "Department not found");
+        if (!await _context.JobTitles.AnyAsync(j => j.Id == job.JobTitleId, cancellationToken))
+            return Error.NotFound("JobTitle.NotFound", "Job title not found");
+        if (job.DirectManagerId.HasValue && !await _context.Employees.AnyAsync(e => e.Id == job.DirectManagerId.Value, cancellationToken))
+            return Error.NotFound("Employee.ManagerNotFound", "Direct manager not found");
+
         Employee employee = null!;
         string? temporaryPassword = null;
         var strategy = _context.Database.CreateExecutionStrategy();
@@ -280,9 +292,8 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         // Configure salary directly instead of dispatching via MediatR
         // to avoid the payroll handler re-querying the employee (which can fail
         // within the same transaction when CreateEmployee just inserted it).
-        var tenantId = employee.TenantId != Guid.Empty
-            ? employee.TenantId
-            : Guid.NewGuid();
+        // MT-06: the employee's organization (SaveChanges already refused a row without one).
+        var tenantId = employee.TenantId;
 
         var branchId = employee.BranchId;
 

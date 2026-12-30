@@ -184,6 +184,8 @@ public class GenerateMonthlyOrganizationInvoicesCommandHandler
 
             var invoice = new Domain.Entities.Organization.OrganizationInvoice
             {
+                // MT-05: the invoice belongs to the billed organization, not to the SuperAdmin's own.
+                TenantId = organization.Id,
                 OrganizationId = organization.Id,
                 InvoiceNumber = BuildInvoiceNumber(periodStart, organization.Code, organization.Id),
                 InvoiceDate = nowUtc,
@@ -201,6 +203,7 @@ public class GenerateMonthlyOrganizationInvoicesCommandHandler
                 {
                     new Domain.Entities.Organization.OrganizationInvoiceItem
                     {
+                        TenantId = organization.Id,
                         DescriptionAr = $"Subscription fee for {periodStart:MMMM yyyy} ({quantity} users)",
                         DescriptionEn = $"Subscription fee for {periodStart:MMMM yyyy} ({quantity} users)",
                         Quantity = quantity,

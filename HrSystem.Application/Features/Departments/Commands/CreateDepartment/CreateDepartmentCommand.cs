@@ -27,6 +27,12 @@ public class CreateDepartmentCommandHandler : IRequestHandler<CreateDepartmentCo
         CreateDepartmentCommand request,
         CancellationToken cancellationToken)
     {
+        // STR-02 / MT-06: the branch must be one of the caller's organization (the tenant filter hides the others).
+        if (request.BranchId.HasValue && !await _context.Branches.AnyAsync(b => b.Id == request.BranchId.Value, cancellationToken))
+        {
+            return Error.NotFound("Branch.NotFound", "Branch not found");
+        }
+
         var department = new Department
         {
             NameAr = request.NameAr,

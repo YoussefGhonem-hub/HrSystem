@@ -40,17 +40,26 @@ public class CreateAttendanceCommandHandler : IRequestHandler<CreateAttendanceCo
             DeviceId = request.DeviceId,
             CheckInDeviceId = request.CheckInDeviceId,
             CheckOutDeviceId = request.CheckOutDeviceId,
-            Notes = request.Notes,
-            TenantId = Guid.Empty
+            Notes = request.Notes
         };
+
+        // MT-06: the record belongs to the employee's organization and branch, not the caller's.
+        var owner = await _context.Employees
+            .AsNoTracking()
+            .Where(e => e.Id == request.EmployeeId)
+            .Select(e => new { e.TenantId, e.BranchId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (owner is null)
+        {
+            return Error.NotFound("Employee.NotFound", "Employee not found");
+        }
+
+        attendance.TenantId = owner.TenantId;
+        attendance.BranchId = owner.BranchId;
+        var employeeBranchId = owner.BranchId;
 
         // Derive WorkedHours, late / early-leave / overtime flags, HalfDayRule and status
         // from the employee's branch shift rules (manual statuses are preserved).
-        var employeeBranchId = await _context.Employees
-            .AsNoTracking()
-            .Where(e => e.Id == request.EmployeeId)
-            .Select(e => e.BranchId)
-            .FirstOrDefaultAsync(cancellationToken);
 
         await AttendanceMetricsCalculator.ApplyAsync(
             _context, attendance, employeeBranchId, cancellationToken, preserveStatusId: request.StatusId);

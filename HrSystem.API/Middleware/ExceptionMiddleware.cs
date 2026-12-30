@@ -71,6 +71,11 @@ public class ExceptionMiddleware
                 "Forbidden",
                 new[] { exception.Message }
             ),
+            TenantRequiredException => (
+                (int)HttpStatusCode.BadRequest,
+                "Organization required",
+                new[] { exception.Message }
+            ),
             BusinessRuleException => (
                 (int)HttpStatusCode.BadRequest,
                 "Invalid operation",

@@ -225,7 +225,7 @@ public class SyncEmployeeAssetsCommandHandler : IRequestHandler<SyncEmployeeAsse
                     ReturnNotes = item.ReturnNotes,
                     Value = item.Value,
                     TenantId = employee.TenantId,
-                    BranchId = employee.BranchId ?? employee.TenantId
+                    BranchId = employee.BranchId
                 };
 
                 _context.EmployeeAssets.Add(newAsset);
