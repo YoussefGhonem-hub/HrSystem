@@ -121,7 +121,7 @@ namespace Storage.AWS3.Services
                 // Check the response for success
                 return response.HttpStatusCode == HttpStatusCode.NoContent;
             }
-            catch (AmazonS3Exception ex)
+            catch (AmazonS3Exception)
             {
                 // Handle exceptions, such as object not found
                 // Log the error or perform other error handling as needed
@@ -160,7 +160,7 @@ namespace Storage.AWS3.Services
                 var url = client.GetPreSignedURL(request);
                 return url;
             }
-            catch (AmazonS3Exception e)
+            catch (AmazonS3Exception)
             {
                 throw;
 
@@ -288,7 +288,7 @@ namespace Storage.AWS3.Services
         {
 
             // Determine content type based on file extension
-            string extension = Path.GetExtension(filePath).ToLower();
+            string extension = Path.GetExtension(filePath ?? string.Empty).ToLowerInvariant();
 
             switch (extension)
             {

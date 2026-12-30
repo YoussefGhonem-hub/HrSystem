@@ -31,7 +31,11 @@ public class GetAccountSettingsQueryHandler : IRequestHandler<GetAccountSettings
         {
             return Error.Forbidden(description: "No organization context");
         }
-        var emp = await _context.Employees.FirstOrDefaultAsync(x => x.Id == request.UserId);
+        var emp = await _context.Employees.FirstOrDefaultAsync(x => x.Id == request.UserId, cancellationToken);
+        if (emp is null)
+        {
+            return Error.NotFound(description: "Employee not found");
+        }
         var user = await _context.Users.InCallerScope()
             .Include(u => u.Employee)
             .Where(u => u.Id == emp.UserId)

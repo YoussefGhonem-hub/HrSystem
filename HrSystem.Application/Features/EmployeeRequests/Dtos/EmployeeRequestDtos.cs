@@ -236,7 +236,7 @@ public record PersonalDetailDto
 {
     public Guid PersonalTypeId { get; init; }
     public string? PersonalTypeName { get; init; }
-    public string Reason { get; init; } = string.Empty;
+    public string? Reason { get; init; }
     public bool IsUrgent { get; init; }
     public bool RequiresConfidentiality { get; init; }
     public string? PreferredContactMethod { get; init; }

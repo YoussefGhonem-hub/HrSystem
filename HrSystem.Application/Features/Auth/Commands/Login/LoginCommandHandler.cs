@@ -208,7 +208,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
                         DisplayNameAr = setting.RequestTypeRef.NameAr,
                         IsVisibleToEmployees = setting.IsVisibleToEmployees,
                         AllowEmployeesToSubmit = setting.AllowEmployeesToSubmit,
-                        RequireAttachment = setting.RequestTypeRef?.RequireAttachment ?? false,
+                        RequireAttachment = setting.RequestTypeRef.RequireAttachment,
                         MaxOpenRequests = setting.MaxOpenRequests,
                         CustomInstructions = setting.CustomInstructions,
                         VacationTypes = setting.RequestTypeRef.Code == "Vacation" ? vacationTypes : null,

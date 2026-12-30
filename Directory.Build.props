@@ -1,0 +1,7 @@
+<Project>
+  <!-- P3 (INF-07): the build had 0 warnings when this was added. A nullable warning is now an error,
+       and CI fails on any other new warning (WARNING_BASELINE in .github/workflows/ci.yml). -->
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

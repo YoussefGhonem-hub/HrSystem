@@ -92,8 +92,8 @@ public class GetEmployeesListQueryHandler : IRequestHandler<GetEmployeesListQuer
 
             for (int i = 0; i < employees.Count; i++)
             {
-                if (employees[i].UserId.HasValue &&
-                    roleByUserId.TryGetValue(employees[i].UserId.Value, out var roleName))
+                if (employees[i].UserId is { } userId &&
+                    roleByUserId.TryGetValue(userId, out var roleName))
                 {
                     employeeDtos[i] = employeeDtos[i] with { RoleNameEn = roleName };
                 }

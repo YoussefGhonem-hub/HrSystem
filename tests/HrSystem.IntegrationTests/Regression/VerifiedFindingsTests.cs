@@ -24,6 +24,25 @@ public sealed class VerifiedFindingsTests
 
     public VerifiedFindingsTests(SqlServerFixture sql) => _sql = sql;
 
+    // ── P3 (INF-07): a nullable warning in GetAccountSettings was a 500 for an id it cannot see ──
+
+    [Fact]
+    public async Task Account_Settings_Of_Unknown_Or_Other_Tenant_Employee_404_Not_500()
+    {
+        var shared = await _sql.WorldAsync();
+        var hr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
+        var otherTenantEmployee = shared.World.B.User(RoleNames.Employee).EmployeeId!.Value;
+
+        foreach (var id in new[] { Guid.NewGuid(), otherTenantEmployee })
+        {
+            var response = await hr.GetAsync($"api/Users/{id}/account-settings");
+            response.StatusCode.Should().Be(HttpStatusCode.NotFound, await response.Content.ReadAsStringAsync());
+        }
+
+        var own = await hr.GetAsync($"api/Users/{shared.World.A.User(RoleNames.Employee).EmployeeId!.Value}/account-settings");
+        own.StatusCode.Should().Be(HttpStatusCode.OK, "control: an employee of the caller's branch");
+    }
+
     // ── V-01 (ORG-01): onboarding a company fails with a retrying execution strategy ──────────
 
     [Fact]

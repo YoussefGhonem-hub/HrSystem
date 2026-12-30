@@ -1212,7 +1212,7 @@ public class EmployeeRequestsController : APIBaseController
             request.StartDate,
             request.EndDate,
             request.PersonalTypeId,
-            request.Reason,
+            request.Reason ?? string.Empty,
             request.IsUrgent,
             request.RequiresConfidentiality,
             request.PreferredContactMethod,
