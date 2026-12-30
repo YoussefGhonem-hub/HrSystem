@@ -27,8 +27,11 @@ public static class PagedResultExtensions
     private const int DefaultPage = 1;
     private const int DefaultPageSize = 20;
 
+    /// <summary>SEC-28: the largest page any list returns.</summary>
+    public const int MaxPageSize = 100;
+
     private static int NormalizePage(int page) => page <= 0 ? DefaultPage : page;
-    private static int NormalizeSize(int size) => size <= 0 ? DefaultPageSize : size;
+    private static int NormalizeSize(int size) => size <= 0 ? DefaultPageSize : Math.Min(size, MaxPageSize);
 
     public static int CalculateSkip(int pageNumber, int pageSize)
         => (NormalizePage(pageNumber) - 1) * NormalizeSize(pageSize);

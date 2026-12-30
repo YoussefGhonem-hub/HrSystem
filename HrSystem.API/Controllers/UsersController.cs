@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Users.Commands.ActivateAccount;
@@ -200,6 +201,7 @@ public class UsersController : APIBaseController
     /// Reset user password (Admin action)
     /// </summary>
     [HttpPost("{id:guid}/reset-password")]
+    [EnableRateLimiting(RateLimits.Auth)]
     [Authorize(Policy = Policies.HrManagers)]
     public async Task<IActionResult> ResetUserPassword(Guid id, [FromBody] ResetUserPasswordCommand command)
     {
@@ -234,6 +236,7 @@ public class UsersController : APIBaseController
     /// Change the current user's own password (self-service — any authenticated user)
     /// </summary>
     [HttpPost("me/change-password")]
+    [EnableRateLimiting(RateLimits.Auth)]
     [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> ChangeMyPassword([FromBody] ChangeMyPasswordCommand command)
     {

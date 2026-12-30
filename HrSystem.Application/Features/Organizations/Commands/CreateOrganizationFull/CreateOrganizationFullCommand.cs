@@ -732,14 +732,14 @@ public class CreateOrganizationFullCommandHandler
                 var createAdminResult = await _userManager.CreateAsync(adminUser, request.AdminUser.Password);
                 if (!createAdminResult.Succeeded)
                 {
-                    throw new InvalidOperationException(
+                    throw new BusinessRuleException(
                         string.Join("; ", createAdminResult.Errors.Select(e => e.Description)));
                 }
 
                 var createHrManagerResult = await _userManager.CreateAsync(hrManagerUser, request.HrManagerUser.Password);
                 if (!createHrManagerResult.Succeeded)
                 {
-                    throw new InvalidOperationException(
+                    throw new BusinessRuleException(
                         string.Join("; ", createHrManagerResult.Errors.Select(e => e.Description)));
                 }
 
@@ -747,21 +747,21 @@ public class CreateOrganizationFullCommandHandler
                 var adminRoleResult = await _userManager.AddToRoleAsync(adminUser, RoleNames.OrganizationAdmin);
                 if (!adminRoleResult.Succeeded)
                 {
-                    throw new InvalidOperationException(
+                    throw new BusinessRuleException(
                         string.Join("; ", adminRoleResult.Errors.Select(e => e.Description)));
                 }
 
                 var hrManagerRoleResult = await _userManager.AddToRoleAsync(hrManagerUser, RoleNames.HRManager);
                 if (!hrManagerRoleResult.Succeeded)
                 {
-                    throw new InvalidOperationException(
+                    throw new BusinessRuleException(
                         string.Join("; ", hrManagerRoleResult.Errors.Select(e => e.Description)));
                 }
 
                 var employeeRoleResult = await _userManager.AddToRoleAsync(hrManagerUser, RoleNames.Employee);
                 if (!employeeRoleResult.Succeeded)
                 {
-                    throw new InvalidOperationException(
+                    throw new BusinessRuleException(
                         string.Join("; ", employeeRoleResult.Errors.Select(e => e.Description)));
                 }
 

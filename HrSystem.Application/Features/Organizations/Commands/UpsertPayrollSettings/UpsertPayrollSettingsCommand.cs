@@ -1,5 +1,5 @@
-using HrSystem.Application.Common.Security;
-﻿using ErrorOr;
+﻿using HrSystem.Application.Common.Security;
+using ErrorOr;
 using HrSystem.Application.Features.Organizations.Queries.GetPayrollSettings;
 using HrSystem.Domain.Entities.Organization;
 using HrSystem.Domain.Enums;

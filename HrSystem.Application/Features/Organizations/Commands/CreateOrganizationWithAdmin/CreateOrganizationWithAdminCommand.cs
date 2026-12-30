@@ -299,31 +299,31 @@ public class CreateOrganizationWithAdminCommandHandler : IRequestHandler<CreateO
             var createUserResult = await _userManager.CreateAsync(user, request.AdminUser.Password);
             if (!createUserResult.Succeeded)
             {
-                throw new InvalidOperationException(string.Join("; ", createUserResult.Errors.Select(e => e.Description)));
+                throw new BusinessRuleException(string.Join("; ", createUserResult.Errors.Select(e => e.Description)));
             }
 
             var roleResult = await _userManager.AddToRoleAsync(user, RoleNames.OrganizationAdmin);
             if (!roleResult.Succeeded)
             {
-                throw new InvalidOperationException(string.Join("; ", roleResult.Errors.Select(e => e.Description)));
+                throw new BusinessRuleException(string.Join("; ", roleResult.Errors.Select(e => e.Description)));
             }
 
             var createHrManagerResult = await _userManager.CreateAsync(hrManagerUser, request.HrManagerUser.Password);
             if (!createHrManagerResult.Succeeded)
             {
-                throw new InvalidOperationException(string.Join("; ", createHrManagerResult.Errors.Select(e => e.Description)));
+                throw new BusinessRuleException(string.Join("; ", createHrManagerResult.Errors.Select(e => e.Description)));
             }
 
             var hrManagerRoleResult = await _userManager.AddToRoleAsync(hrManagerUser, RoleNames.HRManager);
             if (!hrManagerRoleResult.Succeeded)
             {
-                throw new InvalidOperationException(string.Join("; ", hrManagerRoleResult.Errors.Select(e => e.Description)));
+                throw new BusinessRuleException(string.Join("; ", hrManagerRoleResult.Errors.Select(e => e.Description)));
             }
 
             var employeeRoleResult = await _userManager.AddToRoleAsync(hrManagerUser, RoleNames.Employee);
             if (!employeeRoleResult.Succeeded)
             {
-                throw new InvalidOperationException(string.Join("; ", employeeRoleResult.Errors.Select(e => e.Description)));
+                throw new BusinessRuleException(string.Join("; ", employeeRoleResult.Errors.Select(e => e.Description)));
             }
 
         // ── Create Employee records for OrgAdmin and HRManager ──

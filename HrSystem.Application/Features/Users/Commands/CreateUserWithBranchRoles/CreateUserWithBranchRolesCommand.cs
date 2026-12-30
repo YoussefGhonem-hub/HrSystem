@@ -153,7 +153,7 @@ public class CreateUserWithBranchRolesCommandHandler : IRequestHandler<CreateUse
             var createResult = await _userManager.CreateAsync(user, request.Password);
             if (!createResult.Succeeded)
             {
-                throw new InvalidOperationException(string.Join("; ", createResult.Errors.Select(e => e.Description)));
+                throw new BusinessRuleException(string.Join("; ", createResult.Errors.Select(e => e.Description)));
             }
 
             foreach (var roleName in resolvedRoleNames)
@@ -161,7 +161,7 @@ public class CreateUserWithBranchRolesCommandHandler : IRequestHandler<CreateUse
                 var roleResult = await _userManager.AddToRoleAsync(user, roleName);
                 if (!roleResult.Succeeded)
                 {
-                    throw new InvalidOperationException(string.Join("; ", roleResult.Errors.Select(e => e.Description)));
+                    throw new BusinessRuleException(string.Join("; ", roleResult.Errors.Select(e => e.Description)));
                 }
             }
 
@@ -172,7 +172,7 @@ public class CreateUserWithBranchRolesCommandHandler : IRequestHandler<CreateUse
                     var roleEntity = await _roleManager.FindByIdAsync(roleId.ToString());
                     if (roleEntity == null)
                     {
-                        throw new InvalidOperationException($"Role not found for ID: {roleId}");
+                        throw new BusinessRuleException($"Role not found for ID: {roleId}");
                     }
 
                     userBranchRoles.Add(new UserBranchRole

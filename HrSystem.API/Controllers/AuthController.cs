@@ -1,4 +1,6 @@
-﻿using HrSystem.API.Controllers.Shared;
+﻿using HrSystem.API.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
+using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Auth.Commands.Login;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -6,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace HrSystem.API.Controllers;
 
+[EnableRateLimiting(RateLimits.Auth)]
 [Route("api/[controller]")]
 [AllowAnonymous]
 public class AuthController : APIBaseController

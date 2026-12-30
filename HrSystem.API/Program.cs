@@ -29,6 +29,7 @@ builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 // Role level of the permission matrix (PHASES_ROADMAP.md section 10). Controllers use Policies.*, not role strings.
 builder.Services.AddAuthorization(options => options.AddHrPolicies());
+builder.Services.AddHrRateLimits(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IApiMessageLocalizer, ApiMessageLocalizer>();
 builder.Services.AddScoped<LocalizeApiResponseFilter>();
@@ -169,6 +170,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowAll");
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseMiddleware<HrSystem.API.Middleware.MustChangePasswordMiddleware>();

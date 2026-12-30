@@ -76,21 +76,21 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
             if (assetsResult.IsError)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                throw new InvalidOperationException(string.Join("; ", assetsResult.Errors.Select(e => e.Description)));
+                throw new BusinessRuleException(string.Join("; ", assetsResult.Errors.Select(e => e.Description)));
             }
 
             var documentsResult = await UploadEmployeeDocumentsAsync(employee, request.Documents, cancellationToken);
             if (documentsResult.IsError)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                throw new InvalidOperationException(string.Join("; ", documentsResult.Errors.Select(e => e.Description)));
+                throw new BusinessRuleException(string.Join("; ", documentsResult.Errors.Select(e => e.Description)));
             }
 
             var payrollResult = await ConfigureEmployeePayrollAsync(employee, request.Payroll, cancellationToken);
             if (payrollResult.IsError)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                throw new InvalidOperationException(string.Join("; ", payrollResult.Errors.Select(e => e.Description)));
+                throw new BusinessRuleException(string.Join("; ", payrollResult.Errors.Select(e => e.Description)));
             }
 
             // Create leave balances using form data or defaults
@@ -103,7 +103,7 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
                 if (userResult.IsError)
                 {
                     await transaction.RollbackAsync(cancellationToken);
-                    throw new InvalidOperationException(string.Join("; ", userResult.Errors.Select(e => e.Description)));
+                    throw new BusinessRuleException(string.Join("; ", userResult.Errors.Select(e => e.Description)));
                 }
 
                 temporaryPassword = userResult.Value;

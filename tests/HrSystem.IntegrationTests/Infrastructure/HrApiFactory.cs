@@ -20,8 +20,11 @@ public sealed class HrApiFactory : WebApplicationFactory<Program>
     private readonly string _environment;
     private readonly bool _seedDemoFlag;
 
-    public HrApiFactory(string connectionString, string environment, bool seedDemoFlag)
+    private readonly int _authPermitPerMinute;
+
+    public HrApiFactory(string connectionString, string environment, bool seedDemoFlag, int authPermitPerMinute = 1_000_000)
     {
+        _authPermitPerMinute = authPermitPerMinute;
         var database = new SqlConnectionStringBuilder(connectionString).InitialCatalog;
         if (!database.StartsWith(SqlServerFixture.DatabasePrefix, StringComparison.Ordinal))
         {
@@ -48,6 +51,8 @@ public sealed class HrApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Seed:Demo", _seedDemoFlag ? "true" : "false");
         // Tests sign and validate tokens with their own key, never the one in appsettings.json (SEC-01).
         builder.UseSetting("JwtSettings:Key", TestJwtKey);
+        // Every test request comes from the same address; the auth rate limit (SEC-27) has its own test.
+        builder.UseSetting("RateLimiting:AuthPermitPerMinute", _authPermitPerMinute.ToString());
 
         builder.ConfigureLogging(logging => logging.AddProvider(Errors));
 

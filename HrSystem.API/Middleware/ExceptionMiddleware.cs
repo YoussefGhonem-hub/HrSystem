@@ -60,17 +60,26 @@ public class ExceptionMiddleware
 
     private (int statusCode, string message, string[] errors) GetExceptionDetails(Exception exception)
     {
+        // SEC-17: exception messages can carry internals (SQL, paths, type names). Outside Development only a
+        // BusinessRuleException, whose message is written for the user, is shown as is.
+        string[] Detail(string generic) => _environment.IsDevelopment() ? new[] { exception.Message } : new[] { generic };
+
         return exception switch
         {
+            BusinessRuleException => (
+                (int)HttpStatusCode.BadRequest,
+                "Invalid operation",
+                new[] { exception.Message }
+            ),
             ArgumentNullException => (
                 (int)HttpStatusCode.BadRequest,
                 "Invalid request",
-                new[] { exception.Message }
+                Detail("The request is missing required data.")
             ),
             ArgumentException => (
                 (int)HttpStatusCode.BadRequest,
                 "Invalid argument",
-                new[] { exception.Message }
+                Detail("The request contains an invalid value.")
             ),
             UnauthorizedAccessException => (
                 (int)HttpStatusCode.Unauthorized,
@@ -80,12 +89,12 @@ public class ExceptionMiddleware
             KeyNotFoundException => (
                 (int)HttpStatusCode.NotFound,
                 "Resource not found",
-                new[] { exception.Message }
+                Detail("The requested resource was not found.")
             ),
             InvalidOperationException => (
                 (int)HttpStatusCode.BadRequest,
                 "Invalid operation",
-                new[] { exception.Message }
+                Detail("The operation could not be completed.")
             ),
             DbUpdateException dbEx => (
                 (int)HttpStatusCode.InternalServerError,

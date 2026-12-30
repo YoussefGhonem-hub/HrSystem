@@ -42,10 +42,21 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
         if (!user.IsActive)
             return Error.Forbidden(description: "User account is inactive");
 
+        // SEC-27: Identity lockout. Wrong passwords are counted; after MaxFailedAccessAttempts the account is
+        // locked for a while, even for the right password.
+        if (await _userManager.IsLockedOutAsync(user))
+            return Error.Forbidden(code: "Auth.LockedOut", description: "Too many failed sign-in attempts. Try again later.");
+
         // Verify password
         var isPasswordValid = await _userManager.CheckPasswordAsync(user, request.Password);
         if (!isPasswordValid)
+        {
+            await _userManager.AccessFailedAsync(user);
             return Error.Unauthorized(description: "Invalid username or password");
+        }
+
+        if (await _userManager.GetAccessFailedCountAsync(user) > 0)
+            await _userManager.ResetAccessFailedCountAsync(user);
 
         // Get user roles — merge Identity roles with UserBranchRoles so that
         // role changes via ChangeUserRoleCommand (which only writes UserBranchRoles)
