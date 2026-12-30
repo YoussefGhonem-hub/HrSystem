@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using System.Security.Cryptography;
 using System.Text;
 using ErrorOr;
@@ -42,13 +43,11 @@ public class CheckInOutCommandHandler
             employeeId = currentEmployeeId.Value;
         }
 
-        // Authorization check
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
+        // Authorization check (role names normalised, so alias roles count too)
+        var isHr = Actor.IsHrStaff;
+        var isSelf = Actor.IsSelf(employeeId);
 
-        if (!isHr && CurrentUser.EmployeeId != employeeId)
+        if (!isHr && !isSelf)
             return Error.Forbidden("Attendance.Unauthorized", "Not allowed to submit attendance for this employee.");
 
         // ── 2) Get employee and branch ───────────────────────
@@ -56,7 +55,8 @@ public class CheckInOutCommandHandler
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == employeeId && !e.IsDeleted, cancellationToken);
 
-        if (employee is null)
+        // SEC-10: HR records punches for employees in its own scope only (HRM/HRS: their branch).
+        if (employee is null || !await EmployeeScope.CanViewAsync(_context, employee, cancellationToken))
             return Error.NotFound("Employee.NotFound", "Employee not found.");
 
         var branchId = employee.BranchId;
@@ -84,6 +84,12 @@ public class CheckInOutCommandHandler
             if (!methodAllowed)
                 return Error.Validation("Attendance.MethodNotAllowed",
                     $"Attendance method '{request.Method}' is not enabled for this branch.");
+        }
+        else if (request.Method == AttendanceMethod.Manual && !isHr)
+        {
+            // ATT-13: without a settings row every method used to be allowed, Manual included.
+            return Error.Validation("Attendance.MethodNotAllowed",
+                $"Attendance method '{request.Method}' is not enabled for this branch.");
         }
 
         // ── 4) FaceId verification ───────────────────────────
@@ -187,7 +193,8 @@ public class CheckInOutCommandHandler
         }
 
         // ── 6) Create or update attendance record ────────────
-        var eventTime = request.EventTime ?? DateTime.UtcNow;
+        // SEC-10: the server decides the time of a self punch; only HR recording someone else may send one.
+        var eventTime = isHr && !isSelf ? request.EventTime ?? DateTime.UtcNow : DateTime.UtcNow;
         var date = eventTime.Date;
         var time = eventTime.TimeOfDay;
 

@@ -62,7 +62,7 @@ public sealed class VerifiedFindingsTests
         // The employee checks in from the app: no time is sent, the server decides.
         var employeeClient = await shared.Api.AsAsync(self);
         var selfResponse = await employeeClient.PostAsJsonAsync("/api/Attendance/check",
-            new { employeeId = (Guid?)null, punchType = 1, method = 5 });
+            new { employeeId = (Guid?)null, punchType = 1, method = 4 }); // Fingerprint: Manual is HR-only since SEC-10 (ATT-13)
         selfResponse.IsSuccessStatusCode.Should().BeTrue(await selfResponse.Content.ReadAsStringAsync());
 
         // At the same moment HR records a coworker's check-in; the front end sends the branch's local time.

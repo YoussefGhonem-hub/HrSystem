@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using System.Security.Cryptography;
 using System.Text;
 using ErrorOr;
@@ -28,15 +29,12 @@ public class EnrollEmployeeBiometricCommandHandler : IRequestHandler<EnrollEmplo
         var employee = await _context.Employees
             .FirstOrDefaultAsync(e => e.Id == request.EmployeeId, cancellationToken);
 
-        if (employee == null)
+        if (employee == null || !await EmployeeScope.CanViewAsync(_context, employee, cancellationToken))
         {
             return Error.NotFound("Employee.NotFound", "Employee not found");
         }
 
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
+        var isHr = Actor.IsHrStaff;
 
         if (!isHr)
         {
@@ -51,6 +49,12 @@ public class EnrollEmployeeBiometricCommandHandler : IRequestHandler<EnrollEmplo
 
         var existing = await _context.EmployeeBiometrics
             .FirstOrDefaultAsync(b => b.EmployeeId == request.EmployeeId && b.BiometricType == request.BiometricType, cancellationToken);
+
+        // SEC-10: an employee enrolls once; replacing a template (or re-enabling a disabled one) is for HR.
+        if (existing != null && !isHr)
+        {
+            return Error.Forbidden("Biometric.ReEnrollRequiresHr", "A biometric is already enrolled. Ask HR to replace it.");
+        }
 
         if (existing != null)
         {

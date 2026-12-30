@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Common.Security;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
@@ -21,7 +22,9 @@ public class GetAttendanceByIdQueryHandler : IRequestHandler<GetAttendanceByIdQu
             .Include(a => a.Status)
             .FirstOrDefaultAsync(a => a.Id == request.Id, cancellationToken);
 
-        if (attendance == null)
+        // SEC-10: own record, or an employee the caller may read (EmployeeScope); anything else is 404.
+        if (attendance == null || attendance.Employee == null
+            || !await EmployeeScope.CanViewAsync(_context, attendance.Employee, cancellationToken))
         {
             return Error.NotFound(description: "Attendance record not found");
         }
