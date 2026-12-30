@@ -42,12 +42,6 @@ public class PermissionRequestDetail : BaseAuditableMasterEntity
     public Guid? ManagerId { get; set; }
     public DateTime? ManagerApprovalDate { get; set; }
     public string? ManagerComments { get; set; }
-    public string? RejectionReason { get; set; }
-    
-    /// <summary>
-    /// If permission deducts from leave, track the fraction deducted
-    /// </summary>
-    public decimal? LeaveDeduction { get; set; }
     
     // Navigation
     public virtual EmployeeRequest EmployeeRequest { get; set; } = null!;

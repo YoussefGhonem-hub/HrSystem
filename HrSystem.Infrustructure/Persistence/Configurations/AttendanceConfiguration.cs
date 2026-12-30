@@ -20,7 +20,6 @@ public class AttendanceConfiguration : IEntityTypeConfiguration<Attendance>
         builder.Property(a => a.GracePeriod).HasMaxLength(64);
         builder.Property(a => a.MaxLatePerMonth).HasMaxLength(64);
         builder.Property(a => a.OvertimeEligible).HasDefaultValue(false);
-        builder.Property(a => a.OvertimeCalculation).HasMaxLength(128);
         builder.Property(a => a.AttendanceMethod).HasMaxLength(128);
         builder.Property(a => a.LateDeductionPolicy).HasMaxLength(128);
         builder.Property(a => a.AbsenceDeductionPolicy).HasMaxLength(128);
@@ -49,7 +48,7 @@ public class AttendanceConfiguration : IEntityTypeConfiguration<Attendance>
             .HasForeignKey(a => a.CheckInPointId)
             .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasOne(a => a.CheckOutPoint)
+        builder.HasOne<BranchCheckInPoint>()
             .WithMany()
             .HasForeignKey(a => a.CheckOutPointId)
             .OnDelete(DeleteBehavior.NoAction);

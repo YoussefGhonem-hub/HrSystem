@@ -134,7 +134,6 @@ public class GetPayrollHistoryQueryHandler
                 PaidDate = p.PaidDate,
                 GeneratedDate = p.GeneratedDate,
                 Status = p.IsPaid ? "Paid" : (p.GeneratedDate.HasValue ? "Generated" : "Draft"),
-                PdfFileUrl = p.PdfFileUrl
             });
 
         var pagedResult = await projectedQuery.ToPagedResultAsync(

@@ -11,10 +11,8 @@ public class PermissionRequestDetailConfiguration : IEntityTypeConfiguration<Per
         builder.ToTable("PermissionRequestDetails", "Requests");
 
         builder.Property(p => p.TotalHours).HasPrecision(5, 2);
-        builder.Property(p => p.LeaveDeduction).HasPrecision(5, 2);
         builder.Property(p => p.Reason).IsRequired().HasMaxLength(500);
         builder.Property(p => p.ManagerComments).HasMaxLength(1000);
-        builder.Property(p => p.RejectionReason).HasMaxLength(1000);
 
         builder.HasOne(p => p.EmployeeRequest)
             .WithOne(r => r.PermissionDetail)

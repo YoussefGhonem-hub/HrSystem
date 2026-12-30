@@ -36,7 +36,6 @@ public class MyPayslipDetailsDto
     public int AbsentDays { get; set; }
 
     // Document
-    public string? PdfFileUrl { get; set; }
     public DateTime? GeneratedDate { get; set; }
     public bool IsPaid { get; set; }
     public DateTime? PaidDate { get; set; }

@@ -18,6 +18,4 @@ public class EmployeeLeaveTransaction : BaseAuditableEntity
     public string? ReferenceType { get; set; }
     public Guid? ReferenceId { get; set; }
     public string? Notes { get; set; }
-
-    public virtual EmployeeLeaveBalance LeaveBalance { get; set; } = null!;
 }

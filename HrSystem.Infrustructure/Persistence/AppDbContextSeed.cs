@@ -457,12 +457,8 @@ public static class AppDbContextSeed
                 Language = branchData.Language,
                 IsHeadquarter = branchData.IsHeadquarter,
                 IsActive = branchData.IsActive,
-                MaxEmployeeCapacity = branchData.MaxEmployeeCapacity,
                 CurrentEmployeeCount = 0,
                 OpeningDate = DateTime.UtcNow,
-                WorkStartTime = TimeSpan.Parse(branchData.WorkStartTime),
-                WorkEndTime = TimeSpan.Parse(branchData.WorkEndTime),
-                WorkingDays = branchData.WorkingDays,
                 TenantId = organization.Id,
                 CreatedDate = DateTimeOffset.UtcNow
             };
@@ -1426,12 +1422,8 @@ public static class AppDbContextSeed
                 Language = branchData.Language,
                 IsHeadquarter = branchData.IsHeadquarter,
                 IsActive = branchData.IsActive,
-                MaxEmployeeCapacity = branchData.MaxEmployeeCapacity,
                 CurrentEmployeeCount = 0,
                 OpeningDate = DateTime.UtcNow,
-                WorkStartTime = TimeSpan.Parse(branchData.WorkStartTime),
-                WorkEndTime = TimeSpan.Parse(branchData.WorkEndTime),
-                WorkingDays = branchData.WorkingDays,
                 TenantId = organization.Id,
                 CreatedDate = DateTimeOffset.UtcNow
             };
@@ -2219,7 +2211,6 @@ public static class AppDbContextSeed
             ManagerId = primaryManagerEmployeeId,
             ManagerApprovalDate = ToDate(-3),
             ManagerComments = "Please log actual return time.",
-            LeaveDeduction = 0.25m,
             CreatedDate = ToOffset(-4)
         });
 
@@ -3098,7 +3089,6 @@ public static class AppDbContextSeed
                 PeriodEndDate = periodEnd,
                 PaymentDate = isCurrent ? null : periodEnd.AddDays(3),
                 StatusId = payrollStatusId,
-                Notes = "Auto-generated sample payroll cycle",
                 TenantId = organization.Id,
                 BranchId = defaultBranchId.Value,
                 CreatedDate = DateTimeOffset.UtcNow

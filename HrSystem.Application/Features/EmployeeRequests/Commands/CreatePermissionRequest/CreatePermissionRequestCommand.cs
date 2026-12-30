@@ -221,7 +221,6 @@ public class CreatePermissionRequestCommandHandler
             TotalHours = request.TotalHours,
             Reason = request.Reason.Trim(),
             ManagerId = employee.DirectManagerId,
-            LeaveDeduction = null
         };
 
         employeeRequest.PermissionDetail = permissionDetail;
@@ -255,7 +254,6 @@ public class CreatePermissionRequestCommandHandler
                 TotalHours = permissionDetail.TotalHours,
                 Reason = permissionDetail.Reason,
                 ManagerId = permissionDetail.ManagerId,
-                LeaveDeduction = permissionDetail.LeaveDeduction
             }
         };
 

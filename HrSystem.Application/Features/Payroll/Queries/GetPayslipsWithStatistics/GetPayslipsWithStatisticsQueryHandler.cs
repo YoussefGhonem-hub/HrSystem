@@ -104,7 +104,6 @@ public class GetPayslipsWithStatisticsQueryHandler : IRequestHandler<GetPayslips
                 IsPaid = p.IsPaid,
                 PaidDate = p.PaidDate,
                 Status = p.IsPaid ? "Paid" : (p.GeneratedDate.HasValue ? "Generated" : "Draft"),
-                PdfFileUrl = p.PdfFileUrl,
                 GeneratedDate = p.GeneratedDate
             })
             .ToListAsync(cancellationToken);

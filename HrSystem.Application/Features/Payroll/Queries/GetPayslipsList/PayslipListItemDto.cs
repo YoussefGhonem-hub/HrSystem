@@ -14,5 +14,4 @@ public class PayslipListItemDto
     public bool IsPaid { get; set; }
     public DateTime? GeneratedDate { get; set; }
     public DateTime? PaidDate { get; set; }
-    public string? PdfFileUrl { get; set; }
 }

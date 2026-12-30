@@ -160,6 +160,21 @@ public sealed class NewTenantSmokeTests
         await ExpectSuccessAsync(await hr.PostAsJsonAsync("api/Payroll/generate-payslips",
             new { month = PayrollMonth, year = PayrollYear, employeeId }), "payroll");
 
+        // 6b) The employee reads the payslip and downloads it. The PDF is built on demand (P3 dropped
+        // the never-written Payslip.PdfFileUrl/PdfFilePath columns).
+        var myPayslips = await employee.GetAsync("api/Payroll/my-payslips");
+        myPayslips.StatusCode.Should().Be(HttpStatusCode.OK, await myPayslips.Content.ReadAsStringAsync());
+        var payslipId = await QueryAsync(shared, db => db.Payslips.IgnoreQueryFilters()
+            .Where(p => p.EmployeeId == employeeId && !p.IsDeleted).Select(p => p.Id).SingleAsync());
+        (await employee.GetAsync($"api/Payroll/my-payslips/{payslipId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await hr.GetAsync($"api/Payroll/payslips/{payslipId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await hr.GetAsync("api/Payroll/payslips")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var pdf = await employee.GetAsync($"api/Payroll/payslips/{payslipId}/pdf");
+        pdf.StatusCode.Should().Be(HttpStatusCode.OK, await pdf.Content.ReadAsStringAsync());
+        pdf.Content.Headers.ContentType?.MediaType.Should().Be("application/pdf");
+        var pdfBytes = await pdf.Content.ReadAsByteArrayAsync();
+        System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 4).Should().Be("%PDF");
+
         // 7) A goal, with the shared goal lookups (MT-03).
         await ExpectSuccessAsync(await hr.PostAsJsonAsync("api/Goals", new
         {

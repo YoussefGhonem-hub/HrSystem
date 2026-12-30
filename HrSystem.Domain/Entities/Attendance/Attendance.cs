@@ -56,7 +56,6 @@ public class Attendance : BaseAuditableEntity
     public string? GracePeriod { get; set; }
     public string? MaxLatePerMonth { get; set; }
     public bool OvertimeEligible { get; set; }
-    public string? OvertimeCalculation { get; set; }
     public string? AttendanceMethod { get; set; }
     public string? LateDeductionPolicy { get; set; }
     public string? AbsenceDeductionPolicy { get; set; }
@@ -67,5 +66,4 @@ public class Attendance : BaseAuditableEntity
     public virtual Employee.Employee Employee { get; set; } = null!;
     public virtual AttendanceStatus Status { get; set; } = null!;
     public virtual BranchCheckInPoint? CheckInPoint { get; set; }
-    public virtual BranchCheckInPoint? CheckOutPoint { get; set; }
 }

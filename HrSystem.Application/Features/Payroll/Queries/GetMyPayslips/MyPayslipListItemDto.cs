@@ -10,6 +10,5 @@ public class MyPayslipListItemDto
     public decimal TotalDeductions { get; set; }
     public decimal NetSalary { get; set; }
     public bool IsPaid { get; set; }
-    public string? PdfFileUrl { get; set; }
     public DateTime? GeneratedDate { get; set; }
 }

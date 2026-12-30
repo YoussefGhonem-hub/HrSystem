@@ -13,12 +13,6 @@ public record UpdateAttendanceCommand(
     string? DeviceId,
     string? CheckInDeviceId,
     string? CheckOutDeviceId,
-    TimeSpan? OvertimeHours,
-    TimeSpan? LateMinutes,
-    TimeSpan? EarlyLeaveMinutes,
-    bool IsLate,
-    bool IsEarlyLeave,
-    bool IsOvertime,
     string? Notes,
     string? ApprovedBy
 ) : IRequest<ErrorOr<GenericResponse<AttendanceDto>>>;

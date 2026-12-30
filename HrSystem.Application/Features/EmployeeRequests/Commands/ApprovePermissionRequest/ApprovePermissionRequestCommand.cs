@@ -136,7 +136,6 @@ public class ApprovePermissionRequestCommandHandler
                 ManagerId = employeeRequest.PermissionDetail.ManagerId,
                 ManagerApprovalDate = employeeRequest.PermissionDetail.ManagerApprovalDate,
                 ManagerComments = employeeRequest.PermissionDetail.ManagerComments,
-                LeaveDeduction = employeeRequest.PermissionDetail.LeaveDeduction
             }
         };
 

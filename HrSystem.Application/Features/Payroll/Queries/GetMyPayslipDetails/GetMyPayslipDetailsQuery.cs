@@ -71,7 +71,6 @@ public class GetMyPayslipDetailsQueryHandler : IRequestHandler<GetMyPayslipDetai
                 TotalWorkingDays = p.TotalWorkingDays,
                 ActualWorkingDays = p.ActualWorkingDays,
                 AbsentDays = p.AbsentDays,
-                PdfFileUrl = p.PdfFileUrl,
                 GeneratedDate = p.GeneratedDate,
                 IsPaid = p.IsPaid,
                 PaidDate = p.PaidDate,

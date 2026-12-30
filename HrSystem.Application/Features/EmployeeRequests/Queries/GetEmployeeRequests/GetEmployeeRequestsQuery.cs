@@ -268,7 +268,6 @@ public class GetEmployeeRequestsQueryHandler
                     ManagerId = r.PermissionDetail.ManagerId,
                     ManagerApprovalDate = r.PermissionDetail.ManagerApprovalDate,
                     ManagerComments = r.PermissionDetail.ManagerComments,
-                    LeaveDeduction = r.PermissionDetail.LeaveDeduction
                 }
                 : null
         }).ToList();

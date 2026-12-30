@@ -18,7 +18,7 @@ public class EmployeeLeaveTransactionConfiguration : IEntityTypeConfiguration<Em
         builder.HasIndex(t => new { t.EmployeeId, t.VacationTypeId, t.Year });
         builder.HasIndex(t => t.EmployeeLeaveBalanceId);
 
-        builder.HasOne(t => t.LeaveBalance)
+        builder.HasOne<EmployeeLeaveBalance>()
             .WithMany(b => b.Transactions)
             .HasForeignKey(t => t.EmployeeLeaveBalanceId)
             .OnDelete(DeleteBehavior.Cascade);

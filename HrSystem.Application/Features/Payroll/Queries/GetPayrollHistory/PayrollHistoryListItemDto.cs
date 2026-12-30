@@ -44,5 +44,4 @@ public class PayrollHistoryListItemDto
     public DateTime? PaidDate { get; set; }
     public DateTime? GeneratedDate { get; set; }
     public string Status { get; set; } = string.Empty;
-    public string? PdfFileUrl { get; set; }
 }

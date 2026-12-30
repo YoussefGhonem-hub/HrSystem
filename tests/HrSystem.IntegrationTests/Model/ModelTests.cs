@@ -4,7 +4,9 @@ using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HrSystem.IntegrationTests.Model;
@@ -104,6 +106,58 @@ public sealed class ModelTests
             .Select(g => $"{g.Key.Name}: {string.Join(", ", g.Select(x => x.Config.FullName))}");
 
         Lines(duplicates).Should().BeEmpty("with two configurations the last one applied silently wins");
+    }
+
+    /// <summary>P3: columns removed by Cleanup_RemoveUnusedColumns. Bringing one back is a decision, not an accident.</summary>
+    [Theory]
+    [InlineData("Attendance", "OvertimeCalculation")]
+    [InlineData("Attendance", "CheckOutPoint")]
+    [InlineData("Branch", "WorkStartTime")]
+    [InlineData("Branch", "WorkEndTime")]
+    [InlineData("Branch", "WorkingDays")]
+    [InlineData("Branch", "MaxEmployeeCapacity")]
+    [InlineData("Branch", "AttendanceSetting")]
+    [InlineData("Payslip", "PdfFilePath")]
+    [InlineData("Payslip", "PdfFileUrl")]
+    [InlineData("PayrollCycle", "Notes")]
+    [InlineData("EmployeeLeaveTransaction", "LeaveBalance")]
+    [InlineData("PermissionRequestDetail", "LeaveDeduction")]
+    [InlineData("PermissionRequestDetail", "RejectionReason")]
+    public async Task Model_Snapshot_Has_No_Removed_Columns(string entity, string member)
+    {
+        var model = await ModelAsync();
+        var type = model.GetEntityTypes().Single(e => e.ClrType.Name == entity);
+
+        type.FindProperty(member).Should().BeNull();
+        type.FindNavigation(member).Should().BeNull();
+        type.ClrType.GetProperty(member).Should().BeNull("the property was removed from the entity as well");
+    }
+
+    /// <summary>
+    /// The model the API runs with must equal the last migration's snapshot: a configuration change
+    /// with no migration (for example INF-02's duplicate configurations) fails here, not in production.
+    /// </summary>
+    [Fact]
+    public async Task Model_Has_No_Changes_Missing_A_Migration()
+    {
+        var shared = await _sql.WorldAsync();
+        await using var scope = shared.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var snapshot = db.GetService<IMigrationsAssembly>().ModelSnapshot!.Model;
+        if (snapshot is IMutableModel mutable)
+        {
+            snapshot = mutable.FinalizeModel();
+        }
+
+        snapshot = db.GetService<IModelRuntimeInitializer>().Initialize(snapshot);
+        var differences = db.GetService<IMigrationsModelDiffer>().GetDifferences(
+            snapshot.GetRelationalModel(),
+            db.GetService<IDesignTimeModel>().Model.GetRelationalModel());
+
+        Lines(differences.Select(d => d is Microsoft.EntityFrameworkCore.Migrations.Operations.ColumnOperation c
+            ? $"{d.GetType().Name} {c.Schema}.{c.Table}.{c.Name}"
+            : d.GetType().Name)).Should().BeEmpty("run dotnet ef migrations add for the model change");
     }
 
     private async Task<IModel> ModelAsync()

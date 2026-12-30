@@ -95,10 +95,6 @@ public class SeedDataDtos
         public string? Language { get; set; }
         public bool IsHeadquarter { get; set; }
         public bool IsActive { get; set; }
-        public int MaxEmployeeCapacity { get; set; }
-        public string WorkStartTime { get; set; } = string.Empty;
-        public string WorkEndTime { get; set; } = string.Empty;
-        public string? WorkingDays { get; set; }
     }
 
     public class EmployeeSeedData

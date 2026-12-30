@@ -64,7 +64,6 @@ public class GetMyPayslipsQueryHandler : IRequestHandler<GetMyPayslipsQuery, Err
                 TotalDeductions = p.TotalDeductions,
                 NetSalary = p.NetSalary,
                 IsPaid = p.IsPaid,
-                PdfFileUrl = p.PdfFileUrl,
                 GeneratedDate = p.GeneratedDate
             });
 

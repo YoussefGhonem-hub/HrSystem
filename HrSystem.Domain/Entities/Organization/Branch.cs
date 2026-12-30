@@ -52,13 +52,7 @@ public class Branch : BaseAuditableEntity
     public Guid? BranchManagerId { get; set; }
     
     // Capacity
-    public int? MaxEmployeeCapacity { get; set; }
     public int CurrentEmployeeCount { get; set; }
-    
-    // Working Hours (Optional - for future features)
-    public TimeSpan? WorkStartTime { get; set; }
-    public TimeSpan? WorkEndTime { get; set; }
-    public string? WorkingDays { get; set; } // e.g., "Sunday,Monday,Tuesday,Wednesday,Thursday"
     
     // Navigation Properties
     public virtual Organization Organization { get; set; } = null!;
@@ -70,6 +64,5 @@ public class Branch : BaseAuditableEntity
     public virtual ICollection<BranchWorkSchedule> WorkSchedules { get; set; } = new List<BranchWorkSchedule>();
     public virtual ICollection<BranchHoliday> Holidays { get; set; } = new List<BranchHoliday>();
     public virtual ICollection<BranchRequestSetting> RequestSettings { get; set; } = new List<BranchRequestSetting>();
-    public virtual BranchAttendanceSetting? AttendanceSetting { get; set; }
     public virtual ICollection<BranchCheckInPoint> CheckInPoints { get; set; } = new List<BranchCheckInPoint>();
 }

@@ -23,7 +23,6 @@ public class PayrollCycle : BaseAuditableEntity
     public decimal TotalDeductions { get; set; }
     public decimal TotalTax { get; set; }
     public decimal TotalInsurance { get; set; }
-    public string? Notes { get; set; }
 
     // Navigation Properties
     public virtual ICollection<Payslip> Payslips { get; set; } = new List<Payslip>();

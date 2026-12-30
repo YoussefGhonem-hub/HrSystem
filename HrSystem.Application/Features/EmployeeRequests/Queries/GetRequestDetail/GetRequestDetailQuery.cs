@@ -166,7 +166,6 @@ public class GetRequestDetailQueryHandler
                 ManagerId = r.PermissionDetail.ManagerId,
                 ManagerApprovalDate = r.PermissionDetail.ManagerApprovalDate,
                 ManagerComments = r.PermissionDetail.ManagerComments,
-                LeaveDeduction = r.PermissionDetail.LeaveDeduction
             } : null,
 
             TrainingDetail = r.TrainingDetail != null ? new TrainingDetailDto

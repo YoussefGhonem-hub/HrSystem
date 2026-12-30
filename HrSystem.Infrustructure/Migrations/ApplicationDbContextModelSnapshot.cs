@@ -425,10 +425,6 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("OvertimeCalculation")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
-
                     b.Property<bool>("OvertimeEligible")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -1888,9 +1884,6 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<double?>("Longitude")
                         .HasColumnType("float");
 
-                    b.Property<int?>("MaxEmployeeCapacity")
-                        .HasColumnType("int");
-
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uniqueidentifier");
 
@@ -1926,16 +1919,6 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.Property<string>("TimeZone")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<TimeSpan?>("WorkEndTime")
-                        .HasColumnType("time");
-
-                    b.Property<TimeSpan?>("WorkStartTime")
-                        .HasColumnType("time");
-
-                    b.Property<string>("WorkingDays")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
@@ -3007,9 +2990,6 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<int>("Month")
                         .HasColumnType("int");
 
-                    b.Property<string>("Notes")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<DateTime?>("PaymentDate")
                         .HasColumnType("datetime2");
 
@@ -3201,12 +3181,6 @@ namespace HrSystem.Infrustructure.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("PdfFilePath")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("PdfFileUrl")
-                        .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("SocialInsuranceEmployee")
                         .HasColumnType("decimal(18,2)");
@@ -5365,10 +5339,6 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
-                    b.Property<decimal?>("LeaveDeduction")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("decimal(5,2)");
-
                     b.Property<DateTime?>("ManagerApprovalDate")
                         .HasColumnType("datetime2");
 
@@ -5395,10 +5365,6 @@ namespace HrSystem.Infrustructure.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
-
-                    b.Property<string>("RejectionReason")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<TimeSpan?>("ToTime")
                         .HasColumnType("time");
@@ -6161,7 +6127,7 @@ namespace HrSystem.Infrustructure.Migrations
                         .HasForeignKey("CheckInPointId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("HrSystem.Domain.Entities.Attendance.BranchCheckInPoint", "CheckOutPoint")
+                    b.HasOne("HrSystem.Domain.Entities.Attendance.BranchCheckInPoint", null)
                         .WithMany()
                         .HasForeignKey("CheckOutPointId")
                         .OnDelete(DeleteBehavior.NoAction);
@@ -6180,8 +6146,6 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.Navigation("CheckInPoint");
 
-                    b.Navigation("CheckOutPoint");
-
                     b.Navigation("Employee");
 
                     b.Navigation("Status");
@@ -6190,7 +6154,7 @@ namespace HrSystem.Infrustructure.Migrations
             modelBuilder.Entity("HrSystem.Domain.Entities.Attendance.BranchAttendanceSetting", b =>
                 {
                     b.HasOne("HrSystem.Domain.Entities.Organization.Branch", "Branch")
-                        .WithOne("AttendanceSetting")
+                        .WithOne()
                         .HasForeignKey("HrSystem.Domain.Entities.Attendance.BranchAttendanceSetting", "BranchId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -6370,13 +6334,11 @@ namespace HrSystem.Infrustructure.Migrations
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Leave.EmployeeLeaveTransaction", b =>
                 {
-                    b.HasOne("HrSystem.Domain.Entities.Leave.EmployeeLeaveBalance", "LeaveBalance")
+                    b.HasOne("HrSystem.Domain.Entities.Leave.EmployeeLeaveBalance", null)
                         .WithMany("Transactions")
                         .HasForeignKey("EmployeeLeaveBalanceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.Navigation("LeaveBalance");
                 });
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Lifecycle.EmployeeAsset", b =>
@@ -7102,8 +7064,6 @@ namespace HrSystem.Infrustructure.Migrations
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Organization.Branch", b =>
                 {
-                    b.Navigation("AttendanceSetting");
-
                     b.Navigation("CheckInPoints");
 
                     b.Navigation("Departments");

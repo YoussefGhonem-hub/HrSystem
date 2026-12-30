@@ -271,7 +271,6 @@ public record PermissionDetailDto
     public string? ManagerName { get; init; }
     public DateTime? ManagerApprovalDate { get; init; }
     public string? ManagerComments { get; init; }
-    public decimal? LeaveDeduction { get; init; }
 }
 
 public record AttendanceCorrectionDetailDto

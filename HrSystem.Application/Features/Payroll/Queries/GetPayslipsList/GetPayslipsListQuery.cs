@@ -133,7 +133,6 @@ public class GetPayslipsListQueryHandler : IRequestHandler<GetPayslipsListQuery,
             IsPaid = p.IsPaid,
             GeneratedDate = p.GeneratedDate,
             PaidDate = p.PaidDate,
-            PdfFileUrl = p.PdfFileUrl
         });
 
         var paged = await projected.ToPagedResultAsync(request.PageNumber, request.PageSize, cancellationToken);

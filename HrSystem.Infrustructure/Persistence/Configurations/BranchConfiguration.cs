@@ -34,7 +34,6 @@ public class BranchConfiguration : IEntityTypeConfiguration<Branch>
         builder.Property(b => b.TimeZone).IsRequired().HasMaxLength(100);
         builder.Property(b => b.Currency).IsRequired().HasMaxLength(10);
         builder.Property(b => b.Language).HasMaxLength(10);
-        builder.Property(b => b.WorkingDays).HasMaxLength(100);
 
         // Relationships
         builder.HasOne(b => b.Organization)

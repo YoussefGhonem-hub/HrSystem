@@ -21,6 +21,5 @@ public class PayslipListDto
     public bool IsPaid { get; set; }
     public DateTime? PaidDate { get; set; }
     public string Status { get; set; } = string.Empty;
-    public string? PdfFileUrl { get; set; }
     public DateTime? GeneratedDate { get; set; }
 }
