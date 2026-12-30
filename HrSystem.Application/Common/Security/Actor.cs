@@ -15,6 +15,9 @@ public static class Actor
     /// <summary>SuperAdmin, OrganizationAdmin or HRManager.</summary>
     public static bool IsHrManagerOrAbove => Has(RoleNames.SuperAdmin, RoleNames.OrganizationAdmin, RoleNames.HRManager);
 
+    /// <summary>DepartmentManager.</summary>
+    public static bool IsDepartmentManager => Has(RoleNames.DepartmentManager);
+
     /// <summary>True when <paramref name="employeeId"/> is the caller's own employee record.</summary>
     public static bool IsSelf(Guid? employeeId) =>
         employeeId.HasValue && CurrentUser.EmployeeId.HasValue && employeeId.Value == CurrentUser.EmployeeId.Value;

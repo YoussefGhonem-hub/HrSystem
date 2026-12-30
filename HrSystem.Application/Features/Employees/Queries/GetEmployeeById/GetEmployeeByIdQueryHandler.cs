@@ -1,7 +1,8 @@
 using ErrorOr;
+using HrSystem.Application.Common.Security;
+using HrSystem.Application.Features.Employees.Commands.CreateEmployee;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
-using Mapster;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,22 +22,21 @@ public class GetEmployeeByIdQueryHandler : IRequestHandler<GetEmployeeByIdQuery,
         CancellationToken cancellationToken)
     {
         var employee = await _context.Employees
-            .Include(e => e.Department)
-            .Include(e => e.JobTitle)
-            .Include(e => e.DirectManager)
-            .Include(e => e.Branch)
-            .Include(e => e.Gender)
-            .Include(e => e.MaritalStatus)
-            .Include(e => e.ContractType)
-            .Include(e => e.Status)
+            .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == request.Id, cancellationToken);
 
-        if (employee == null)
+        // SEC-13/26: out-of-scope records look like missing ones.
+        if (employee == null || !await EmployeeScope.CanViewAsync(_context, employee, cancellationToken))
         {
             return Error.NotFound(description: "Employee not found");
         }
 
-        var dto = employee.Adapt<EmployeeDto>();
+        // Built by hand: the Mapster Employee -> EmployeeDto map threw (DateTimeOffset CreatedDate), so this endpoint always failed.
+        var dto = await EmployeeCommandHelper.BuildEmployeeDtoAsync(_context, employee.Id, cancellationToken);
+        if (!Actor.IsSelf(employee.Id) && !Actor.IsHrStaff)
+        {
+            dto = dto with { NationalId = string.Empty, PassportNumber = null, DateOfBirth = default };
+        }
 
         return new GenericResponse<EmployeeDto>
         {

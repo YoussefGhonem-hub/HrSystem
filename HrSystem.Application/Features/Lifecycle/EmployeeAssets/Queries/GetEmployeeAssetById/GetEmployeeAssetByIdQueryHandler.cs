@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -26,7 +27,8 @@ public class GetEmployeeAssetByIdQueryHandler : IRequestHandler<GetEmployeeAsset
             .Include(a => a.Employee)
             .FirstOrDefaultAsync(a => a.Id == request.Id, cancellationToken);
 
-        if (asset == null)
+        // SEC-14: an employee sees their own assets (with the image link); other people's are for HR staff.
+        if (asset == null || (!Actor.IsHrStaff && !Actor.IsSelf(asset.EmployeeId)))
         {
             return Error.NotFound(description: "Employee asset not found");
         }

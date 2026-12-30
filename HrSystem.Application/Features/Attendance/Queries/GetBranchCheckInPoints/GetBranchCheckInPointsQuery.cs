@@ -1,3 +1,5 @@
+using HrSystem.Application.Common.Security;
+using HrSystem.Shared.CurrentUser;
 using ErrorOr;
 using HrSystem.Application.Features.Attendance.Dtos;
 using HrSystem.Infrustructure.Persistence;
@@ -23,9 +25,13 @@ public class GetBranchCheckInPointsQueryHandler
     public async Task<ErrorOr<GenericResponse<List<CheckInPointDto>>>> Handle(
         GetBranchCheckInPointsQuery request, CancellationToken cancellationToken)
     {
+        // SEC-14: the reads ignore the query filters, so the branch must belong to the caller's organization.
+        var isSuperAdmin = CurrentUser.IsSuperAdmin;
+        var organizationId = CurrentUser.OrganizationId;
         var branchExists = await _context.Branches
             .IgnoreQueryFilters()
-            .AnyAsync(b => b.Id == request.BranchId && !b.IsDeleted, cancellationToken);
+            .AnyAsync(b => b.Id == request.BranchId && !b.IsDeleted
+                           && (isSuperAdmin || b.OrganizationId == organizationId), cancellationToken);
 
         if (!branchExists)
             return Error.NotFound("Branch.NotFound", "Branch not found.");

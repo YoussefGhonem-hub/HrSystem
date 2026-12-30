@@ -1,6 +1,7 @@
 using ErrorOr;
 using HrSystem.Application.Common.Extensions;
 using HrSystem.Application.Common.PaginatedList;
+using HrSystem.Application.Common.Security;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using Mapster;
@@ -42,6 +43,9 @@ public class GetEmployeesListQueryHandler : IRequestHandler<GetEmployeesListQuer
             .Include(e => e.Status)
             .ApplyBranchScope()
             .AsQueryable();
+
+        // SEC-13/26: a department manager lists only their department and direct reports.
+        query = await EmployeeScope.ApplyAsync(query, _context, cancellationToken);
 
         // Apply filters
         query = query.ApplyFilters(

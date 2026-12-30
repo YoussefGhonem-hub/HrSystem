@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ErrorOr;
+using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
@@ -36,17 +37,29 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
             return Error.NotFound(description: "Employee not found");
         }
 
-        if (!CurrentUser.IsSuperAdmin && await IsAdminProfileAsync(employee.UserId, cancellationToken))
+        // SEC-13/26: out-of-scope records look like missing ones.
+        if (!await EmployeeScope.CanViewAsync(_context, employee, cancellationToken))
+        {
+            return Error.NotFound(description: "Employee not found");
+        }
+
+        var isSelf = Actor.IsSelf(employee.Id);
+        if (!CurrentUser.IsSuperAdmin && !isSelf && await IsAdminProfileAsync(employee.UserId, cancellationToken))
         {
             return Error.Forbidden("Employee.AdminProfileViewForbidden", "You are not allowed to view admin profiles.");
         }
 
-        var payroll = await GetEmployeePayrollDetailsAsync(request.EmployeeId, cancellationToken);
-        var payrollHistory = await GetPayrollHistoryAsync(request.EmployeeId, cancellationToken);
+        // D-08: salary and bank details only for HRM and above, or the employee themselves.
+        var canSeePayroll = isSelf || Actor.IsHrManagerOrAbove;
+        // National ID, passport, date of birth, documents and assets: HR staff or the employee themselves.
+        var canSeePersonal = isSelf || Actor.IsHrStaff;
+
+        var payroll = canSeePayroll ? await GetEmployeePayrollDetailsAsync(request.EmployeeId, cancellationToken) : null;
+        var payrollHistory = canSeePayroll ? await GetPayrollHistoryAsync(request.EmployeeId, cancellationToken) : new List<EmployeePayslipHistoryItemDto>();
         var attendance = await GetAttendanceConfigurationAsync(request.EmployeeId, cancellationToken);
         var attendanceHistory = await GetAttendanceHistoryAsync(request.EmployeeId, request.AttendanceRecentCount, cancellationToken);
-        var documents = await GetEmployeeDocumentsAsync(request.EmployeeId, cancellationToken);
-        var assets = await GetEmployeeAssetsAsync(request.EmployeeId, cancellationToken);
+        var documents = canSeePersonal ? await GetEmployeeDocumentsAsync(request.EmployeeId, cancellationToken) : new List<EmployeeDocumentGroupDetailsDto>();
+        var assets = canSeePersonal ? await GetEmployeeAssetsAsync(request.EmployeeId, cancellationToken) : new List<EmployeeAssetDetailsDto>();
         var balanceSnapshot = await GetEmployeeBalanceSnapshotAsync(request.EmployeeId, cancellationToken);
 
         if (payroll is null)
@@ -62,6 +75,12 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
         attendance.AttendanceHistory = attendanceHistory;
 
         var personalInfo = await MapPersonalInfoAsync(employee, cancellationToken);
+        if (!canSeePersonal)
+        {
+            personalInfo.NationalId = string.Empty;
+            personalInfo.PassportNumber = null;
+            personalInfo.DateOfBirth = default;
+        }
 
         var dto = new EmployeeDetailsDto
         {
