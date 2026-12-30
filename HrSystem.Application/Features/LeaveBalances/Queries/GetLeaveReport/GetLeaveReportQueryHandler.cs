@@ -5,6 +5,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.LeaveBalances.Queries.GetLeaveReport;
 
@@ -23,7 +24,7 @@ public class GetLeaveReportQueryHandler
         CancellationToken cancellationToken)
     {
         // ── Base query: only Vacation-type requests that have a VacationDetail ──
-        var baseQuery = _context.EmployeeRequests
+        var baseQuery = _context.EmployeeRequests.ApplyBranchScope()
             .Include(r => r.RequestTypeRef)
             .Include(r => r.Employee)
                 .ThenInclude(e => e.Department)

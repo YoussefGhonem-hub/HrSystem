@@ -7,6 +7,7 @@ using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.Personal;
 
@@ -48,7 +49,7 @@ public class GetPersonalRequestsQueryHandler : IRequestHandler<GetPersonalReques
         bool isDepartmentManager = CurrentUser.Roles?.Contains(RoleNames.DepartmentManager) == true;
         bool isEmployee = !isHRManager && !isDepartmentManager;
 
-        var query = _context.EmployeeRequests
+        var query = _context.EmployeeRequests.ApplyBranchScope()
             .Include(r => r.RequestTypeRef)
             .Include(r => r.Employee).ThenInclude(e => e.Department)
             .Include(r => r.Employee).ThenInclude(e => e.JobTitle)

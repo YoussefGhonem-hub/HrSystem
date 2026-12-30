@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.Lifecycle.EmployeeAssets.Queries.GetEmployeeAssetsList;
 
@@ -17,7 +18,7 @@ public class GetEmployeeAssetsListQueryHandler : IRequestHandler<GetEmployeeAsse
         GetEmployeeAssetsListQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.EmployeeAssets
+        var query = _context.EmployeeAssets.ApplyBranchScope()
             .Include(a => a.Employee)
             .AsQueryable();
 

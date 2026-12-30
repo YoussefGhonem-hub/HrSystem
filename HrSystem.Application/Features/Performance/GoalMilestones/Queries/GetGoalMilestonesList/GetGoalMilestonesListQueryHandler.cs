@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.Performance.GoalMilestones.Queries.GetGoalMilestonesList;
 
@@ -20,7 +21,7 @@ public class GetGoalMilestonesListQueryHandler : IRequestHandler<GetGoalMileston
         GetGoalMilestonesListQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.GoalMilestones
+        var query = _context.GoalMilestones.ApplyBranchScope()
             .Include(gm => gm.Goal)
                 .ThenInclude(g => g.Employee)
             .AsQueryable();

@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.Performance.Goals.Queries.GetGoalsList;
 
@@ -17,7 +18,7 @@ public class GetGoalsListQueryHandler : IRequestHandler<GetGoalsListQuery, Error
         GetGoalsListQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.Goals
+        var query = _context.Goals.ApplyBranchScope()
             .Include(g => g.Employee)
             .Include(g => g.Status)
             .Include(g => g.Priority)

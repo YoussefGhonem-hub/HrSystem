@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.Performance.KPIEvaluations.Queries.GetKPIEvaluationsList;
 
@@ -20,7 +21,7 @@ public class GetKPIEvaluationsListQueryHandler : IRequestHandler<GetKPIEvaluatio
         GetKPIEvaluationsListQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.KPIEvaluations
+        var query = _context.KPIEvaluations.ApplyBranchScope()
             .Include(ke => ke.PerformanceReview)
                 .ThenInclude(pr => pr.Employee)
             .Include(ke => ke.KPI)

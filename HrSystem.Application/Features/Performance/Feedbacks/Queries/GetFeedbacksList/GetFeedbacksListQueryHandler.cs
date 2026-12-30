@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.Performance.Feedbacks.Queries.GetFeedbacksList;
 
@@ -20,7 +21,7 @@ public class GetFeedbacksListQueryHandler : IRequestHandler<GetFeedbacksListQuer
         GetFeedbacksListQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.Feedbacks
+        var query = _context.Feedbacks.ApplyBranchScope()
             .Include(f => f.PerformanceReview)
                 .ThenInclude(pr => pr.Employee)
             .Include(f => f.Provider)

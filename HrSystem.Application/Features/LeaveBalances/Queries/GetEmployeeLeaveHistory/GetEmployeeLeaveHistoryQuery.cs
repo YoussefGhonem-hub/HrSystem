@@ -5,6 +5,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.LeaveBalances.Queries.GetEmployeeLeaveHistory;
 
@@ -39,7 +40,7 @@ public class GetEmployeeLeaveHistoryQueryHandler
             return Error.NotFound(description: "Employee not found.");
         }
 
-        var balancesQuery = _context.EmployeeLeaveBalances
+        var balancesQuery = _context.EmployeeLeaveBalances.ApplyBranchScope()
             .AsNoTracking()
             .Where(b => b.EmployeeId == request.EmployeeId);
 

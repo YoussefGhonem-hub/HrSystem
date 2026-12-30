@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.Performance.PerformanceReviews.Queries.GetPerformanceReviewsList;
 
@@ -17,7 +18,7 @@ public class GetPerformanceReviewsListQueryHandler : IRequestHandler<GetPerforma
         GetPerformanceReviewsListQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.PerformanceReviews
+        var query = _context.PerformanceReviews.ApplyBranchScope()
             .Include(r => r.Employee)
             .Include(r => r.Reviewer)
             .Include(r => r.ReviewType)

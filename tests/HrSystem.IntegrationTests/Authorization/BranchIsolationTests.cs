@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using HrSystem.Domain.Entities.Lifecycle;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.IntegrationTests.Infrastructure;
 using HrSystem.Shared.Constants;
+using HrSystem.Shared.CurrentUser;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -92,6 +94,35 @@ public sealed class BranchIsolationTests
         var sameBranch = await shared.Api.AsAsync(b.User(RoleNames.HRManager, branch: 2));
         (await sameBranch.GetAsync($"api/Users/{target.UserId}")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await (await shared.Api.AsAsync(b.OrgAdmin)).GetAsync($"api/Users/{target.UserId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task HR_Lists_Do_Not_Show_Other_Branch_Rows()
+    {
+        var shared = await _sql.WorldAsync();
+        var b = shared.World.B;
+        var owner = await TenantFixture.AddUserAsync(shared.Factory, b, RoleNames.Employee, branch: 2);
+        var assetId = await QueryAsync(shared, async db =>
+        {
+            using (CurrentUser.SystemScope())
+            {
+                var asset = new EmployeeAsset
+                {
+                    Id = Guid.NewGuid(), TenantId = b.OrganizationId, BranchId = b.Branch2.Id, EmployeeId = owner.EmployeeId!.Value,
+                    AssetType = "Laptop", AssetName = "MT-07 laptop", AssignedDate = new DateTime(2025, 1, 1)
+                };
+                db.EmployeeAssets.Add(asset);
+                await db.SaveChangesAsync();
+                return asset.Id;
+            }
+        });
+
+        var otherBranch = await (await shared.Api.AsAsync(b.User(RoleNames.HRSpecialist, branch: 1))).GetAsync("api/EmployeeAssets?pageSize=100");
+        otherBranch.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await otherBranch.Content.ReadAsStringAsync()).Should().NotContain(assetId.ToString());
+
+        var admin = await (await shared.Api.AsAsync(b.OrgAdmin)).GetAsync("api/EmployeeAssets?pageSize=100");
+        (await admin.Content.ReadAsStringAsync()).Should().Contain(assetId.ToString());
     }
 
     private static async Task<(Guid AttendanceId, Guid StatusId)> Branch2AttendanceAsync(SharedWorld shared)

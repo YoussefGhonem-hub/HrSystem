@@ -6,6 +6,7 @@ using HrSystem.Shared.Common;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.Overtime;
 
@@ -39,7 +40,7 @@ public class GetManagerOvertimeOverviewQueryHandler
         if (currentEmployee == null)
             return Error.Forbidden("User.NotLinkedToEmployee", "Current user is not linked to an employee");
 
-        var baseQuery = _context.EmployeeRequests
+        var baseQuery = _context.EmployeeRequests.ApplyBranchScope()
             .Include(r => r.RequestTypeRef)
             .Include(r => r.Employee).ThenInclude(e => e.Department)
             .Include(r => r.Employee).ThenInclude(e => e.JobTitle)

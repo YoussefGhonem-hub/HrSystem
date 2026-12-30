@@ -8,6 +8,7 @@ using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Common.Extensions;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.Permission;
 
@@ -59,7 +60,7 @@ public class GetPermissionRequestsQueryHandler : IRequestHandler<GetPermissionRe
         bool isEmployee = !isHRManager && !isDepartmentManager;
 
         // Build query with includes
-        var query = _context.EmployeeRequests
+        var query = _context.EmployeeRequests.ApplyBranchScope()
             .Include(r => r.RequestTypeRef)
             .Include(r => r.Employee)
                 .ThenInclude(e => e.Department)
