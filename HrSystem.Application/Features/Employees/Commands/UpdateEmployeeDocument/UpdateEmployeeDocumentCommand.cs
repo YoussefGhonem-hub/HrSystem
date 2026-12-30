@@ -60,7 +60,7 @@ public class UpdateEmployeeDocumentCommandHandler : IRequestHandler<UpdateEmploy
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value != document.EmployeeId)
             {
-                return Error.Unauthorized("Documents.Unauthorized", "Not allowed to update this document");
+                return Error.Forbidden("Documents.Unauthorized", "Not allowed to update this document");
             }
         }
 

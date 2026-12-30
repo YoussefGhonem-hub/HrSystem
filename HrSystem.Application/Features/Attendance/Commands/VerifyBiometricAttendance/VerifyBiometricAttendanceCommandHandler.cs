@@ -37,7 +37,7 @@ public class VerifyBiometricAttendanceCommandHandler : IRequestHandler<VerifyBio
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value == Guid.Empty)
             {
-                return Error.Unauthorized("Attendance.Unauthorized", "Current user is not linked to an employee");
+                return Error.Forbidden("Attendance.Unauthorized", "Current user is not linked to an employee");
             }
 
             employeeId = currentEmployeeId.Value;
@@ -50,7 +50,7 @@ public class VerifyBiometricAttendanceCommandHandler : IRequestHandler<VerifyBio
 
         if (!isHr && CurrentUser.EmployeeId != employeeId)
         {
-            return Error.Unauthorized("Attendance.Unauthorized", "Not allowed to submit attendance for this employee");
+            return Error.Forbidden("Attendance.Unauthorized", "Not allowed to submit attendance for this employee");
         }
 
         var templateHash = ComputeTemplateHash(request.TemplateBase64);
@@ -66,7 +66,7 @@ public class VerifyBiometricAttendanceCommandHandler : IRequestHandler<VerifyBio
 
         if (!string.Equals(biometric.TemplateHash, templateHash, StringComparison.OrdinalIgnoreCase))
         {
-            return Error.Unauthorized("Biometric.NotMatched", "Biometric verification failed");
+            return Error.Forbidden("Biometric.NotMatched", "Biometric verification failed");
         }
 
         var employee = await _context.Employees

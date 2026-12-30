@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
@@ -55,6 +56,12 @@ public class CreateUserWithBranchRolesCommandHandler : IRequestHandler<CreateUse
         CreateUserWithBranchRolesCommand request,
         CancellationToken cancellationToken)
     {
+        // Only SuperAdmin picks the company; everyone else creates users in their own (SEC-22).
+        if (request.OrganizationId.HasValue && request.OrganizationId != CurrentUser.OrganizationId && !CurrentUser.IsSuperAdmin)
+        {
+            return Error.Forbidden("User.OtherOrganization", "You cannot create users in another organization.");
+        }
+
         var organizationId = request.OrganizationId ?? CurrentUser.OrganizationId;
         if (!organizationId.HasValue)
         {
@@ -110,6 +117,13 @@ public class CreateUserWithBranchRolesCommandHandler : IRequestHandler<CreateUse
 
                 resolvedRoleNames.Add(roleEntity.Name!);
             }
+        }
+
+        // SEC-09 / SEC-22: role hierarchy, never SuperAdmin.
+        var roleCheck = RoleAssignmentPolicy.EnsureCanAssign(resolvedRoleNames, null, []);
+        if (roleCheck.IsError)
+        {
+            return roleCheck.Errors;
         }
 
         var primaryBranchId = request.BranchRoles.FirstOrDefault()?.BranchId;

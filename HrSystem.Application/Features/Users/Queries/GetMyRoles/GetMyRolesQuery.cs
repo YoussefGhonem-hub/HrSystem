@@ -24,7 +24,7 @@ public class GetMyRolesQueryHandler : IRequestHandler<GetMyRolesQuery, ErrorOr<G
         var userId = CurrentUser.Id;
         if (!userId.HasValue)
         {
-            return Error.Unauthorized(description: "User context not found");
+            return Error.Forbidden(description: "User context not found");
         }
 
         // Return the calling user's own assigned roles

@@ -56,7 +56,7 @@ public class GetPayslipsListQueryHandler : IRequestHandler<GetPayslipsListQuery,
 
             if (!effectiveEmployeeId.HasValue || effectiveEmployeeId.Value == Guid.Empty)
             {
-                return Error.Unauthorized("Payslip.Unauthorized", "Current user is not linked to an employee");
+                return Error.Forbidden("Payslip.Unauthorized", "Current user is not linked to an employee");
             }
         }
 

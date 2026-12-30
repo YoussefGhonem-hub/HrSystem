@@ -41,7 +41,7 @@ public class GetMyLoanDetailsQueryHandler : IRequestHandler<GetMyLoanDetailsQuer
 
         if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
         {
-            return Error.Unauthorized("Loan.Unauthorized", "Current user is not linked to an employee");
+            return Error.Forbidden("Loan.Unauthorized", "Current user is not linked to an employee");
         }
 
         // Load as entity so we can run a second query for paid periods

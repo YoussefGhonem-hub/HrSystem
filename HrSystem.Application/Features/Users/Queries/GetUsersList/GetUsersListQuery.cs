@@ -54,7 +54,7 @@ public class GetUsersListQueryHandler : IRequestHandler<GetUsersListQuery, Error
         var orgId = CurrentUser.OrganizationId;
         if (!orgId.HasValue)
         {
-            return Error.Unauthorized(description: "No organization context");
+            return Error.Forbidden(description: "No organization context");
         }
 
         string? roleNameFilter = null;

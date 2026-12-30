@@ -68,7 +68,7 @@ public class GetPayrollHistoryQueryHandler
 
         if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
         {
-            return Error.Unauthorized("PayrollHistory.Unauthorized",
+            return Error.Forbidden("PayrollHistory.Unauthorized",
                 "Current user is not linked to an employee");
         }
 

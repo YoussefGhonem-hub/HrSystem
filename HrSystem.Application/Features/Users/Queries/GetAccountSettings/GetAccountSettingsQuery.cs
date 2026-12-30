@@ -29,7 +29,7 @@ public class GetAccountSettingsQueryHandler : IRequestHandler<GetAccountSettings
         var UserId = CurrentUser.UserId;
         if (!orgId.HasValue)
         {
-            return Error.Unauthorized(description: "No organization context");
+            return Error.Forbidden(description: "No organization context");
         }
         var emp = await _context.Employees.FirstOrDefaultAsync(x => x.Id == request.UserId);
         var user = await _context.Users

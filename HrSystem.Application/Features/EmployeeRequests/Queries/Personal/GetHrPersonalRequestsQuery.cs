@@ -36,7 +36,7 @@ public class GetHrPersonalRequestsQueryHandler : IRequestHandler<GetHrPersonalRe
     {
         var branchId = CurrentUser.BranchId;
         if (!branchId.HasValue)
-            return Error.Unauthorized("User.NoBranch", "Current user is not associated with a branch");
+            return Error.Forbidden("User.NoBranch", "Current user is not associated with a branch");
 
         var query = _context.EmployeeRequests
             .Include(r => r.RequestTypeRef)

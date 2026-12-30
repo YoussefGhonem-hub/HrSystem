@@ -46,7 +46,7 @@ public class GetEmployeeDocumentDownloadUrlQueryHandler : IRequestHandler<GetEmp
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value != document.EmployeeId)
             {
-                return Error.Unauthorized("Documents.Unauthorized", "Not allowed to access document");
+                return Error.Forbidden("Documents.Unauthorized", "Not allowed to access document");
             }
         }
 

@@ -115,7 +115,7 @@ public class SyncEmployeeDocumentsCommandHandler : IRequestHandler<SyncEmployeeD
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value != request.EmployeeId)
             {
-                return Error.Unauthorized("Documents.Unauthorized", "Not allowed to manage documents for this employee");
+                return Error.Forbidden("Documents.Unauthorized", "Not allowed to manage documents for this employee");
             }
         }
 

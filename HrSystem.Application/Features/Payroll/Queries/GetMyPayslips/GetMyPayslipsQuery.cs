@@ -43,7 +43,7 @@ public class GetMyPayslipsQueryHandler : IRequestHandler<GetMyPayslipsQuery, Err
 
         if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
         {
-            return Error.Unauthorized("Payslip.Unauthorized", "Current user is not linked to an employee");
+            return Error.Forbidden("Payslip.Unauthorized", "Current user is not linked to an employee");
         }
 
         var year = request.Year ?? DateTime.UtcNow.Year;

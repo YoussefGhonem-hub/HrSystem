@@ -39,7 +39,7 @@ public class GetManagerFeedbackOverviewQueryHandler : IRequestHandler<GetManager
             .FirstOrDefaultAsync(e => e.UserId.ToString() == CurrentUser.UserId, cancellationToken);
 
         if (currentEmployee == null)
-            return Error.Unauthorized("User.NotLinkedToEmployee", "Current user is not linked to an employee");
+            return Error.Forbidden("User.NotLinkedToEmployee", "Current user is not linked to an employee");
 
         // Manager's own requests
         var myQuery = _context.EmployeeRequests

@@ -35,7 +35,7 @@ public class GetMyAssetsListQueryHandler : IRequestHandler<GetMyAssetsListQuery,
 
         if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
         {
-            return Error.Unauthorized("Assets.Unauthorized", "Current user is not linked to an employee");
+            return Error.Forbidden("Assets.Unauthorized", "Current user is not linked to an employee");
         }
 
         var query = _context.EmployeeAssets

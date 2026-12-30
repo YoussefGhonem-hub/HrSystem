@@ -47,7 +47,7 @@ public class GetPermissionRequestsQueryHandler : IRequestHandler<GetPermissionRe
             .FirstOrDefaultAsync(e => e.UserId.ToString() == CurrentUser.UserId, cancellationToken);
 
         if (currentEmployee == null)
-            return Error.Unauthorized("User.NotLinkedToEmployee", "Current user is not linked to an employee");
+            return Error.Forbidden("User.NotLinkedToEmployee", "Current user is not linked to an employee");
 
         // Determine user's role
         bool isHRManager = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||

@@ -37,7 +37,7 @@ public class GetOvertimeRequestsQueryHandler
             .FirstOrDefaultAsync(e => e.UserId.ToString() == CurrentUser.UserId, cancellationToken);
 
         if (currentEmployee == null)
-            return Error.Unauthorized("User.NotLinkedToEmployee", "Current user is not linked to an employee");
+            return Error.Forbidden("User.NotLinkedToEmployee", "Current user is not linked to an employee");
 
         bool isHRManager = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
                           CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||

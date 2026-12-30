@@ -34,7 +34,7 @@ public class UpdateProfileImageCommandHandler : IRequestHandler<UpdateProfileIma
         var orgId = CurrentUser.OrganizationId;
         if (!orgId.HasValue)
         {
-            return Error.Unauthorized(description: "No organization context");
+            return Error.Forbidden(description: "No organization context");
         }
 
         // Only HR/admin roles can update someone else's profile image

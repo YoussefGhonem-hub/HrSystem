@@ -41,7 +41,7 @@ public class GetEmployeeDocumentsQueryHandler : IRequestHandler<GetEmployeeDocum
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value != request.EmployeeId)
             {
-                return Error.Unauthorized("Documents.Unauthorized", "Not allowed to access employee documents");
+                return Error.Forbidden("Documents.Unauthorized", "Not allowed to access employee documents");
             }
         }
 

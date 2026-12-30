@@ -71,6 +71,36 @@ public static class TenantFixture
         }
     }
 
+    private static int _extraCounter = 9000;
+
+    /// <summary>
+    /// Adds a new employee with an account to a tenant of the shared world, for tests that change a user
+    /// (roles, password, status). Fixture users are never changed; tests use one of these instead.
+    /// </summary>
+    public static async Task<TestUser> AddUserAsync(HrApiFactory factory, TestTenant tenant, string role, int branch = 1)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<ApplicationDbContext>();
+        var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+
+        CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var genderId = await db.Genders.IgnoreQueryFilters().Select(g => g.Id).FirstAsync();
+            var maritalId = await db.MaritalStatuses.IgnoreQueryFilters().Select(m => m.Id).FirstAsync();
+            var n = Interlocked.Increment(ref _extraCounter);
+            var branchId = tenant.Branches[branch - 1].Id;
+            var employee = NewEmployee(tenant.OrganizationId, branchId, genderId, maritalId, n, $"Extra{role}", tenant.Key);
+            var username = $"extra{n}.{role.ToLowerInvariant()}.{tenant.Key.ToLowerInvariant()}@test.local";
+            return await CreateUserAsync(db, users, role, username, tenant.OrganizationId, branchId, employee);
+        }
+        finally
+        {
+            CurrentUser.BypassScopeFilters = false;
+        }
+    }
+
     private sealed record CreatedOrg(Organization Org, Branch[] Branches);
 
     private static async Task<CreatedOrg> CreateOrganizationAsync(ApplicationDbContext db, string key, Guid countryId)

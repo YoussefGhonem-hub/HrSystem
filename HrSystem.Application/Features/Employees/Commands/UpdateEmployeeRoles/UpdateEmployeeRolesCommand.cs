@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Common.Security;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -28,7 +29,7 @@ public class UpdateEmployeeRolesCommandHandler : IRequestHandler<UpdateEmployeeR
         var orgId = CurrentUser.OrganizationId;
         if (!orgId.HasValue)
         {
-            return Error.Unauthorized(description: "No organization context");
+            return Error.Forbidden(description: "No organization context");
         }
 
         var requesterBranchId = CurrentUser.BranchId;
@@ -101,6 +102,14 @@ public class UpdateEmployeeRolesCommandHandler : IRequestHandler<UpdateEmployeeR
                 return Error.NotFound(code: "Role.NotFound", description: $"Role with ID {roleId} not found");
             }
             roleNames.Add(role.Name ?? role.DisplayName ?? string.Empty);
+        }
+
+        // SEC-09 / SEC-22: role hierarchy, never SuperAdmin, never your own roles.
+        var currentRoles = await RoleAssignmentPolicy.GetUserRolesAsync(_context, employee.UserId.Value, cancellationToken);
+        var assignment = RoleAssignmentPolicy.EnsureCanAssign(roleNames, employee.UserId.Value, currentRoles);
+        if (assignment.IsError)
+        {
+            return assignment.Errors;
         }
 
         // Remove existing branch-scoped roles for this user/branch

@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.Employees.Commands.CreateEmployee;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
 using HrSystem.Domain.Entities.Account;
@@ -64,10 +65,36 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
         employee.ProbationEndDate = request.HiringDate.AddMonths(request.ProbationPeriodMonths);
         employee.StatusId = EmployeeStatusIds.Active;
 
+        // SEC-09 / SEC-22: check a role change before anything is saved. The job-info tab sends roleId on every
+        // save, so the role it already has is not a change.
+        var roleChange = false;
+        if (request.RoleId.HasValue && request.RoleId.Value != Guid.Empty)
+        {
+            var requestedRole = await _roleManager.FindByIdAsync(request.RoleId.Value.ToString());
+            if (requestedRole == null)
+            {
+                return Error.NotFound("Role.NotFound", "The specified role was not found");
+            }
+
+            var currentRoles = employee.UserId.HasValue
+                ? await RoleAssignmentPolicy.GetUserRolesAsync(_context, employee.UserId.Value, cancellationToken)
+                : new List<string>();
+            roleChange = !(currentRoles.Count == 1 &&
+                           string.Equals(currentRoles[0], requestedRole.Name, StringComparison.OrdinalIgnoreCase));
+            if (roleChange)
+            {
+                var assignment = RoleAssignmentPolicy.EnsureCanAssign([requestedRole.Name!], employee.UserId, currentRoles);
+                if (assignment.IsError)
+                {
+                    return assignment.Errors;
+                }
+            }
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
 
         // Handle role change if RoleId is provided
-        if (request.RoleId.HasValue && request.RoleId.Value != Guid.Empty)
+        if (roleChange)
         {
             var role = await _roleManager.FindByIdAsync(request.RoleId.Value.ToString());
             if (role == null)

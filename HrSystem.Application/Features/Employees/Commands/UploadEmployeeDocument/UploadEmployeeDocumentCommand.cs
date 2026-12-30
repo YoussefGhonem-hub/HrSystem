@@ -55,7 +55,7 @@ public class UploadEmployeeDocumentCommandHandler : IRequestHandler<UploadEmploy
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value != request.EmployeeId)
             {
-                return Error.Unauthorized("Documents.Unauthorized", "Not allowed to upload document");
+                return Error.Forbidden("Documents.Unauthorized", "Not allowed to upload document");
             }
         }
 

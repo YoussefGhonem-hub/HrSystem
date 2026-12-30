@@ -45,7 +45,7 @@ public class GetUserByIdQueryHandler : IRequestHandler<GetUserByIdQuery, ErrorOr
         var orgId = CurrentUser.OrganizationId;
         if (!orgId.HasValue)
         {
-            return Error.Unauthorized(description: "No organization context");
+            return Error.Forbidden(description: "No organization context");
         }
 
         var user = await _context.Users

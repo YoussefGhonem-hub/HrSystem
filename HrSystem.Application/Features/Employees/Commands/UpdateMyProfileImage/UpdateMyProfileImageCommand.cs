@@ -34,12 +34,12 @@ public class UpdateMyProfileImageCommandHandler : IRequestHandler<UpdateMyProfil
 
         if (!organizationId.HasValue)
         {
-            return Error.Unauthorized(description: "No organization context");
+            return Error.Forbidden(description: "No organization context");
         }
 
         if (!userId.HasValue)
         {
-            return Error.Unauthorized(description: "User context not found");
+            return Error.Forbidden(description: "User context not found");
         }
 
         var employee = await _context.Employees

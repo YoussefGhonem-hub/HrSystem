@@ -37,7 +37,7 @@ public class GetManagerOvertimeOverviewQueryHandler
             .FirstOrDefaultAsync(e => e.UserId.ToString() == CurrentUser.UserId, cancellationToken);
 
         if (currentEmployee == null)
-            return Error.Unauthorized("User.NotLinkedToEmployee", "Current user is not linked to an employee");
+            return Error.Forbidden("User.NotLinkedToEmployee", "Current user is not linked to an employee");
 
         var baseQuery = _context.EmployeeRequests
             .Include(r => r.RequestTypeRef)

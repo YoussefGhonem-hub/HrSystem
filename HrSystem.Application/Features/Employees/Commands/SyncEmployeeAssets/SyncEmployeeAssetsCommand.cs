@@ -147,7 +147,7 @@ public class SyncEmployeeAssetsCommandHandler : IRequestHandler<SyncEmployeeAsse
 
         if (!isHr)
         {
-            return Error.Unauthorized("Assets.Unauthorized", "Not allowed to manage assets for this employee");
+            return Error.Forbidden("Assets.Unauthorized", "Not allowed to manage assets for this employee");
         }
 
         // Get all existing assets for this employee

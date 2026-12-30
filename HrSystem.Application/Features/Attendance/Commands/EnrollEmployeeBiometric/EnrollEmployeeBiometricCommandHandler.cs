@@ -43,7 +43,7 @@ public class EnrollEmployeeBiometricCommandHandler : IRequestHandler<EnrollEmplo
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value != request.EmployeeId)
             {
-                return Error.Unauthorized("Biometric.Unauthorized", "Not allowed to enroll biometric");
+                return Error.Forbidden("Biometric.Unauthorized", "Not allowed to enroll biometric");
             }
         }
 

@@ -41,7 +41,7 @@ public class GetMyProfileQueryHandler : IRequestHandler<GetMyProfileQuery, Error
 
         if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
         {
-            return Error.Unauthorized("Employee.Unauthorized", "Current user is not linked to an employee");
+            return Error.Forbidden("Employee.Unauthorized", "Current user is not linked to an employee");
         }
 
         var employee = await _context.Employees

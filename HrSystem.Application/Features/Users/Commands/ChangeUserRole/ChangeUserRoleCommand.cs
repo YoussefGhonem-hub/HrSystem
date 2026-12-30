@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
@@ -36,7 +37,7 @@ public class ChangeUserRoleCommandHandler : IRequestHandler<ChangeUserRoleComman
         var orgId = CurrentUser.OrganizationId;
         if (!orgId.HasValue)
         {
-            return Error.Unauthorized(description: "No organization context");
+            return Error.Forbidden(description: "No organization context");
         }
 
         // Validate user
@@ -67,6 +68,14 @@ public class ChangeUserRoleCommandHandler : IRequestHandler<ChangeUserRoleComman
                 return Error.NotFound(code: "Role.NotFound", description: $"Role with ID {roleId} not found");
             }
             roleNames.Add(role.Name!);
+        }
+
+        // SEC-09 / SEC-22: role hierarchy, never SuperAdmin, never your own roles.
+        var currentRoles = await RoleAssignmentPolicy.GetUserRolesAsync(_context, user.Id, cancellationToken);
+        var assignment = RoleAssignmentPolicy.EnsureCanAssign(roleNames, user.Id, currentRoles);
+        if (assignment.IsError)
+        {
+            return assignment.Errors;
         }
 
         // Remove existing roles for this user and branch

@@ -48,7 +48,7 @@ public class GetMySalaryBreakdownQueryHandler : IRequestHandler<GetMySalaryBreak
 
         if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
         {
-            return Error.Unauthorized("Payroll.Unauthorized", "Current user is not linked to an employee");
+            return Error.Forbidden("Payroll.Unauthorized", "Current user is not linked to an employee");
         }
 
         // Try to get the payslip for the requested/current month

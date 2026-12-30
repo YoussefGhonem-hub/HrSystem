@@ -46,7 +46,7 @@ public class GetMyDocumentsQueryHandler : IRequestHandler<GetMyDocumentsQuery, E
 
         if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
         {
-            return Error.Unauthorized("Documents.Unauthorized", "Current user is not linked to an employee");
+            return Error.Forbidden("Documents.Unauthorized", "Current user is not linked to an employee");
         }
 
         var rawDocuments = await _context.EmployeeDocuments

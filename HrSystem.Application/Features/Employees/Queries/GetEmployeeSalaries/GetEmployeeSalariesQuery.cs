@@ -43,7 +43,7 @@ public class GetEmployeeSalariesQueryHandler : IRequestHandler<GetEmployeeSalari
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value != request.EmployeeId)
             {
-                return Error.Unauthorized("Salary.Unauthorized", "Not allowed to access employee salaries");
+                return Error.Forbidden("Salary.Unauthorized", "Not allowed to access employee salaries");
             }
         }
 

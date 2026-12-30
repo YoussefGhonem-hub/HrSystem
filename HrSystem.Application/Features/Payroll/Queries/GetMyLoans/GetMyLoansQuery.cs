@@ -43,7 +43,7 @@ public class GetMyLoansQueryHandler : IRequestHandler<GetMyLoansQuery, ErrorOr<G
 
         if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
         {
-            return Error.Unauthorized("Loan.Unauthorized", "Current user is not linked to an employee");
+            return Error.Forbidden("Loan.Unauthorized", "Current user is not linked to an employee");
         }
 
         var loansQuery = _context.Loans

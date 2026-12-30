@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
 using HrSystem.Domain.Entities.Account;
@@ -42,6 +43,22 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         CreateEmployeeFullCommand request,
         CancellationToken cancellationToken)
     {
+        // SEC-09 / SEC-22: check the role before anything is written, so a refusal is a clean 403.
+        if (request.JobInfo.RoleId.HasValue && request.JobInfo.RoleId.Value != Guid.Empty)
+        {
+            var requestedRole = await _roleManager.FindByIdAsync(request.JobInfo.RoleId.Value.ToString());
+            if (requestedRole is null)
+            {
+                return Error.NotFound("Role.NotFound", "The specified role was not found");
+            }
+
+            var assignment = RoleAssignmentPolicy.EnsureCanAssign([requestedRole.Name!], null, []);
+            if (assignment.IsError)
+            {
+                return assignment.Errors;
+            }
+        }
+
         Employee employee = null!;
         var strategy = _context.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>

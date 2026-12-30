@@ -41,7 +41,7 @@ public class GetMySalarySummaryQueryHandler : IRequestHandler<GetMySalarySummary
 
         if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
         {
-            return Error.Unauthorized("Payroll.Unauthorized", "Current user is not linked to an employee");
+            return Error.Forbidden("Payroll.Unauthorized", "Current user is not linked to an employee");
         }
 
         var payslipQuery = _context.Payslips

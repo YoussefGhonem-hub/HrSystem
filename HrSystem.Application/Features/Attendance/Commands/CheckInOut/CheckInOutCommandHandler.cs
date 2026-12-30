@@ -37,7 +37,7 @@ public class CheckInOutCommandHandler
         {
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value == Guid.Empty)
-                return Error.Unauthorized("Attendance.Unauthorized", "Current user is not linked to an employee.");
+                return Error.Forbidden("Attendance.Unauthorized", "Current user is not linked to an employee.");
 
             employeeId = currentEmployeeId.Value;
         }
@@ -49,7 +49,7 @@ public class CheckInOutCommandHandler
                    CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
 
         if (!isHr && CurrentUser.EmployeeId != employeeId)
-            return Error.Unauthorized("Attendance.Unauthorized", "Not allowed to submit attendance for this employee.");
+            return Error.Forbidden("Attendance.Unauthorized", "Not allowed to submit attendance for this employee.");
 
         // ── 2) Get employee and branch ───────────────────────
         var employee = await _context.Employees
@@ -103,7 +103,7 @@ public class CheckInOutCommandHandler
                 return Error.NotFound("Biometric.NotFound", "No FaceId enrolled for this employee.");
 
             if (!string.Equals(biometric.TemplateHash, templateHash, StringComparison.OrdinalIgnoreCase))
-                return Error.Unauthorized("Biometric.NotMatched", "FaceId verification failed.");
+                return Error.Forbidden("Biometric.NotMatched", "FaceId verification failed.");
         }
 
         // ── 5) Location / geofence validation ────────────────

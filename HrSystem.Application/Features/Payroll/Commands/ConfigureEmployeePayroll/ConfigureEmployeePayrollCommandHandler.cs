@@ -53,7 +53,7 @@ public class ConfigureEmployeePayrollCommandHandler : IRequestHandler<ConfigureE
             var currentEmployeeId = CurrentUser.EmployeeId;
             if (!currentEmployeeId.HasValue || currentEmployeeId.Value != request.EmployeeId)
             {
-                return Error.Unauthorized("PayrollConfiguration.Unauthorized", "Not allowed to configure payroll for this employee");
+                return Error.Forbidden("PayrollConfiguration.Unauthorized", "Not allowed to configure payroll for this employee");
             }
         }
         else

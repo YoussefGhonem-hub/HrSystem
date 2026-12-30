@@ -216,7 +216,7 @@ public class GetOrganizationAdminDashboardQueryHandler
         var organizationId = CurrentUser.OrganizationId;
         if (!organizationId.HasValue || organizationId.Value == Guid.Empty)
         {
-            return Error.Unauthorized(description: "No organization context");
+            return Error.Forbidden(description: "No organization context");
         }
 
         var date = request.Date?.Date ?? DateTime.UtcNow.Date;

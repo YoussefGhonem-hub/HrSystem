@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Users.Queries.GetAccountSettings;
 using HrSystem.Domain.Entities.Account;
@@ -57,7 +58,7 @@ public class UpdateAccountSettingsCommandHandler : IRequestHandler<UpdateAccount
         var orgId = CurrentUser.OrganizationId;
         if (!orgId.HasValue)
         {
-            return Error.Unauthorized(description: "No organization context");
+            return Error.Forbidden(description: "No organization context");
         }
 
         // Authorization: Only HR/Admin or self can update
@@ -80,6 +81,14 @@ public class UpdateAccountSettingsCommandHandler : IRequestHandler<UpdateAccount
         if (user == null)
         {
             return Error.NotFound(code: "User.NotFound", description: "User not found");
+        }
+
+        // SEC-09: only someone ranked above the account may manage it (HRManager cannot touch admins), never yourself.
+        var manage = RoleAssignmentPolicy.EnsureCanManage(
+            user.Id, await RoleAssignmentPolicy.GetUserRolesAsync(_context, user.Id, cancellationToken));
+        if (manage.IsError)
+        {
+            return manage.Errors;
         }
 
         // Update username if provided
