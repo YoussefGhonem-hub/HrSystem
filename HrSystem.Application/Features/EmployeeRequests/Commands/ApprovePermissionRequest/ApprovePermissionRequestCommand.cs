@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Commands.ApproveVacationRequest;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
@@ -36,6 +37,9 @@ public class ApprovePermissionRequestCommandHandler
 
         if (employeeRequest == null)
             return Error.NotFound(description: "Permission request not found.");
+
+        if (await RequestApprovalGuard.CheckAsync(_context, employeeRequest, request.Level, cancellationToken) is { } refusal)
+            return refusal;
 
         if (employeeRequest.PermissionDetail == null)
             return Error.Validation(description: "Permission request details not found.");

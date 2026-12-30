@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Common.PaginatedList;
 using HrSystem.Domain.Enums;
@@ -77,6 +78,7 @@ public class GetRequestsOverviewQueryHandler
             .Include(r => r.Employee)
                 .ThenInclude(e => e.DirectManager)
             .Include(r => r.RequestTypeRef)
+            .Include(r => r.FeedbackDetail)
             .Where(r => !r.IsDeleted);
 
         var listQuery = ApplyFilters(baseQuery, request, includeStatusFilter: true);
@@ -133,9 +135,9 @@ public class GetRequestsOverviewQueryHandler
                 RequestTypeName = r.RequestTypeRef != null ? r.RequestTypeRef.NameEn : string.Empty,
                 Status = r.Status,
                 RequestedDate = r.RequestedDate,
-                EmployeeId = r.EmployeeId,
-                EmployeeCode = r.Employee.EmployeeCode,
-                EmployeeName = r.Employee != null
+                EmployeeId = RequestReadGuard.HidesRequester(r) ? Guid.Empty : r.EmployeeId,
+                EmployeeCode = RequestReadGuard.HidesRequester(r) ? string.Empty : r.Employee.EmployeeCode,
+                EmployeeName = RequestReadGuard.HidesRequester(r) ? "Anonymous" : r.Employee != null
                     ? string.Concat(r.Employee.FirstNameEn, " ", r.Employee.LastNameEn)
                     : string.Empty,
                 EmployeeProfilePictureUrl = r.Employee != null ? r.Employee.ProfilePictureUrl : null,

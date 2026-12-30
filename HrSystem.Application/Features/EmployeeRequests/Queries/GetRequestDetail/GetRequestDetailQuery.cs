@@ -1,3 +1,5 @@
+using HrSystem.Application.Common.Security;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Enums;
@@ -52,15 +54,23 @@ public class GetRequestDetailQueryHandler
         if (r == null)
             return Error.NotFound("Request.NotFound", "Employee request not found.");
 
+        // SEC-12: other people's requests look like missing ones.
+        if (!await RequestReadGuard.CanReadAsync(_context, r, cancellationToken))
+            return Error.NotFound("Request.NotFound", "Employee request not found.");
+
         // Calculate overtime amount & payslip inclusion if this is an overtime request
         decimal? estimatedOvertimeAmount = null;
         bool isIncludedInPayslip = false;
         string? payslipPeriod = null;
 
+        var hideRequester = RequestReadGuard.HidesRequester(r);
+
+        // D-08: the amount comes from the salary, so only HRM and above or the employee themselves see it.
+        var canSeeAmount = Actor.IsSelf(r.EmployeeId) || Actor.IsHrManagerOrAbove;
         if (r.OvertimeDetail != null)
         {
             // Get the employee's current salary for hourly-rate calculation
-            var currentSalary = await _context.Salaries
+            var currentSalary = !canSeeAmount ? null : await _context.Salaries
                 .AsNoTracking()
                 .Where(s => s.EmployeeId == r.EmployeeId && s.IsCurrent && !s.IsDeleted)
                 .OrderByDescending(s => s.EffectiveDate)
@@ -101,9 +111,9 @@ public class GetRequestDetailQueryHandler
             RequestTypeCode = r.RequestTypeRef?.Code ?? "",
             RequestTypeName = r.RequestTypeRef?.NameEn ?? "",
             Status = r.Status,
-            EmployeeId = r.EmployeeId,
-            EmployeeName = r.Employee?.FullNameEn,
-            EmployeeCode = r.Employee?.EmployeeCode,
+            EmployeeId = hideRequester ? Guid.Empty : r.EmployeeId,
+            EmployeeName = hideRequester ? "Anonymous" : r.Employee?.FullNameEn,
+            EmployeeCode = hideRequester ? null : r.Employee?.EmployeeCode,
             BranchId = r.Employee?.BranchId,
             Title = r.Title,
             Description = r.Description,

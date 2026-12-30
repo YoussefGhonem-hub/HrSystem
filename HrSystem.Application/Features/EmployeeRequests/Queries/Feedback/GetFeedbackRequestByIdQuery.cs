@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Enums;
@@ -33,14 +34,18 @@ public class GetFeedbackRequestByIdQueryHandler : IRequestHandler<GetFeedbackReq
         if (employeeRequest == null)
             return Error.NotFound(description: "Feedback request not found.");
 
+        // SEC-12: other people's requests look like missing ones.
+        if (!await RequestReadGuard.CanReadAsync(_context, employeeRequest, cancellationToken))
+            return Error.NotFound(description: "Feedback request not found.");
+
         var dto = new EmployeeRequestDto
         {
             Id = employeeRequest.Id,
             RequestTypeId = employeeRequest.RequestTypeId,
             RequestTypeName = employeeRequest.RequestTypeRef?.Code ?? "",
             Status = employeeRequest.Status,
-            EmployeeId = employeeRequest.EmployeeId,
-            EmployeeName = employeeRequest.FeedbackDetail?.IsAnonymous == true ? "Anonymous" : employeeRequest.Employee?.FullNameEn,
+            EmployeeId = RequestReadGuard.HidesRequester(employeeRequest) ? Guid.Empty : employeeRequest.EmployeeId,
+            EmployeeName = RequestReadGuard.HidesRequester(employeeRequest) ? "Anonymous" : employeeRequest.Employee?.FullNameEn,
             BranchId = employeeRequest.BranchId,
             Title = employeeRequest.Title,
             Description = employeeRequest.Description,

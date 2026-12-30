@@ -58,6 +58,18 @@ public class EmployeeRequestsController : APIBaseController
     }
 
     /// <summary>
+    /// SEC-12: a request is always submitted for the caller. The form still carries EmployeeId (the frontend sends
+    /// its own), but another employee's id is refused; HR filing "on behalf" needs its own endpoint and policy.
+    /// </summary>
+    private IActionResult? RefuseOnBehalf(Guid? requestedEmployeeId) =>
+        requestedEmployeeId.HasValue && requestedEmployeeId != CurrentUser.EmployeeId
+            ? Problem(new List<ErrorOr.Error>
+            {
+                ErrorOr.Error.Forbidden("Request.OnBehalfForbidden", "Requests can only be submitted for yourself.")
+            })
+            : null;
+
+    /// <summary>
     /// Unified dashboard endpoint – returns data based on the logged-in user's role:
     /// - Employee:          Only their own requests.
     /// - DepartmentManager: Own requests  +  Pending requests from direct reports needing manager approval.
@@ -261,13 +273,15 @@ public class EmployeeRequestsController : APIBaseController
     [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitRequest([FromForm] SubmitEmployeeRequestDto request)
     {
-        var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
+        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
+            return refusal;
+        var employeeId = CurrentUser.EmployeeId;
         if (!employeeId.HasValue)
         {
             return BadRequest("Employee context is required to submit a request.");
         }
 
-        var branchId = request.BranchId ?? CurrentUser.BranchId;
+        Guid? branchId = null; // SEC-12: the handler uses the employee's own branch.
         var command = new CreateEmployeeRequestCommand(
             request.RequestTypeCode,
             request.Title,
@@ -309,7 +323,9 @@ public class EmployeeRequestsController : APIBaseController
     [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitVacationRequest([FromForm] SubmitVacationRequestDto request)
     {
-        var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
+        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
+            return refusal;
+        var employeeId = CurrentUser.EmployeeId;
         if (!employeeId.HasValue)
             return BadRequest("Employee context is required.");
 
@@ -324,7 +340,7 @@ public class EmployeeRequestsController : APIBaseController
             request.Attachment,
             request.EmergencyContactName,
             request.EmergencyContactPhone,
-            request.BranchId ?? CurrentUser.BranchId);
+            null /* SEC-12: branch comes from the employee */);
 
         var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
@@ -337,7 +353,9 @@ public class EmployeeRequestsController : APIBaseController
     [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitTrainingRequest([FromForm] SubmitTrainingRequestDto request)
     {
-        var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
+        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
+            return refusal;
+        var employeeId = CurrentUser.EmployeeId;
         if (!employeeId.HasValue)
             return BadRequest("Employee context is required.");
 
@@ -357,7 +375,7 @@ public class EmployeeRequestsController : APIBaseController
             request.Objectives,
             request.ExpectedOutcome,
             request.Attachment,
-            request.BranchId ?? CurrentUser.BranchId);
+            null /* SEC-12: branch comes from the employee */);
 
         var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
@@ -371,7 +389,9 @@ public class EmployeeRequestsController : APIBaseController
     [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitPermissionRequest([FromForm] SubmitPermissionRequestDto request)
     {
-        var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
+        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
+            return refusal;
+        var employeeId = CurrentUser.EmployeeId;
         if (!employeeId.HasValue)
             return BadRequest("Employee context is required.");
 
@@ -386,7 +406,7 @@ public class EmployeeRequestsController : APIBaseController
             request.PermissionTypeId,
             request.Reason,
             request.Attachment,
-            request.BranchId ?? CurrentUser.BranchId);
+            null /* SEC-12: branch comes from the employee */);
 
         var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
@@ -400,7 +420,9 @@ public class EmployeeRequestsController : APIBaseController
     [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitAttendanceCorrectionRequest([FromForm] SubmitAttendanceCorrectionRequestDto request)
     {
-        var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
+        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
+            return refusal;
+        var employeeId = CurrentUser.EmployeeId;
         if (!employeeId.HasValue)
             return BadRequest("Employee context is required.");
 
@@ -440,7 +462,7 @@ public class EmployeeRequestsController : APIBaseController
             request.AttendanceDate.Date,
             request.Attachment,
             employeeId.Value,
-            request.BranchId ?? CurrentUser.BranchId,
+            null /* SEC-12: branch comes from the employee */,
             null,
             null,
             null,
@@ -1005,7 +1027,9 @@ public class EmployeeRequestsController : APIBaseController
     [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitMiscellaneousRequest([FromForm] SubmitMiscellaneousRequestDto request)
     {
-        var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
+        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
+            return refusal;
+        var employeeId = CurrentUser.EmployeeId;
         if (!employeeId.HasValue)
             return BadRequest("Employee context is required.");
 
@@ -1021,7 +1045,7 @@ public class EmployeeRequestsController : APIBaseController
             request.Priority,
             request.ExpectedCompletionDate,
             request.Attachment,
-            request.BranchId ?? CurrentUser.BranchId);
+            null /* SEC-12: branch comes from the employee */);
 
         var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
@@ -1175,7 +1199,9 @@ public class EmployeeRequestsController : APIBaseController
     [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitPersonalRequest([FromForm] SubmitPersonalRequestDto request)
     {
-        var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
+        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
+            return refusal;
+        var employeeId = CurrentUser.EmployeeId;
         if (!employeeId.HasValue)
             return BadRequest("Employee context is required.");
 
@@ -1192,7 +1218,7 @@ public class EmployeeRequestsController : APIBaseController
             request.PreferredContactMethod,
             request.AdditionalContactInfo,
             request.Attachment,
-            request.BranchId ?? CurrentUser.BranchId);
+            null /* SEC-12: branch comes from the employee */);
 
         var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
@@ -1346,7 +1372,9 @@ public class EmployeeRequestsController : APIBaseController
     [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitFeedbackRequest([FromForm] SubmitFeedbackRequestDto request)
     {
-        var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
+        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
+            return refusal;
+        var employeeId = CurrentUser.EmployeeId;
         if (!employeeId.HasValue)
             return BadRequest("Employee context is required.");
 
@@ -1363,7 +1391,7 @@ public class EmployeeRequestsController : APIBaseController
             request.SuggestedImprovement,
             request.ResponseRequired,
             request.Attachment,
-            request.BranchId ?? CurrentUser.BranchId);
+            null /* SEC-12: branch comes from the employee */);
 
         var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
@@ -1517,7 +1545,9 @@ public class EmployeeRequestsController : APIBaseController
     [Authorize(Policy = Policies.TenantMembers)]
     public async Task<IActionResult> SubmitOvertimeRequest([FromForm] SubmitOvertimeRequestDto request)
     {
-        var employeeId = request.EmployeeId ?? CurrentUser.EmployeeId;
+        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
+            return refusal;
+        var employeeId = CurrentUser.EmployeeId;
         if (!employeeId.HasValue)
             return BadRequest("Employee context is required.");
 
@@ -1541,7 +1571,7 @@ public class EmployeeRequestsController : APIBaseController
             request.ProjectCode,
             request.TaskDescription,
             request.Attachment,
-            request.BranchId ?? CurrentUser.BranchId);
+            null /* SEC-12: branch comes from the employee */);
 
         var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);

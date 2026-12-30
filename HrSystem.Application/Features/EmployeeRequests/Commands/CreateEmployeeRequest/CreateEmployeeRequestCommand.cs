@@ -124,7 +124,7 @@ public class CreateEmployeeRequestCommandHandler : IRequestHandler<CreateEmploye
         if (requestType == null)
             return Error.NotFound(description: $"Request type '{request.RequestTypeCode}' not configured.");
 
-        var branchId = request.BranchId ?? employee.BranchId;
+        var branchId = employee.BranchId; // SEC-12: never a branch chosen by the client.
         if (!branchId.HasValue)
             return Error.Validation(description: "BranchId is required for request submission.");
 

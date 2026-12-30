@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Entities.Leave;
@@ -43,6 +44,9 @@ public class ApproveVacationRequestCommandHandler
 
         if (employeeRequest == null)
             return Error.NotFound(description: "Vacation request not found.");
+
+        if (await RequestApprovalGuard.CheckAsync(_context, employeeRequest, request.Level, cancellationToken) is { } refusal)
+            return refusal;
 
         if (employeeRequest.VacationDetail == null)
             return Error.Validation(description: "Vacation request details not found.");

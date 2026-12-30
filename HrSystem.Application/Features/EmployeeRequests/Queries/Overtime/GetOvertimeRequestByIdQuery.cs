@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Enums;
@@ -31,6 +32,10 @@ public class GetOvertimeRequestByIdQueryHandler
                 && r.RequestTypeRef.Code == "OverTime", cancellationToken);
 
         if (employeeRequest == null)
+            return Error.NotFound(description: "Overtime request not found.");
+
+        // SEC-12: other people's requests look like missing ones.
+        if (!await RequestReadGuard.CanReadAsync(_context, employeeRequest, cancellationToken))
             return Error.NotFound(description: "Overtime request not found.");
 
         var dto = new EmployeeRequestDto

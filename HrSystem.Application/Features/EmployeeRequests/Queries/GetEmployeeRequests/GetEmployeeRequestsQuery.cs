@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using System;
 using System.Collections.Generic;
 using ErrorOr;
@@ -65,8 +66,12 @@ public class GetEmployeeRequestsQueryHandler
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == request.EmployeeId, cancellationToken);
 
-        if (employee == null)
+        // SEC-12: only for callers who may read this employee's record.
+        if (employee == null || !await EmployeeScope.CanViewAsync(_context, employee, cancellationToken))
             return Error.NotFound(description: "Employee not found.");
+
+        // Anonymous feedback is not listed under its author's name, except for the author.
+        var showAnonymous = Actor.IsSelf(employee.Id);
 
         var singleTypeCodeFilter = string.IsNullOrWhiteSpace(request.RequestTypeCode)
             ? null
@@ -87,7 +92,8 @@ public class GetEmployeeRequestsQueryHandler
         var baseQuery = _context.EmployeeRequests
             .AsNoTracking()
             .Include(r => r.RequestTypeRef)
-            .Where(r => r.EmployeeId == request.EmployeeId);
+            .Where(r => r.EmployeeId == request.EmployeeId)
+            .Where(r => showAnonymous || r.FeedbackDetail == null || !r.FeedbackDetail.IsAnonymous);
 
         if (multipleTypeCodesFilter is { Length: > 0 })
         {
@@ -123,7 +129,8 @@ public class GetEmployeeRequestsQueryHandler
             .Include(r => r.PersonalDetail).ThenInclude(p => p!.PersonalType)
             .Include(r => r.FeedbackDetail).ThenInclude(f => f!.FeedbackType)
             .Include(r => r.PermissionDetail).ThenInclude(p => p!.PermissionType)
-            .Where(r => r.EmployeeId == request.EmployeeId);
+            .Where(r => r.EmployeeId == request.EmployeeId)
+            .Where(r => showAnonymous || r.FeedbackDetail == null || !r.FeedbackDetail.IsAnonymous);
 
         if (multipleTypeCodesFilter is { Length: > 0 })
             query = query.Where(r => r.RequestTypeRef != null && multipleTypeCodesFilter.Contains(r.RequestTypeRef.Code));

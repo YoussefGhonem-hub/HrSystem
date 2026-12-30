@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Common.PaginatedList;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
@@ -496,8 +497,8 @@ public class GetMyDashboardRequestsQueryHandler
         RequestTypeId = r.RequestTypeId,
         RequestTypeName = r.RequestTypeRef?.Code ?? "",
         Status = r.Status,
-        EmployeeId = r.EmployeeId,
-        EmployeeName = r.Employee != null ? $"{r.Employee.FirstNameEn} {r.Employee.LastNameEn}" : null,
+        EmployeeId = RequestReadGuard.HidesRequester(r) ? Guid.Empty : r.EmployeeId,
+        EmployeeName = RequestReadGuard.HidesRequester(r) ? "Anonymous" : r.Employee != null ? $"{r.Employee.FirstNameEn} {r.Employee.LastNameEn}" : null,
         BranchId = r.BranchId,
         Title = r.Title,
         Description = r.Description,

@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Enums;
@@ -31,6 +32,10 @@ public class GetMiscellaneousRequestByIdQueryHandler : IRequestHandler<GetMiscel
             .FirstOrDefaultAsync(r => r.Id == request.Id && r.RequestTypeRef != null && r.RequestTypeRef.Code == "Miscellaneous", cancellationToken);
 
         if (employeeRequest == null)
+            return Error.NotFound(description: "Miscellaneous request not found.");
+
+        // SEC-12: other people's requests look like missing ones.
+        if (!await RequestReadGuard.CanReadAsync(_context, employeeRequest, cancellationToken))
             return Error.NotFound(description: "Miscellaneous request not found.");
 
         var dto = new EmployeeRequestDto

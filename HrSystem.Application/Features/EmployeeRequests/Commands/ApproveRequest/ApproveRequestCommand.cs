@@ -125,6 +125,9 @@ public class ApproveRequestCommandHandler
             return Error.Validation(description: $"Request cannot be approved/rejected in its current status: {employeeRequest.Status}.");
         }
 
+        if (await RequestApprovalGuard.CheckAsync(_context, employeeRequest, level, cancellationToken) is { } refusal)
+            return refusal;
+
         var requestTypeCode = employeeRequest.RequestTypeRef?.Code ?? "";
 
         // Apply type-specific approval logic

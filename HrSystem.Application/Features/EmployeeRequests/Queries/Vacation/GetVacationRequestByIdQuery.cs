@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Enums;
@@ -38,13 +39,9 @@ public class GetVacationRequestByIdQueryHandler : IRequestHandler<GetVacationReq
         if (entity == null)
             return Error.NotFound("Vacation.NotFound", "Vacation request not found");
 
-        // Employees may only read their own vacation requests
-        var isPrivileged = CurrentUser.IsSuperAdmin
-            || CurrentUser.IsOrganizationAdmin
-            || CurrentUser.Roles.Any(r => r == RoleNames.HRManager || r == RoleNames.HRSpecialist || r == RoleNames.DepartmentManager);
-
-        if (!isPrivileged && entity.EmployeeId != CurrentUser.EmployeeId)
-            return Error.Forbidden("Vacation.Forbidden", "You do not have access to this vacation request.");
+        // SEC-12: other people's requests look like missing ones.
+        if (!await RequestReadGuard.CanReadAsync(_context, entity, cancellationToken))
+            return Error.NotFound("Vacation.NotFound", "Vacation request not found");
 
         var dto = new EmployeeRequestDto
         {

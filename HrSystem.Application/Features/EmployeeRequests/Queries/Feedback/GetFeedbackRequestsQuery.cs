@@ -97,8 +97,8 @@ public class GetFeedbackRequestsQueryHandler : IRequestHandler<GetFeedbackReques
             .Select(r => new FeedbackRequestListDto
             {
                 Id = r.Id,
-                EmployeeId = r.EmployeeId,
-                EmployeeCode = r.Employee.EmployeeCode,
+                EmployeeId = r.FeedbackDetail!.IsAnonymous ? Guid.Empty : r.EmployeeId,
+                EmployeeCode = r.FeedbackDetail.IsAnonymous ? null : r.Employee.EmployeeCode,
                 EmployeeName = r.FeedbackDetail!.IsAnonymous ? "Anonymous" : r.Employee.FullNameEn,
                 EmployeeNameAr = r.FeedbackDetail.IsAnonymous ? "مجهول" : r.Employee.FullNameAr,
                 DepartmentName = r.FeedbackDetail.IsAnonymous ? null : r.Employee.Department.NameEn,

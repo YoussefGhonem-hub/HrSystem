@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Enums;
@@ -34,6 +35,10 @@ public class GetPermissionRequestByIdQueryHandler : IRequestHandler<GetPermissio
             .FirstOrDefaultAsync(r => r.Id == request.Id && r.RequestTypeRef != null && r.RequestTypeRef.Code == "Permission", cancellationToken);
 
         if (entity == null)
+            return Error.NotFound("Permission.NotFound", "Permission request not found");
+
+        // SEC-12: other people's requests look like missing ones.
+        if (!await RequestReadGuard.CanReadAsync(_context, entity, cancellationToken))
             return Error.NotFound("Permission.NotFound", "Permission request not found");
 
         var dto = new EmployeeRequestDto
