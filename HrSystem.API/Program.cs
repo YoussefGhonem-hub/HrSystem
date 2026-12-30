@@ -131,15 +131,10 @@ using (var scope = app.Services.CreateScope())
     // Every other environment gets insert-only reference data. See PHASES_ROADMAP.md (DATA-01..05, INF-06).
     var seedDemoData = env.IsDevelopment() && app.Configuration.GetValue<bool>("Seed:Demo");
 
-    CurrentUser.BypassScopeFilters = true;
-    try
+    using (CurrentUser.SystemScope())
     {
         await dbContext.Database.MigrateAsync();
         await AppDbContextSeed.SeedAsync(dbContext, userManager, roleManager, env, seedDemoData);
-    }
-    finally
-    {
-        CurrentUser.BypassScopeFilters = false;
     }
 
     // Initialize CurrentUser accessor with the app's IHttpContextAccessor

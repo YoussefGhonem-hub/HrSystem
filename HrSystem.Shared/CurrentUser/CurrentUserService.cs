@@ -11,10 +11,39 @@ public static class CurrentUser
     public static void Initialize(IHttpContextAccessor accessor) => HttpContextAccessor = accessor;
     public static IHttpContextAccessor? HttpContextAccessor { get; set; }
 
+    private static readonly AsyncLocal<bool> Bypass = new();
+
     /// <summary>
-    /// When true, multi-tenant query filters are bypassed (used during background operations like seeding).
+    /// When true, multi-tenant query filters are bypassed (seeding, test fixtures). The value belongs to the
+    /// current async flow only (MT-01): a request served at the same time never sees another flow's bypass.
+    /// A value set inside an async method is dropped when that method returns, so set it in the method that
+    /// runs the queries, or use <see cref="SystemScope"/>. Never set it inside a request handler.
     /// </summary>
-    public static bool BypassScopeFilters { get; set; }
+    public static bool BypassScopeFilters
+    {
+        get => Bypass.Value;
+        set => Bypass.Value = value;
+    }
+
+    /// <summary>Turns the scope filters off until the returned handle is disposed, then restores the previous value.</summary>
+    public static IDisposable SystemScope()
+    {
+        var previous = BypassScopeFilters;
+        BypassScopeFilters = true;
+        return new RestoreBypass(previous);
+    }
+
+    private sealed class RestoreBypass(bool previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            BypassScopeFilters = previous;
+        }
+    }
 
     // Claim keys
     private const string SubClaim = "sub";

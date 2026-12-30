@@ -36,8 +36,8 @@ public class FlagDerivedPasswordsCommandHandler
     public async Task<ErrorOr<GenericResponse<FlagDerivedPasswordsResult>>> Handle(
         FlagDerivedPasswordsCommand request, CancellationToken cancellationToken)
     {
-        // Every query ignores the tenant filters explicitly. CurrentUser.BypassScopeFilters is process-wide
-        // (it would lift the filters for every concurrent request), so it is never set inside a request.
+        // Every query ignores the tenant filters explicitly: this platform-wide job runs for SuperAdmin only,
+        // and CurrentUser.BypassScopeFilters is reserved for seeding and fixtures, never set inside a request.
         var candidates = await _context.Users
             .IgnoreQueryFilters()
             .Where(u => !u.MustChangePassword && u.EmployeeId != null && u.PasswordHash != null)
