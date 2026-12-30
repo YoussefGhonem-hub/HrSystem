@@ -132,7 +132,6 @@ public static class AppDbContextSeed
             await SeedGoalStatusesAsync(context, seedDataPath);
             await SeedGoalPrioritiesAsync(context, seedDataPath);
             await SeedInvoiceStatusesAsync(context, seedDataPath);
-            await EnsureDefaultScopeForSeedData(context);
             await EnsureUsersHaveEmployeeRecordsAsync(context);
             await EnsureDeptManagerDataAsync(context);
 
@@ -2563,77 +2562,6 @@ public static class AppDbContextSeed
         });
 
         return true;
-    }
-
-    private static async Task EnsureDefaultScopeForSeedData(ApplicationDbContext context)
-    {
-        var organization = await context.Organizations.FirstOrDefaultAsync();
-        if (organization == null)
-        {
-            return;
-        }
-
-        var defaultBranch = await context.Branches
-            .OrderByDescending(b => b.IsHeadquarter)
-            .ThenBy(b => b.CreatedDate)
-            .FirstOrDefaultAsync()
-            ?? await context.Branches.FirstOrDefaultAsync();
-
-        if (defaultBranch == null)
-        {
-            return;
-        }
-
-        var scopeUpdated = false;
-
-        var setMethod = typeof(DbContext).GetMethod(nameof(DbContext.Set), new[] { typeof(Type) });
-        if (setMethod == null)
-        {
-            return;
-        }
-
-        foreach (var entityType in context.Model.GetEntityTypes())
-        {
-            if (!typeof(BaseEntity).IsAssignableFrom(entityType.ClrType))
-            {
-                continue;
-            }
-
-            var set = setMethod.Invoke(context, new object[] { entityType.ClrType }) as IQueryable;
-            if (set == null)
-            {
-                continue;
-            }
-
-            var needsScope = await set.Cast<BaseEntity>()
-                .Where(e => e.TenantId == Guid.Empty || !e.BranchId.HasValue || e.BranchId == Guid.Empty)
-                .ToListAsync();
-
-            if (needsScope.Count == 0)
-            {
-                continue;
-            }
-
-            foreach (var entity in needsScope)
-            {
-                if (entity.TenantId == Guid.Empty)
-                {
-                    entity.TenantId = organization.Id;
-                }
-
-                if (!entity.BranchId.HasValue || entity.BranchId == Guid.Empty)
-                {
-                    entity.BranchId = defaultBranch.Id;
-                }
-            }
-
-            scopeUpdated = true;
-        }
-
-        if (scopeUpdated)
-        {
-            await context.SaveChangesAsync();
-        }
     }
 
     private static async Task<Guid?> GetDefaultBranchIdAsync(ApplicationDbContext context)
