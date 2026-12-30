@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using ErrorOr;
+using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Application.Features.Employees.Commands;
 using HrSystem.Application.Features.Employees.Commands.CreateEmployee;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
@@ -42,8 +43,9 @@ public class UpdateEmployeeAttendanceCommandHandler : IRequestHandler<UpdateEmpl
             return editAccess.Errors;
         }
 
-        var configuration = await _context.Attendances
-            .FirstOrDefaultAsync(a => a.EmployeeId == request.EmployeeId && a.IsConfigurationRecord, cancellationToken);
+        // INF-01: the global filter hides configuration records; the employee is already in scope here.
+        var configuration = await AttendanceConfigurationRecords.Of(_context, employee)
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (configuration is null)
         {

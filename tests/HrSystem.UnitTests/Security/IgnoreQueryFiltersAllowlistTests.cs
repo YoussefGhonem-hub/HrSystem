@@ -38,6 +38,7 @@ public sealed class IgnoreQueryFiltersAllowlistTests
 
         // Rows reached through an entity already checked against the caller's scope.
         ["HrSystem.Application/Features/Attendance/Commands/CheckInOut/CheckInOutCommandHandler.cs"] = "employee checked by EmployeeScope first",
+        ["HrSystem.Application/Features/Attendance/Common/AttendanceConfigurationRecords.cs"] = "configuration records of an employee already loaded in scope, filtered by its TenantId",
         ["HrSystem.Application/Features/Users/Commands/ChangeUserRole/ChangeUserRoleCommand.cs"] = "user found through UserScope first",
         ["HrSystem.Application/Features/EmployeeRequests/Common/EmployeeRequestWorkflowHelper.cs"] = "roles of the request's manager",
         ["HrSystem.Application/Features/Payroll/Common/PayrollCycleTotals.cs"] = "payslips of a cycle loaded through the tenant filter",

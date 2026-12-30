@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ErrorOr;
+using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
 using HrSystem.Domain.Enums;
@@ -56,7 +57,7 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
 
         var payroll = canSeePayroll ? await GetEmployeePayrollDetailsAsync(request.EmployeeId, cancellationToken) : null;
         var payrollHistory = canSeePayroll ? await GetPayrollHistoryAsync(request.EmployeeId, cancellationToken) : new List<EmployeePayslipHistoryItemDto>();
-        var attendance = await GetAttendanceConfigurationAsync(request.EmployeeId, cancellationToken);
+        var attendance = await GetAttendanceConfigurationAsync(employee, cancellationToken);
         var attendanceHistory = await GetAttendanceHistoryAsync(request.EmployeeId, request.AttendanceRecentCount, cancellationToken);
         var documents = canSeePersonal ? await GetEmployeeDocumentsAsync(request.EmployeeId, cancellationToken) : new List<EmployeeDocumentGroupDetailsDto>();
         var assets = canSeePersonal ? await GetEmployeeAssetsAsync(request.EmployeeId, cancellationToken) : new List<EmployeeAssetDetailsDto>();
@@ -346,11 +347,11 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
         return new PayrollBankInfoPayload { BankName = bankName, BankBranch = bankBranch, AccountNumber = accountNumber, Iban = iban, SwiftCode = swiftCode };
     }
 
-    private async Task<EmployeeAttendanceDetailsDto?> GetAttendanceConfigurationAsync(Guid employeeId, CancellationToken cancellationToken)
+    private async Task<EmployeeAttendanceDetailsDto?> GetAttendanceConfigurationAsync(HrSystem.Domain.Entities.Employee.Employee employee, CancellationToken cancellationToken)
     {
-        var configuration = await _context.Attendances
+        // INF-01: the global filter hides configuration records; the employee passed EmployeeScope above.
+        var configuration = await AttendanceConfigurationRecords.Of(_context, employee)
             .AsNoTracking()
-            .Where(a => a.EmployeeId == employeeId && a.IsConfigurationRecord)
             .OrderByDescending(a => a.Date)
             .FirstOrDefaultAsync(cancellationToken);
 
