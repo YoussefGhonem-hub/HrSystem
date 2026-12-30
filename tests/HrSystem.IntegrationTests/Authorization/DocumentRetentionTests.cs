@@ -124,9 +124,6 @@ public sealed class DocumentRetentionTests
             return result;
         }
 
-        public Task<string> UploadLocalVideoToS3Async(string localFilePath, CancellationToken cancellationToken = default) =>
-            Task.FromResult($"uploaded/{Path.GetFileName(localFilePath)}");
-
         public Task<bool> Delete(string key, CancellationToken cancellationToken = default)
         {
             Deleted.Add(key);
@@ -138,8 +135,5 @@ public sealed class DocumentRetentionTests
 
         public Task<string?> DownloadFileUrl(string? key, CancellationToken cancellationToken = default) =>
             Task.FromResult<string?>(key == null ? null : $"https://files.test/{key}");
-
-        public Task<string> DownloadVideoFromS3ToLocalAsync(string keyOrUrl, string localFileName, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 }

@@ -1,7 +1,6 @@
 ﻿using Amazon;
 using Amazon.S3;
 using Amazon.S3.Model;
-using Amazon.S3.Transfer;
 using Amazon.S3.Util;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -83,39 +82,6 @@ namespace Storage.AWS3.Services
             }
         }
 
-        public async Task<string> UploadLocalVideoToS3Async(string localFilePath, CancellationToken cancellationToken = default)
-        {
-            if (!File.Exists(localFilePath))
-                throw new FileNotFoundException("File not found", localFilePath);
-            // Load AWS config
-            var options = AWS3OptionsExtension.GetAWSConfigurationOptions(_configuration);
-            var region = RegionEndpoint.EUNorth1;
-            var credential = AWS3ConfigurationExtension.GetBasicAWSCredentials(_configuration);
-
-            // Validate credentials
-            if (credential == null)
-                throw new ArgumentException("AWS credentials not found.");
-
-            var client = new AmazonS3Client(credential, region);
-
-            var fileTransferUtility = new TransferUtility(client);
-            var key = Guid.NewGuid();
-            var bucketName = options.DefaultBucket;
-            var safeTimestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-
-            var fileNameStorage = GetFileName(key, $"MergeVideo_{safeTimestamp}.mp4");
-            var uploadRequest = new TransferUtilityUploadRequest
-            {
-                BucketName = bucketName,
-                FilePath = localFilePath,
-                Key = fileNameStorage,
-                ContentType = "video/mp4", // Adjust if needed
-            };
-
-            await fileTransferUtility.UploadAsync(uploadRequest);
-
-           return GetUploadedFileUrl(fileNameStorage);
-        }
         public async Task<List<StoredFile>?> UploadFiles(List<IFormFile>? files, CancellationToken cancellationToken = default)
         {
             if (files == null || files.Count == 0)
@@ -300,46 +266,6 @@ namespace Storage.AWS3.Services
                 throw new Exception($"Error downloading file '{key}': {ex.Message}", ex);
             }
         }
-        public async Task<string> DownloadVideoFromS3ToLocalAsync(string keyOrUrl, string localFileName, CancellationToken cancellationToken)
-        {
-            var videoDirectory = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "videos");
-            if (!Directory.Exists(videoDirectory))
-                Directory.CreateDirectory(videoDirectory);
-
-            var localPath = Path.Combine(videoDirectory, localFileName);
-
-            // If it's a full URL, download directly
-            if (keyOrUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            {
-                using var httpClient = new HttpClient();
-                using var response = await httpClient.GetAsync(keyOrUrl);
-                response.EnsureSuccessStatusCode();
-
-                await using var stream = await response.Content.ReadAsStreamAsync();
-                await using var fileStream = new FileStream(localPath, FileMode.Create, FileAccess.Write);
-                await stream.CopyToAsync(fileStream);
-
-                return localPath;
-            }
-
-            // Otherwise assume it's a key — get presigned URL and download it
-            var url = await DownloadFileUrl(keyOrUrl, cancellationToken);
-            if (string.IsNullOrWhiteSpace(url))
-                throw new Exception("Failed to get presigned S3 URL.");
-
-            using (var client = new HttpClient())
-            {
-                using var response = await client.GetAsync(url);
-                response.EnsureSuccessStatusCode();
-
-                await using var stream = await response.Content.ReadAsStreamAsync();
-                await using var fileStream = new FileStream(localPath, FileMode.Create, FileAccess.Write);
-                await stream.CopyToAsync(fileStream);
-            }
-
-            return localPath;
-        }
-
         public string GetUploadedFileUrl(string key)
         {
             var region = _storageConfig.Region;

@@ -9,81 +9,9 @@ using Microsoft.EntityFrameworkCore;
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.BranchSettings;
 
 #region Create Branch Request Setting
-public record CreateBranchRequestSettingCommand(
-    Guid BranchId,
-    Guid RequestTypeId,
-    bool IsVisibleToEmployees,
-    bool AllowEmployeesToSubmit,
-    int? MaxOpenRequests,
-    string? CustomInstructions
-) : IRequest<ErrorOr<GenericResponse<BranchRequestSettingDetailDto>>>;
-
 public record CreateBranchRequestSettingsCommand(
     List<CreateBranchRequestSettingDto> Settings
 ) : IRequest<ErrorOr<GenericResponse<List<BranchRequestSettingDetailDto>>>>;
-
-public class CreateBranchRequestSettingCommandHandler : IRequestHandler<CreateBranchRequestSettingCommand, ErrorOr<GenericResponse<BranchRequestSettingDetailDto>>>
-{
-    private readonly ApplicationDbContext _context;
-
-    public CreateBranchRequestSettingCommandHandler(ApplicationDbContext context)
-    {
-        _context = context;
-    }
-
-    public async Task<ErrorOr<GenericResponse<BranchRequestSettingDetailDto>>> Handle(
-        CreateBranchRequestSettingCommand request,
-        CancellationToken cancellationToken)
-    {
-        var branch = await _context.Branches.FindAsync(new object[] { request.BranchId }, cancellationToken);
-        if (branch == null)
-            return Error.NotFound(description: "Branch not found.");
-
-        // Check if setting already exists
-        var existing = await _context.BranchRequestSettings
-            .FirstOrDefaultAsync(s => s.BranchId == request.BranchId && s.RequestTypeId == request.RequestTypeId, cancellationToken);
-
-        if (existing != null)
-            return Error.Conflict(description: $"Setting for this request type already exists for this branch.");
-
-        // Validate RequestType exists
-        var requestType = await _context.RequestTypes.FindAsync(new object[] { request.RequestTypeId }, cancellationToken);
-        if (requestType == null)
-            return Error.Validation(description: "Invalid request type.");
-
-        var entity = new BranchRequestSetting
-        {
-            BranchId = request.BranchId,
-            RequestTypeId = request.RequestTypeId,
-            IsVisibleToEmployees = request.IsVisibleToEmployees,
-            AllowEmployeesToSubmit = request.AllowEmployeesToSubmit,
-            MaxOpenRequests = request.MaxOpenRequests,
-            CustomInstructions = request.CustomInstructions,
-            TenantId = branch.TenantId,
-            CreatedDate = DateTimeOffset.UtcNow
-        };
-
-        _context.BranchRequestSettings.Add(entity);
-        await _context.SaveChangesAsync(cancellationToken);
-
-        var dto = new BranchRequestSettingDetailDto
-        {
-            Id = entity.Id,
-            BranchId = entity.BranchId ?? Guid.Empty,
-            BranchName = branch.NameEn,
-            RequestTypeId = entity.RequestTypeId,
-            RequestTypeName = requestType.Code,
-            IsVisibleToEmployees = entity.IsVisibleToEmployees,
-            AllowEmployeesToSubmit = entity.AllowEmployeesToSubmit,
-            MaxOpenRequests = entity.MaxOpenRequests,
-            CustomInstructions = entity.CustomInstructions,
-            CreatedDate = entity.CreatedDate,
-            ModifiedDate = entity.ModifiedDate
-        };
-
-        return GenericResponse<BranchRequestSettingDetailDto>.SuccessResult(dto, "Branch request setting created successfully");
-    }
-}
 
 public class CreateBranchRequestSettingsCommandHandler : IRequestHandler<CreateBranchRequestSettingsCommand, ErrorOr<GenericResponse<List<BranchRequestSettingDetailDto>>>>
 {

@@ -27,7 +27,6 @@ public class GetAccountSettingsQueryHandler : IRequestHandler<GetAccountSettings
         CancellationToken cancellationToken)
     {
         var orgId = CurrentUser.OrganizationId;
-        var UserId = CurrentUser.UserId;
         if (!orgId.HasValue)
         {
             return Error.Forbidden(description: "No organization context");

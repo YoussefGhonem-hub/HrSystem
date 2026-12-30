@@ -38,9 +38,6 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     public bool FilterBypassEnabled => CurrentUser.BypassScopeFilters
         || (CurrentUser.IsSuperAdmin && !CurrentUser.SelectedOrganizationId.HasValue);
 
-    public bool IsOrgAdminScope => CurrentUser.Roles.Any(r =>
-        string.Equals(r, RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase));
-
     // Identity
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<TenantSequence> TenantSequences => Set<TenantSequence>();

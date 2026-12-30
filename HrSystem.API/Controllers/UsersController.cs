@@ -28,12 +28,10 @@ namespace HrSystem.API.Controllers;
 public class UsersController : APIBaseController
 {
     private readonly ISender _mediator;
-    private readonly RoleManager<ApplicationRole> _roleManager;
 
-    public UsersController(ISender mediator, RoleManager<ApplicationRole> roleManager)
+    public UsersController(ISender mediator)
     {
         _mediator = mediator;
-        _roleManager = roleManager;
     }
 
     /// <summary>

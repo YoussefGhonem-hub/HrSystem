@@ -11,7 +11,6 @@ namespace HrSystem.Infrustructure.Identity;
 
 public interface ITokenService
 {
-    string GenerateToken(ApplicationUser user, IList<string> roles, string? departmentName = null, Guid? employeeId = null, Guid? jobTitleId = null, Guid? directManagerId = null, Guid? branchId = null);
     (string AccessToken, DateTime ExpiresAtUtc) GenerateAccessToken(ApplicationUser user, IList<string> roles, string? departmentName = null, Guid? employeeId = null, Guid? jobTitleId = null, Guid? directManagerId = null, Guid? branchId = null);
 }
 
@@ -102,7 +101,4 @@ public class TokenService : ITokenService
 
         return (new JwtSecurityTokenHandler().WriteToken(token), expires);
     }
-
-    public string GenerateToken(ApplicationUser user, IList<string> roles, string? departmentName = null, Guid? employeeId = null, Guid? jobTitleId = null, Guid? directManagerId = null, Guid? branchId = null)
-        => GenerateAccessToken(user, roles, departmentName, employeeId, jobTitleId, directManagerId, branchId).AccessToken;
 }

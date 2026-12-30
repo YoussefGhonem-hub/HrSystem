@@ -1,4 +1,3 @@
-using HrSystem.Application.Features.Attendance.Mappings;
 using HrSystem.Application.Features.Branches.Mappings;
 using HrSystem.Application.Features.Departments.Mappings;
 using HrSystem.Application.Features.Employees.Mappings;
@@ -14,7 +13,6 @@ public static class MappingConfig
     public static void Register(TypeAdapterConfig config)
     {
         // Register all mapping profiles so DTO adapters are available application-wide
-        new AttendanceMappingConfig().Register(config);
         new BranchMappingConfig().Register(config);
         new DepartmentMappingConfig().Register(config);
         new EmployeeMappingConfig().Register(config);

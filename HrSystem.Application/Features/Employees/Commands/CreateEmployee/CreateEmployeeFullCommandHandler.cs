@@ -30,7 +30,6 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
 
     public CreateEmployeeFullCommandHandler(
         ApplicationDbContext context,
-        ISender sender,
         IStorageService storageService,
         UserManager<ApplicationUser> userManager,
         RoleManager<ApplicationRole> roleManager)
