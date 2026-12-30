@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Domain.Entities.Payroll;
 using HrSystem.Infrustructure.Persistence;
@@ -38,7 +39,9 @@ public class GeneratePayslipPdfQueryHandler : IRequestHandler<GeneratePayslipPdf
             .Include(p => p.PayslipDeductions)
             .FirstOrDefaultAsync(p => p.Id == request.PayslipId && !p.IsDeleted, cancellationToken);
 
-        if (payslip == null)
+        // SEC-07: anyone may download their own payslip; other people's are for HR staff only. Not found, not
+        // forbidden, so payslip ids cannot be probed.
+        if (payslip == null || (!Actor.IsHrStaff && !Actor.IsSelf(payslip.EmployeeId)))
             return Error.NotFound(description: "Payslip not found.");
 
         // Generate PDF

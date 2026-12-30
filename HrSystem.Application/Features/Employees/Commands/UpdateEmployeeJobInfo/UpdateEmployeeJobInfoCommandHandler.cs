@@ -44,13 +44,14 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
             return Error.NotFound(description: "Employee not found");
         }
 
-        var isHrManager = CurrentUser.Roles.Any(r =>
-            r.Equals(RoleNames.HRManager, StringComparison.OrdinalIgnoreCase));
         var isSuperAdmin = CurrentUser.IsSuperAdmin;
+        var isAdmin = isSuperAdmin || CurrentUser.Roles.Any(r =>
+            r.Equals(RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase));
 
-        if (isHrManager && CurrentUser.EmployeeId.HasValue && CurrentUser.EmployeeId.Value == employee.Id)
+        // Matrix: HR staff below the admins never edit their own record.
+        if (!isAdmin && Actor.IsSelf(employee.Id))
         {
-            return Error.Forbidden("Employee.SelfEditForbidden", "HR Manager cannot edit their own profile.");
+            return Error.Forbidden("Employee.SelfEditForbidden", "You cannot edit your own HR record.");
         }
 
         if (!isSuperAdmin && await IsAdminProfileAsync(employee.UserId, cancellationToken))
@@ -66,7 +67,8 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
         employee.HiringDate = request.HiringDate;
         employee.ProbationPeriodMonths = request.ProbationPeriodMonths;
         employee.ProbationEndDate = request.HiringDate.AddMonths(request.ProbationPeriodMonths);
-        employee.StatusId = EmployeeStatusIds.Active;
+        // SEC-08: saving job info no longer resets the status to Active (it reactivated terminated and suspended
+        // employees for any HR staff member). Status changes go through status-profile (HRManager and above).
 
         // SEC-09 / SEC-22: check a role change before anything is saved. The job-info tab sends roleId on every
         // save, so the role it already has is not a change.

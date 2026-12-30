@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Commands;
 using HrSystem.Domain.Entities.Payroll;
@@ -43,28 +44,19 @@ public class ConfigureEmployeePayrollCommandHandler : IRequestHandler<ConfigureE
             return editAccess.Errors;
         }
 
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
-
-        if (!isHr)
+        // SEC-05 / D-08: salaries are set by HRManager and above only, never by the employee themselves
+        // (no "self allowed"); EmployeeEditAuthorizationGuard above refuses one's own record.
+        if (!Actor.IsHrManagerOrAbove)
         {
-            var currentEmployeeId = CurrentUser.EmployeeId;
-            if (!currentEmployeeId.HasValue || currentEmployeeId.Value != request.EmployeeId)
-            {
-                return Error.Forbidden("PayrollConfiguration.Unauthorized", "Not allowed to configure payroll for this employee");
-            }
+            return Error.Forbidden("PayrollConfiguration.Unauthorized", "Not allowed to configure payroll for this employee");
         }
-        else
+
+        // Verify branch scope for HR managers (not super/org admins)
+        var isSuperOrOrgAdmin = CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true
+            || CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true;
+        if (!isSuperOrOrgAdmin && CurrentUser.BranchId.HasValue && employee.BranchId != CurrentUser.BranchId)
         {
-            // Verify branch scope for HR managers (not super/org admins)
-            var isSuperOrOrgAdmin = CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true
-                || CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true;
-            if (!isSuperOrOrgAdmin && CurrentUser.BranchId.HasValue && employee.BranchId != CurrentUser.BranchId)
-            {
-                return Error.Forbidden("PayrollConfiguration.BranchMismatch", "You can only configure payroll for employees in your branch");
-            }
+            return Error.Forbidden("PayrollConfiguration.BranchMismatch", "You can only configure payroll for employees in your branch");
         }
 
         var tenantId = employee.TenantId != Guid.Empty

@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -35,6 +36,10 @@ public class GetOrganizationTrialStatusQueryHandler
         GetOrganizationTrialStatusQuery request,
         CancellationToken cancellationToken)
     {
+        var tenant = TenantGuard.EnsureOwnOrganization(request.OrganizationId);
+        if (tenant.IsError)
+            return tenant.Errors;
+
         var org = await _context.Organizations
             .AsNoTracking()
             .Where(o => o.Id == request.OrganizationId)

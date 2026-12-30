@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 ﻿using ErrorOr;
 using HrSystem.Application.Features.Organizations.Queries.GetPayrollSettings;
 using HrSystem.Domain.Entities.Organization;
@@ -36,6 +37,11 @@ public class UpsertPayrollSettingsCommandHandler
         UpsertPayrollSettingsCommand request,
         CancellationToken cancellationToken)
     {
+        // SEC-15: the organization comes from the route, and the read ignores the tenant filters.
+        var tenant = TenantGuard.EnsureOwnOrganization(request.OrganizationId);
+        if (tenant.IsError)
+            return tenant.Errors;
+
         if (request.CycleType == PayCycleType.MonthlyCustomCutoff)
         {
             if (request.CustomCutoffStartDay is null or < 1 or > 28)

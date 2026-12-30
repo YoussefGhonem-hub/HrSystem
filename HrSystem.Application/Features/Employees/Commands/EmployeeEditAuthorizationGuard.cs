@@ -14,12 +14,15 @@ internal static class EmployeeEditAuthorizationGuard
         Guid? targetUserId,
         CancellationToken cancellationToken)
     {
-        var isHrManager = CurrentUser.Roles.Any(r =>
-            r.Equals(RoleNames.HRManager, StringComparison.OrdinalIgnoreCase));
+        // Matrix: HR staff below the admins never edit their own HR record (salary, leave balance, documents,
+        // assets, attendance profile, roles); an employee's own changes go through the me/ endpoints (D-07).
+        var isAdmin = CurrentUser.Roles.Any(r =>
+            r.Equals(RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase) ||
+            r.Equals(RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase));
 
-        if (isHrManager && CurrentUser.EmployeeId.HasValue && CurrentUser.EmployeeId.Value == targetEmployeeId)
+        if (!isAdmin && CurrentUser.EmployeeId.HasValue && CurrentUser.EmployeeId.Value == targetEmployeeId)
         {
-            return Error.Forbidden("Employee.SelfEditForbidden", "HR Manager cannot edit their own profile.");
+            return Error.Forbidden("Employee.SelfEditForbidden", "You cannot edit your own HR record.");
         }
 
         if (!CurrentUser.IsSuperAdmin && await IsAdminProfileAsync(context, targetUserId, cancellationToken))

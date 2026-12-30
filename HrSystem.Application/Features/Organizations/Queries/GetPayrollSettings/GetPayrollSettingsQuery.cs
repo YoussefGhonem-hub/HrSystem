@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Payroll.Common;
 using HrSystem.Domain.Enums;
@@ -47,6 +48,11 @@ public class GetPayrollSettingsQueryHandler
         GetPayrollSettingsQuery request,
         CancellationToken cancellationToken)
     {
+        // SEC-15: the organization comes from the route, and the read ignores the tenant filters.
+        var tenant = TenantGuard.EnsureOwnOrganization(request.OrganizationId);
+        if (tenant.IsError)
+            return tenant.Errors;
+
         var settings = await _context.OrganizationPayrollSettings
             .IgnoreQueryFilters()
             .AsNoTracking()

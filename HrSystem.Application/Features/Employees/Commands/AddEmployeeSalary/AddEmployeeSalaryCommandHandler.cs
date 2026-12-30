@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Commands;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeSalaries;
@@ -44,18 +45,11 @@ public class AddEmployeeSalaryCommandHandler : IRequestHandler<AddEmployeeSalary
             return editAccess.Errors;
         }
 
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
-
-        if (!isHr)
+        // SEC-05 / D-08: salaries are set by HRManager and above only, never by the employee themselves
+        // (no "self allowed"); EmployeeEditAuthorizationGuard above refuses one's own record.
+        if (!Actor.IsHrManagerOrAbove)
         {
-            var currentEmployeeId = CurrentUser.EmployeeId;
-            if (!currentEmployeeId.HasValue || currentEmployeeId.Value != request.EmployeeId)
-            {
-                return Error.Forbidden("Salary.Unauthorized", "Not allowed to add employee salary");
-            }
+            return Error.Forbidden("Salary.Unauthorized", "Not allowed to add employee salary");
         }
 
         var currency = employee.Branch?.Currency;

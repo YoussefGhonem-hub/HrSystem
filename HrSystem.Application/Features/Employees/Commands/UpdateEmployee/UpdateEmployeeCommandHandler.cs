@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
 using HrSystem.Domain.Entities.Account;
@@ -39,13 +40,20 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
             return Error.NotFound(description: "Employee not found");
         }
 
-        var isHrManager = CurrentUser.Roles.Any(r =>
-            r.Equals(RoleNames.HRManager, StringComparison.OrdinalIgnoreCase));
         var isSuperAdmin = CurrentUser.IsSuperAdmin;
+        var isAdmin = isSuperAdmin || CurrentUser.Roles.Any(r =>
+            r.Equals(RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase));
 
-        if (isHrManager && CurrentUser.EmployeeId.HasValue && CurrentUser.EmployeeId.Value == employee.Id)
+        // Matrix: HR staff below the admins never edit their own record.
+        if (!isAdmin && Actor.IsSelf(employee.Id))
         {
-            return Error.Forbidden("Employee.SelfEditForbidden", "HR Manager cannot edit their own profile.");
+            return Error.Forbidden("Employee.SelfEditForbidden", "You cannot edit your own HR record.");
+        }
+
+        // SEC-08: status (terminate, suspend, reactivate) is HRManager and above, through status-profile.
+        if (request.StatusId != employee.StatusId && !Actor.IsHrManagerOrAbove)
+        {
+            return Error.Forbidden("Employee.StatusChangeForbidden", "Only an HR manager or admin can change an employee's status.");
         }
 
         if (!isSuperAdmin && await IsAdminProfileAsync(employee.UserId, cancellationToken))
