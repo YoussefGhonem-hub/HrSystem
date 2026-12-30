@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Billing;
 using ErrorOr;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -25,7 +26,14 @@ public record UpdateOrganizationSubscriptionDto
     public int MaxEmployees { get; init; }
     public int RemainingSeats { get; init; }
     public bool IsWithinPlanLimit { get; init; }
+    /// <summary>The plan price for the billing cycle. Since D-04 it is a price per employee.</summary>
     public decimal CurrentCyclePrice { get; init; }
+    /// <summary>Same as <see cref="CurrentCyclePrice"/>, named for what it is (ORG-10).</summary>
+    public decimal PricePerEmployee { get; init; }
+    /// <summary>Employees the invoice counts.</summary>
+    public int BillableEmployees { get; init; }
+    /// <summary>PricePerEmployee x BillableEmployees, computed like the invoice (SubscriptionPricing).</summary>
+    public decimal CycleTotal { get; init; }
     public decimal MonthlyPrice { get; init; }
     public decimal AnnualPrice { get; init; }
     public string Currency { get; init; } = "EGP";
@@ -115,6 +123,9 @@ public class UpdateOrganizationSubscriptionCommandHandler
             RemainingSeats = remainingSeats,
             IsWithinPlanLimit = true,
             CurrentCyclePrice = currentCyclePrice,
+            PricePerEmployee = currentCyclePrice,
+            BillableEmployees = activeEmployees,
+            CycleTotal = SubscriptionPricing.Total(currentCyclePrice, activeEmployees),
             MonthlyPrice = plan.MonthlyPrice,
             AnnualPrice = plan.AnnualPrice,
             Currency = string.IsNullOrWhiteSpace(plan.Currency) ? "EGP" : plan.Currency,

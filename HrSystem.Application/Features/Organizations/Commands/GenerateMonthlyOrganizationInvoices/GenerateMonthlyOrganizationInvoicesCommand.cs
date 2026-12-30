@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Billing;
 using ErrorOr;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -177,7 +178,7 @@ public class GenerateMonthlyOrganizationInvoicesCommandHandler
 
             var unitPrice = plan.MonthlyPrice;
             var quantity = activeEmployees;
-            var subTotal = decimal.Round(unitPrice * quantity, 2, MidpointRounding.AwayFromZero);
+            var subTotal = SubscriptionPricing.Total(unitPrice, quantity); // same function as the subscription screen (ORG-10)
             var taxAmount = 0m;
             var totalAmount = decimal.Round(subTotal + taxAmount, 2, MidpointRounding.AwayFromZero);
 
