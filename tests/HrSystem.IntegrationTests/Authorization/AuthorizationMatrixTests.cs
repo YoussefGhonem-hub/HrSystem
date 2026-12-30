@@ -127,6 +127,7 @@ public sealed class AuthorizationMatrixTests
 
         // Users: me/* for everyone (SEC-19); accounts, reset password, activation, roles HRM (D-10).
         (@"^(GET|POST) api/Users/me/", Policies.AnyUser),
+        (@"^POST api/Users/flag-derived-passwords$", Policies.PlatformAdmin),
         (@"^GET api/Users(/\{id:guid\})?$", Policies.HrStaff),
         (@" api/Users", Policies.HrManagers),
     ];

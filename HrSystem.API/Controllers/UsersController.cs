@@ -1,10 +1,11 @@
-﻿using HrSystem.API.Authorization;
+using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Users.Commands.ActivateAccount;
 using HrSystem.Application.Features.Users.Commands.ChangeMyPassword;
 using HrSystem.Application.Features.Users.Commands.ChangeUserRole;
 using HrSystem.Application.Features.Users.Commands.CreateUserWithBranchRoles;
 using HrSystem.Application.Features.Users.Commands.DeactivateAccount;
+using HrSystem.Application.Features.Users.Commands.FlagDerivedPasswords;
 using HrSystem.Application.Features.Users.Commands.ResetUserPassword;
 using HrSystem.Application.Features.Users.Commands.UpdateAccountSettings;
 using HrSystem.Application.Features.Users.Commands.UpdateUser;
@@ -208,6 +209,21 @@ public class UsersController : APIBaseController
         }
 
         var result = await _mediator.Send(command);
+        return result.Match(
+            response => Ok(response),
+            errors => Problem(errors)
+        );
+    }
+
+    /// <summary>
+    /// SEC-21: mark every account still on the pre-P1 password derived from the National ID as
+    /// must-change-password. Run once after deploying P1; running it again is harmless.
+    /// </summary>
+    [HttpPost("flag-derived-passwords")]
+    [Authorize(Policy = Policies.PlatformAdmin)]
+    public async Task<IActionResult> FlagDerivedPasswords()
+    {
+        var result = await _mediator.Send(new FlagDerivedPasswordsCommand());
         return result.Match(
             response => Ok(response),
             errors => Problem(errors)

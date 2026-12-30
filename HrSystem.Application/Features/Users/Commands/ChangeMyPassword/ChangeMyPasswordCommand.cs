@@ -39,6 +39,9 @@ public class ChangeMyPasswordCommandHandler : IRequestHandler<ChangeMyPasswordCo
         if (user == null)
             return Error.NotFound(description: "User not found.");
 
+        if (request.NewPassword == request.CurrentPassword)
+            return Error.Validation(code: "Password.Unchanged", description: "The new password must differ from the current one.");
+
         var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
@@ -46,6 +49,8 @@ public class ChangeMyPasswordCommandHandler : IRequestHandler<ChangeMyPasswordCo
             return Error.Validation(code: "Password.ChangeFailed", description: $"Password change failed: {errors}");
         }
 
+        // SEC-21: the temporary password is gone; the next login issues an unrestricted token.
+        user.MustChangePassword = false;
         user.ModifiedDate = DateTimeOffset.UtcNow;
         user.ModifiedBy = userId;
         await _context.SaveChangesAsync(cancellationToken);

@@ -39,6 +39,12 @@ public class TokenService : ITokenService
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N"))
         };
 
+        // SEC-21: a temporary password limits the token to me/change-password (MustChangePasswordMiddleware).
+        if (user.MustChangePassword)
+        {
+            claims.Add(new Claim(AppClaims.MustChangePassword, "true"));
+        }
+
         if (user.OrganizationId != Guid.Empty)
         {
             claims.Add(new Claim("organization_id", user.OrganizationId.ToString()));

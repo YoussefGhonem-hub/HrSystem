@@ -139,7 +139,9 @@ public class CreateUserWithBranchRolesCommandHandler : IRequestHandler<CreateUse
             IsActive = true,
             OrganizationId = organizationId.Value,
             BranchId = requiresBranchScope ? primaryBranchId : null,
-            CreatedDate = DateTimeOffset.UtcNow
+            CreatedDate = DateTimeOffset.UtcNow,
+            // D-10 / SEC-21: the password HR typed is temporary; the user replaces it at the first login.
+            MustChangePassword = true
         };
 
         var userBranchRoles = new List<UserBranchRole>();

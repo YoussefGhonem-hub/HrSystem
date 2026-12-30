@@ -13,6 +13,12 @@ public class ApplicationUser : IdentityUser<Guid>
     public string? FullName { get; set; }
     public string? AvatarUrl { get; set; }
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// Set when the account holds a temporary password (new account or HR reset, D-10). Until the user changes
+    /// it through me/change-password, the API refuses every other call (SEC-21).
+    /// </summary>
+    public bool MustChangePassword { get; set; }
     
     // Multi-Tenancy
     public Guid OrganizationId { get; set; }

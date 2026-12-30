@@ -345,7 +345,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
             EmployeeId: employeeId,
             BranchRequestAccess: branchRequestAccess,
             BranchAttendanceConfig: branchAttendanceConfig,
-            OrganizationSetting: organizationSetting);
+            OrganizationSetting: organizationSetting,
+            MustChangePassword: user.MustChangePassword);
 
         return new GenericResponse<LoginResponse>
         {

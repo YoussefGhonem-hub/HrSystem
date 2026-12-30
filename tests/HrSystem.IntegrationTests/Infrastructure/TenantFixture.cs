@@ -101,6 +101,49 @@ public static class TenantFixture
         }
     }
 
+    /// <summary>An employee with no account yet, with a department and job title of its own (P1 account-creation tests).</summary>
+    public sealed record AccountlessEmployee(Guid EmployeeId, Guid DepartmentId, Guid JobTitleId, Guid BranchId, string NationalId);
+
+    public static async Task<AccountlessEmployee> AddEmployeeWithoutAccountAsync(HrApiFactory factory, TestTenant tenant, int branch = 1)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var genderId = await db.Genders.IgnoreQueryFilters().Select(g => g.Id).FirstAsync();
+            var maritalId = await db.MaritalStatuses.IgnoreQueryFilters().Select(m => m.Id).FirstAsync();
+            var n = Interlocked.Increment(ref _extraCounter);
+            var branchId = tenant.Branches[branch - 1].Id;
+
+            var department = new HrSystem.Domain.Entities.Employee.Department
+            {
+                Id = Guid.NewGuid(), TenantId = tenant.OrganizationId, OrganizationId = tenant.OrganizationId,
+                BranchId = branchId, NameEn = $"Dept {n}", NameAr = $"Dept {n}", Code = $"D{n}"
+            };
+            var jobTitle = new HrSystem.Domain.Entities.Employee.JobTitle
+            {
+                Id = Guid.NewGuid(), TenantId = tenant.OrganizationId, OrganizationId = tenant.OrganizationId,
+                BranchId = branchId, TitleEn = $"Title {n}", TitleAr = $"Title {n}", Code = $"J{n}"
+            };
+            db.Departments.Add(department);
+            db.JobTitles.Add(jobTitle);
+
+            var employee = NewEmployee(tenant.OrganizationId, branchId, genderId, maritalId, n, "Accountless", tenant.Key);
+            employee.DepartmentId = department.Id;
+            employee.JobTitleId = jobTitle.Id;
+            db.Employees.Add(employee);
+            await db.SaveChangesAsync();
+
+            return new AccountlessEmployee(employee.Id, department.Id, jobTitle.Id, branchId, employee.NationalId);
+        }
+        finally
+        {
+            CurrentUser.BypassScopeFilters = false;
+        }
+    }
+
     private sealed record CreatedOrg(Organization Org, Branch[] Branches);
 
     private static async Task<CreatedOrg> CreateOrganizationAsync(ApplicationDbContext db, string key, Guid countryId)

@@ -1,43 +1,40 @@
 ﻿using System.Security.Cryptography;
-using System.Text;
 
 namespace HrSystem.Shared.Extensions;
 
 public static class Utils
 {
-    public static string GeneratePassword(int length = 10)
+    private const string Upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private const string Lower = "abcdefghijkmnpqrstuvwxyz";
+    private const string Digits = "23456789";
+    private const string Specials = "@#$%^&*_?";
+
+    /// <summary>
+    /// A random temporary password (D-10) with at least one upper-case letter, lower-case letter, digit and
+    /// symbol, so it always meets the Identity password rules. Look-alike characters (0/O, 1/l/I) are left out
+    /// because the password is read off the screen once and typed by hand.
+    /// </summary>
+    public static string GeneratePassword(int length = 12)
     {
-
-        const string letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        const string digits = "1234567890";
-        const string specials = "@#$%^&*_?";
-        string allChars = letters + digits;
-
-        var password = new StringBuilder();
-        var rng = RandomNumberGenerator.Create();
-
-        // Ensure one of each required type
-        password.Append(GetRandomChar(letters, rng));     // 1 letter
-        password.Append(GetRandomChar(digits, rng));      // 1 digit
-        password.Append(GetRandomChar(specials, rng));    // 1 special
-
-        // Fill the rest with letters + digits
-        for (int i = 3; i < length; i++)
+        if (length < 8)
         {
-            password.Append(GetRandomChar(allChars, rng));
+            throw new ArgumentOutOfRangeException(nameof(length), "A temporary password has at least 8 characters.");
         }
 
-        return password.ToString();
-    }
-
-    private static char GetRandomChar(string chars, RandomNumberGenerator rng)
-    {
-        var buffer = new byte[1];
-        do
+        const string all = Upper + Lower + Digits + Specials;
+        var chars = new char[length];
+        chars[0] = Pick(Upper);
+        chars[1] = Pick(Lower);
+        chars[2] = Pick(Digits);
+        chars[3] = Pick(Specials);
+        for (var i = 4; i < length; i++)
         {
-            rng.GetBytes(buffer);
-        } while (buffer[0] >= byte.MaxValue - byte.MaxValue % chars.Length);
+            chars[i] = Pick(all);
+        }
 
-        return chars[buffer[0] % chars.Length];
+        RandomNumberGenerator.Shuffle(chars.AsSpan());
+        return new string(chars);
     }
+
+    private static char Pick(string chars) => chars[RandomNumberGenerator.GetInt32(chars.Length)];
 }

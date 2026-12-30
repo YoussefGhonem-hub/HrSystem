@@ -3,6 +3,12 @@ namespace HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
 public record EmployeeDto
 {
     public Guid Id { get; init; }
+
+    /// <summary>
+    /// Set only in the response of the call that created the employee's account: the temporary password,
+    /// shown once to HR (D-10). The user must change it at the first login (SEC-21). Never stored or read back.
+    /// </summary>
+    public string? TemporaryPassword { get; init; }
     public string EmployeeCode { get; init; } = string.Empty;
     public string FirstNameAr { get; init; } = string.Empty;
     public string LastNameAr { get; init; } = string.Empty;

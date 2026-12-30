@@ -18,7 +18,8 @@ public record LoginResponse(
     Guid? EmployeeId,
     List<BranchRequestAvailabilityDto> BranchRequestAccess,
     BranchAttendanceConfigDto? BranchAttendanceConfig,
-    OrganizationSettingDto? OrganizationSetting);
+    OrganizationSettingDto? OrganizationSetting,
+    bool MustChangePassword = false);
 
 /// <summary>
 /// Lightweight attendance config returned in the login response.

@@ -11,6 +11,7 @@ using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
+using HrSystem.Shared.Extensions;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -60,10 +61,12 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         }
 
         Employee employee = null!;
+        string? temporaryPassword = null;
         var strategy = _context.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
             await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            temporaryPassword = null;
 
             employee = await CreateEmployeeAsync(request.PersonalInfo, request.JobInfo, cancellationToken);
 
@@ -102,6 +105,8 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
                     await transaction.RollbackAsync(cancellationToken);
                     throw new InvalidOperationException(string.Join("; ", userResult.Errors.Select(e => e.Description)));
                 }
+
+                temporaryPassword = userResult.Value;
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -113,7 +118,7 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         {
             Success = true,
             Message = "Employee created with payroll configuration",
-            Data = dto
+            Data = dto with { TemporaryPassword = temporaryPassword }
         };
     }
 
@@ -453,7 +458,8 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<ErrorOr<Unit>> CreateUserAccountAsync(
+    /// <returns>The account's temporary password (D-10).</returns>
+    private async Task<ErrorOr<string>> CreateUserAccountAsync(
         Employee employee,
         CreateEmployeePersonalInfoSection personal,
         CreateEmployeeJobInfoSection job,
@@ -483,12 +489,13 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
             OrganizationId = employee.TenantId,
             BranchId = employee.BranchId,
             EmployeeId = employee.Id,
-            CreatedDate = DateTimeOffset.UtcNow
+            CreatedDate = DateTimeOffset.UtcNow,
+            MustChangePassword = true
         };
 
-        // Default password: Hr@ + first 6 chars of NationalId + Xx1
-        var defaultPassword = $"Hr@{personal.NationalId[..Math.Min(6, personal.NationalId.Length)]}Xx1";
-        var createResult = await _userManager.CreateAsync(user, defaultPassword);
+        // D-10 / SEC-21: a random temporary password, returned once; never one derived from the National ID.
+        var temporaryPassword = Utils.GeneratePassword();
+        var createResult = await _userManager.CreateAsync(user, temporaryPassword);
         if (!createResult.Succeeded)
         {
             var errors = string.Join("; ", createResult.Errors.Select(e => e.Description));
@@ -518,6 +525,6 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         employee.UserId = user.Id;
         await _context.SaveChangesAsync(cancellationToken);
 
-        return Unit.Value;
+        return temporaryPassword;
     }
 }

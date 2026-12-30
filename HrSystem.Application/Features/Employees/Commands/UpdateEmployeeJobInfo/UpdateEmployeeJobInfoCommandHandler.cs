@@ -6,6 +6,7 @@ using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
+using HrSystem.Shared.Extensions;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
@@ -33,6 +34,8 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
         UpdateEmployeeJobInfoCommand request,
         CancellationToken cancellationToken)
     {
+        string? temporaryPassword = null;
+
         var employee = await _context.Employees
             .FirstOrDefaultAsync(e => e.Id == request.EmployeeId, cancellationToken);
 
@@ -96,7 +99,7 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
         // Handle role change if RoleId is provided
         if (roleChange)
         {
-            var role = await _roleManager.FindByIdAsync(request.RoleId.Value.ToString());
+            var role = await _roleManager.FindByIdAsync(request.RoleId!.Value.ToString());
             if (role == null)
             {
                 return Error.NotFound("Role.NotFound", "The specified role was not found");
@@ -138,8 +141,8 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
                     return Error.Conflict("User.EmailExists", $"A user with email '{employee.Email}' already exists");
                 }
 
-                var emailPrefix = employee.Email.Split('@')[0];
-                var defaultPassword = $"Hr@{employee.NationalId[..Math.Min(6, employee.NationalId.Length)]}Xx1";
+                // D-10 / SEC-21: a random temporary password, returned once; never one derived from the National ID.
+                temporaryPassword = Utils.GeneratePassword();
 
                 var user = new ApplicationUser
                 {
@@ -152,9 +155,10 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
                     OrganizationId = employee.TenantId,
                     BranchId = employee.BranchId ?? request.BranchId,
                     EmployeeId = employee.Id,
+                    MustChangePassword = true,
                 };
 
-                var createResult = await _userManager.CreateAsync(user, defaultPassword);
+                var createResult = await _userManager.CreateAsync(user, temporaryPassword);
                 if (!createResult.Succeeded)
                 {
                     var errors = string.Join("; ", createResult.Errors.Select(e => e.Description));
@@ -184,7 +188,7 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
         {
             Success = true,
             Message = "Employee job info updated successfully",
-            Data = dto
+            Data = dto with { TemporaryPassword = temporaryPassword }
         };
     }
 

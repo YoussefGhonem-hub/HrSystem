@@ -28,7 +28,7 @@ public record ResetUserPasswordCommand : IRequest<ErrorOr<GenericResponse<ResetP
     public string? NewPassword { get; init; }
     
     /// <summary>
-    /// Whether to send the new password via email (default: false)
+    /// Ignored: the system sends no email (D-10); kept so older clients still bind
     /// </summary>
     public bool SendEmail { get; init; } = false;
 }
@@ -40,7 +40,7 @@ public record ResetPasswordResultDto
     public string? Email { get; init; }
     
     /// <summary>
-    /// The temporary password (only returned if SendEmail is false)
+    /// The temporary password, shown once (D-10)
     /// </summary>
     public string? TemporaryPassword { get; init; }
     
@@ -117,26 +117,24 @@ public class ResetUserPasswordCommandHandler : IRequestHandler<ResetUserPassword
         if (!resetResult.Succeeded)
         {
             var errors = string.Join(", ", resetResult.Errors.Select(e => e.Description));
-            return Error.Failure(code: "User.PasswordResetFailed", description: $"Password reset failed: {errors}");
+            return Error.Validation(code: "User.PasswordResetFailed", description: $"Password reset failed: {errors}");
         }
 
+        // D-10 / SEC-21: whatever HR set is temporary; the user must replace it at the next login.
+        user.MustChangePassword = true;
         user.ModifiedDate = DateTimeOffset.UtcNow;
         user.ModifiedBy = CurrentUser.Id;
         await _context.SaveChangesAsync(cancellationToken);
 
-        // TODO: If SendEmail is true, send email with temporary password
-        // For now, we return the password in the response
-
+        // D-10: the system sends no email, so the temporary password is always returned, once, to HR.
         var result = new ResetPasswordResultDto
         {
             UserId = user.Id,
             UserName = user.UserName,
             Email = user.Email,
-            TemporaryPassword = request.SendEmail ? null : newPassword,
+            TemporaryPassword = newPassword,
             PasswordReset = true,
-            Message = request.SendEmail 
-                ? "Password reset successfully. New password has been sent to user's email." 
-                : "Password reset successfully. Please share the temporary password with the user securely."
+            Message = "Password reset successfully. Share the temporary password with the user securely; they must change it at the next login."
         };
 
         return new GenericResponse<ResetPasswordResultDto>

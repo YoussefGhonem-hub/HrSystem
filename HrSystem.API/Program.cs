@@ -171,6 +171,7 @@ if (!app.Environment.IsDevelopment())
 app.UseCors("AllowAll");
 
 app.UseAuthentication();
+app.UseMiddleware<HrSystem.API.Middleware.MustChangePasswordMiddleware>();
 app.UseMiddleware<SelectedOrganizationContextMiddleware>();
 app.UseAuthorization();
 
