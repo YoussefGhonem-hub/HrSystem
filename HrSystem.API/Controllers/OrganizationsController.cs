@@ -224,7 +224,7 @@ public class OrganizationsController : APIBaseController
     /// Get organization-admin dashboard data for the current organization.
     /// </summary>
     [HttpGet("dashboard/org-admin")]
-    [Authorize(Policy = Policies.HrStaff)]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetOrganizationAdminDashboard(
         [FromQuery] DateTime? date = null,
         [FromQuery] int employeePageNumber = 1,
@@ -234,21 +234,8 @@ public class OrganizationsController : APIBaseController
         [FromQuery] int recentLeaveHistoryCount = 20,
         [FromQuery] int recentLeaveRequestsCount = 20)
     {
-        var normalizedRoles = CurrentUser.Roles
-            .Select(RoleNames.Normalize)
-            .Where(r => !string.IsNullOrWhiteSpace(r))
-            .ToArray();
-
-        var canAccessDashboard = normalizedRoles.Any(r => string.Equals(r, RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase))
-            || normalizedRoles.Any(r => string.Equals(r, RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase))
-            || normalizedRoles.Any(r => string.Equals(r, RoleNames.HRManager, StringComparison.OrdinalIgnoreCase))
-            || normalizedRoles.Any(r => string.Equals(r, RoleNames.DepartmentManager, StringComparison.OrdinalIgnoreCase));
-
-        if (!canAccessDashboard)
-        {
-            return Forbid();
-        }
-
+        // Matrix row "reports and dashboard": HR staff see the company, a DepartmentManager only their department
+        // (scoped in the handler). The policy is the only role check.
         var query = new GetOrganizationAdminDashboardQuery(
             date,
             employeePageNumber,

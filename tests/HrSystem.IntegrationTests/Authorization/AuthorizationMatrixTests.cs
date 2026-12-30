@@ -108,7 +108,7 @@ public sealed class AuthorizationMatrixTests
         (@" api/Organizations/(subscription-plans|invoices|dashboard/super-admin-billing)", Policies.PlatformAdmin),
         (@"^POST api/Organizations(/full)?$", Policies.PlatformAdmin),
         (@"^PUT api/Organizations/\{id:guid\}/subscription$", Policies.PlatformAdmin),
-        (@"^GET api/Organizations/dashboard/org-admin$", Policies.HrStaff),
+        (@"^GET api/Organizations/dashboard/org-admin$", Policies.HrStaffAndManagers),
         (@" api/Organizations/\{organizationId:guid\}/payroll-settings$", Policies.HrManagers),
         (@"^PUT api/Organizations/\{organizationId:guid\}/branches/\{branchId:guid\}/(holidays|work-schedules)$", Policies.HrManagers), // D-09
         (@"^PUT api/Organizations/\{id:guid\}/(branches|company-info|structure)$", Policies.Admins),

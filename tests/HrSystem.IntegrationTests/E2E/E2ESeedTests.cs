@@ -1,6 +1,10 @@
 using System.Text.Json;
+using HrSystem.Domain.Entities.Account;
 using HrSystem.IntegrationTests.Infrastructure;
+using HrSystem.Shared.Constants;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HrSystem.IntegrationTests.E2E;
 
@@ -30,10 +34,19 @@ public sealed class E2ESeedTests
 
         builder.InitialCatalog = Database;
         TenantWorld world;
+        TestUser mustChange;
         await using (var factory = new HrApiFactory(builder.ConnectionString, "Testing", seedDemoFlag: false))
         {
             factory.Start();
             world = await TenantFixture.BuildAsync(factory);
+
+            // D-10: an account holding a temporary password, for the forced change flow.
+            mustChange = await TenantFixture.AddUserAsync(factory, world.A, RoleNames.Employee);
+            await using var scope = factory.Services.CreateAsyncScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var account = await userManager.FindByIdAsync(mustChange.UserId.ToString());
+            account!.MustChangePassword = true;
+            await userManager.UpdateAsync(account);
         }
 
         SqlConnection.ClearAllPools();
@@ -54,7 +67,8 @@ public sealed class E2ESeedTests
             {
                 connectionString = builder.ConnectionString,
                 jwtKey = HrApiFactory.TestJwtKey,
-                users
+                users,
+                mustChange = new { username = mustChange.Username, password = mustChange.Password }
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
     }
