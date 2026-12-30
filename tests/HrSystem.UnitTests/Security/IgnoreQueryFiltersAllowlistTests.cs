@@ -1,0 +1,81 @@
+using FluentAssertions;
+
+namespace HrSystem.UnitTests.Security;
+
+/// <summary>
+/// MT-13: IgnoreQueryFilters switches the tenant filter off. Every file that uses it was reviewed and is listed
+/// here with the reason it stays inside the caller's organization. A new use fails this test until it is reviewed
+/// and added (PHASES_ROADMAP.md, P2 / MT-13).
+/// </summary>
+public sealed class IgnoreQueryFiltersAllowlistTests
+{
+    private static readonly Dictionary<string, string> Reviewed = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Platform administration: SuperAdmin-only endpoints that work across organizations by design.
+        ["HrSystem.Application/Features/Organizations/Commands/GenerateMonthlyOrganizationInvoices/GenerateMonthlyOrganizationInvoicesCommand.cs"] = "PlatformAdmin billing",
+        ["HrSystem.Application/Features/Organizations/Commands/UpdateOrganizationSubscription/UpdateOrganizationSubscriptionCommand.cs"] = "PlatformAdmin",
+        ["HrSystem.Application/Features/Organizations/Commands/CollectOrganizationInvoice/CollectOrganizationInvoiceCommand.cs"] = "PlatformAdmin billing",
+        ["HrSystem.Application/Features/Organizations/Commands/UpdateSubscriptionPlan/UpdateSubscriptionPlanCommand.cs"] = "PlatformAdmin plan catalog",
+        ["HrSystem.Application/Features/Organizations/Commands/CreateSubscriptionPlan/CreateSubscriptionPlanCommand.cs"] = "PlatformAdmin plan catalog",
+        ["HrSystem.Application/Features/Organizations/Queries/GetSuperAdminBillingDashboard/GetSuperAdminBillingDashboardQuery.cs"] = "PlatformAdmin billing",
+        ["HrSystem.Application/Features/Organizations/Queries/GetSuperAdminInvoices/GetSuperAdminInvoicesQuery.cs"] = "PlatformAdmin billing",
+        ["HrSystem.Application/Features/Organizations/Queries/GetSubscriptionPlans/GetSubscriptionPlansQuery.cs"] = "PlatformAdmin plan catalog",
+        ["HrSystem.Application/Features/Organizations/Queries/GetOrganizationsList/GetOrganizationsListQuery.cs"] = "PlatformAdmin organization list",
+        ["HrSystem.Application/Features/Organizations/Queries/GetInvoiceCollections/GetInvoiceCollectionsQuery.cs"] = "PlatformAdmin billing",
+        ["HrSystem.Application/Features/Users/Commands/FlagDerivedPasswords/FlagDerivedPasswordsCommand.cs"] = "PlatformAdmin one-off job",
+
+        // Before a tenant exists in the request: login, organization selection, seeding.
+        ["HrSystem.Application/Features/Auth/Commands/Login/LoginCommandHandler.cs"] = "anonymous login resolves the user's own organization",
+        ["HrSystem.API/Middleware/SelectedOrganizationContextMiddleware.cs"] = "checks the selected organization exists (SuperAdmin only)",
+        ["HrSystem.Infrustructure/Persistence/AppDbContextSeed.cs"] = "seeding, no request",
+
+        // Explicit organization condition, guarded by TenantGuard.EnsureOwnOrganization.
+        ["HrSystem.Application/Features/Organizations/Queries/GetPayrollSettings/GetPayrollSettingsQuery.cs"] = "TenantId == route organization + TenantGuard",
+        ["HrSystem.Application/Features/Organizations/Commands/UpsertPayrollSettings/UpsertPayrollSettingsCommand.cs"] = "TenantId == route organization + TenantGuard",
+        ["HrSystem.Application/Features/Payroll/Common/PayrollPeriodCalculator.cs"] = "TenantId == caller's organization",
+        ["HrSystem.Application/Features/Payroll/Commands/GeneratePayslips/GeneratePayslipsCommand.cs"] = "cycle by TenantId; payslip numbers are globally unique until MT-08",
+        ["HrSystem.Application/Features/Attendance/Queries/GetBranchCheckInPoints/GetBranchCheckInPointsQuery.cs"] = "branch must be in the caller's organization",
+
+        // Rows reached through an entity already checked against the caller's scope.
+        ["HrSystem.Application/Features/Attendance/Commands/CheckInOut/CheckInOutCommandHandler.cs"] = "employee checked by EmployeeScope first",
+        ["HrSystem.Application/Features/Users/Commands/ChangeUserRole/ChangeUserRoleCommand.cs"] = "user found through UserScope first",
+        ["HrSystem.Application/Features/EmployeeRequests/Common/EmployeeRequestWorkflowHelper.cs"] = "roles of the request's manager",
+        ["HrSystem.Application/Features/Payroll/Common/PayrollCycleTotals.cs"] = "payslips of a cycle loaded through the tenant filter",
+        ["HrSystem.Infrustructure/Persistence/AuditTrailCollector.cs"] = "employee of a row being saved, for the audit trail",
+
+        // Global uniqueness of codes until MT-08 makes them per tenant.
+        ["HrSystem.Application/Features/Employees/Commands/CreateEmployee/EmployeeCommandHelper.cs"] = "EmployeeCode is globally unique until MT-08",
+
+        // The guard itself only mentions the method in its documentation.
+        ["HrSystem.Application/Common/Security/TenantGuard.cs"] = "documentation comment",
+    };
+
+    [Fact]
+    public void Every_IgnoreQueryFilters_Use_Is_Reviewed()
+    {
+        var root = RepositoryRoot();
+        var used = new[] { "HrSystem.API", "HrSystem.Application", "HrSystem.Infrustructure" }
+            .SelectMany(project => Directory.EnumerateFiles(Path.Combine(root, project), "*.cs", SearchOption.AllDirectories))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                           && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Where(path => File.ReadAllText(path).Contains("IgnoreQueryFilters"))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .ToList();
+
+        used.Where(path => !Reviewed.ContainsKey(path)).Should().BeEmpty(
+            "each IgnoreQueryFilters use must keep the query inside the caller's organization; review it, then add it here");
+        Reviewed.Keys.Where(path => !used.Contains(path, StringComparer.OrdinalIgnoreCase)).Should().BeEmpty(
+            "remove allowlist entries for files that no longer use IgnoreQueryFilters");
+    }
+
+    private static string RepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "HR-System.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir?.FullName ?? throw new InvalidOperationException("HR-System.sln not found above the test output.");
+    }
+}
