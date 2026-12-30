@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using HrSystem.Domain.Entities.Account;
+using HrSystem.Domain.Entities.Organization;
+using HrSystem.Shared.CurrentUser;
 
 namespace HrSystem.IntegrationTests.Seeding;
 
@@ -148,6 +150,82 @@ public sealed class StartupSeedTests
 
         var after = await TenantRowsChecksumAsync(cs, others);
         after.Should().BeEquivalentTo(before, "the demo seed must not create or change rows of other organizations");
+    }
+
+    /// <summary>
+    /// DATA-20: the demo seed picked "the first organization" with no ORDER BY, so whichever organization
+    /// the database returned first got DEMO001's branches, departments or demo users. Each seed file must land
+    /// in its own organization every time.
+    /// </summary>
+    [Fact]
+    public async Task Demo_Seed_Puts_Each_Seed_File_In_Its_Own_Organization()
+    {
+        var cs = _sql.NewDatabaseConnectionString();
+        await using (var dev = new HrApiFactory(cs, "Development", seedDemoFlag: true))
+        {
+            dev.Start();
+        }
+
+        await using var check = new HrApiFactory(cs, "Testing", seedDemoFlag: false);
+        check.Start();
+        await using var scope = check.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var orgs = await db.Organizations.IgnoreQueryFilters()
+            .Where(o => o.Code == "DEMO001" || o.Code == "ALPHA001")
+            .ToDictionaryAsync(o => o.Code, o => o.Id);
+        orgs.Should().HaveCount(2);
+        var demo = orgs["DEMO001"];
+        var alpha = orgs["ALPHA001"];
+
+        var branches = await db.Branches.IgnoreQueryFilters().Where(b => !b.IsDeleted)
+            .Select(b => new { b.Id, b.NameEn, b.OrganizationId }).ToListAsync();
+        branches.Where(b => b.OrganizationId == demo).Select(b => b.NameEn).Should()
+            .BeEquivalentTo(["Main Branch - Egypt", "Saudi Arabia Branch", "UAE Branch"], "Branches.json is DEMO001's");
+        branches.Where(b => b.OrganizationId == alpha).Select(b => b.NameEn).Should()
+            .BeEquivalentTo(["Headquarters - Cairo", "Nasr City Branch"], "Branches2.json is ALPHA001's");
+        var demoBranchIds = branches.Where(b => b.OrganizationId == demo).Select(b => b.Id).ToHashSet();
+
+        string[] seedDepartments = ["Human Resources", "Information Technology", "Finance", "Marketing", "Sales", "Operations"];
+        var departments = await db.Departments.IgnoreQueryFilters()
+            .Where(d => seedDepartments.Contains(d.NameEn) && d.TenantId == demo)
+            .Select(d => d.NameEn).Distinct().ToListAsync();
+        departments.Should().BeEquivalentTo(seedDepartments, "Departments.json is DEMO001's");
+
+        string[] seedEmployeeCodes = ["EMP-002", "EMP-003", "EMP-004", "EMP-005", "EMP-006", "EMP-007", "EMP-008", "EMP-009", "EMP-010"];
+        var seedEmployees = await db.Employees.IgnoreQueryFilters()
+            .Where(e => seedEmployeeCodes.Contains(e.EmployeeCode))
+            .Select(e => new { e.EmployeeCode, e.TenantId, e.BranchId }).ToListAsync();
+        seedEmployees.Select(e => e.EmployeeCode).Should().BeEquivalentTo(seedEmployeeCodes);
+        seedEmployees.Where(e => e.TenantId != demo || e.BranchId is null || !demoBranchIds.Contains(e.BranchId.Value))
+            .Select(e => e.EmployeeCode).Should().BeEmpty("Employees.json is DEMO001's, in DEMO001's branches");
+
+        // The steps that run on every startup. An organization whose Id sorts first in SQL Server is the
+        // row an unordered FirstOrDefault() returns, so the old seed wrote its demo users into it.
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            db.Organizations.Add(new Organization
+            {
+                Id = first, TenantId = first, NameEn = "Sorts First", NameAr = "Sorts First", Code = "AAA-FIRST",
+                SubscriptionStartDate = DateTime.UtcNow.Date, IsActive = true
+            });
+            await db.SaveChangesAsync();
+        }
+        finally
+        {
+            CurrentUser.BypassScopeFilters = false;
+        }
+
+        var before = await TenantRowsChecksumAsync(cs, [first]);
+        await using (var again = new HrApiFactory(cs, "Development", seedDemoFlag: true))
+        {
+            again.Start();
+        }
+
+        var after = await TenantRowsChecksumAsync(cs, [first]);
+        after.Should().BeEquivalentTo(before, "the demo seed writes into DEMO001 and ALPHA001 only");
     }
 
     /// <summary>Per table: the number and a checksum of the rows that belong to <paramref name="organizations"/>.</summary>

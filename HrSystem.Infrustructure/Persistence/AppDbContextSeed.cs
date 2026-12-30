@@ -62,6 +62,13 @@ public static class AppDbContextSeed
     private static IQueryable<Organization> DemoOrganizations(ApplicationDbContext context) =>
         context.Organizations.Where(o => DemoOrganizationCodes.Contains(o.Code));
 
+    /// <summary>DATA-20: the demo organization the single-organization seed steps write into.</summary>
+    private static Task<Organization?> MainDemoOrganizationAsync(ApplicationDbContext context) =>
+        context.Organizations.FirstOrDefaultAsync(o => o.Code == DemoOrganizationCodes[0]);
+
+    private static IQueryable<Branch> DemoBranches(ApplicationDbContext context) =>
+        context.Branches.Where(b => DemoOrganizations(context).Any(o => o.Id == b.OrganizationId));
+
     private static IQueryable<Employee> DemoEmployees(ApplicationDbContext context) =>
         context.Employees.Where(e => DemoOrganizations(context).Any(o => o.Id == e.TenantId));
 
@@ -697,10 +704,10 @@ public static class AppDbContextSeed
         RoleManager<ApplicationRole> roleManager,
         string seedDataPath)
     {
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
-        var branches = await context.Branches.ToListAsync();
+        var branches = await context.Branches.Where(b => b.OrganizationId == organization.Id).ToListAsync();
         var defaultBranch = branches.FirstOrDefault(b => b.IsHeadquarter) ?? branches.FirstOrDefault();
         var defaultBranchId = defaultBranch?.Id;
 
@@ -1388,7 +1395,7 @@ public static class AppDbContextSeed
 
         if (branches == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         foreach (var branchData in branches)
@@ -1444,10 +1451,10 @@ public static class AppDbContextSeed
 
         if (departments == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
-        var branches = await context.Branches.ToListAsync();
+        var branches = await context.Branches.Where(b => b.OrganizationId == organization.Id).ToListAsync();
         var headquarter = branches.FirstOrDefault(b => b.IsHeadquarter);
 
         foreach (var deptData in departments)
@@ -1482,7 +1489,7 @@ public static class AppDbContextSeed
 
         if (jobTitles == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -1523,12 +1530,12 @@ public static class AppDbContextSeed
 
         if (employees == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var departments = await context.Departments.ToListAsync();
         var jobTitles = await context.JobTitles.ToListAsync();
-        var branches = await context.Branches.ToListAsync();
+        var branches = await context.Branches.Where(b => b.OrganizationId == organization.Id).ToListAsync();
         var departmentLookup = await BuildDepartmentLookupAsync(departments, seedDataPath);
         var jobTitleLookup = await BuildJobTitleLookupAsync(jobTitles, seedDataPath);
 
@@ -2567,11 +2574,15 @@ public static class AppDbContextSeed
 
     private static async Task<Guid?> GetDefaultBranchIdAsync(ApplicationDbContext context)
     {
+        var organization = await MainDemoOrganizationAsync(context);
+        if (organization == null) return null;
+
         var branch = await context.Branches
+            .Where(b => b.OrganizationId == organization.Id)
             .OrderByDescending(b => b.IsHeadquarter)
             .ThenBy(b => b.CreatedDate)
-            .FirstOrDefaultAsync()
-            ?? await context.Branches.FirstOrDefaultAsync();
+            .ThenBy(b => b.Id)
+            .FirstOrDefaultAsync();
 
         return branch?.Id;
     }
@@ -3495,7 +3506,7 @@ public static class AppDbContextSeed
 
         if (reviewTypes == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -3537,7 +3548,7 @@ public static class AppDbContextSeed
 
         if (reviewStatuses == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -3580,7 +3591,7 @@ public static class AppDbContextSeed
 
         if (invoiceStatuses == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -3637,7 +3648,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -3878,7 +3889,7 @@ public static class AppDbContextSeed
 
     private static async Task SeedBranchRequestSettingsAsync(ApplicationDbContext context)
     {
-        var branches = await context.Branches.ToListAsync();
+        var branches = await DemoBranches(context).ToListAsync();
         if (branches.Count == 0) return;
 
         // Fetch master RequestTypes to get their IDs
@@ -3992,7 +4003,7 @@ public static class AppDbContextSeed
 
         if (types == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -4032,7 +4043,7 @@ public static class AppDbContextSeed
 
         if (genders == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -4071,7 +4082,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -4110,7 +4121,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -4151,7 +4162,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
+        var organization = await MainDemoOrganizationAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
