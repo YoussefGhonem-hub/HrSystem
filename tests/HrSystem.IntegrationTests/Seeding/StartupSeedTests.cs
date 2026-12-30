@@ -115,6 +115,77 @@ public sealed class StartupSeedTests
         balancesNow.Should().BeGreaterThan(0, "control: the demo seed creates leave balances (DATA-05)");
     }
 
+    /// <summary>
+    /// MT-09: the demo seed (Development with Seed:Demo) may run on every startup. Several of its steps
+    /// pick "the first organization"; running it again must never change the rows of other organizations.
+    /// </summary>
+    [Fact]
+    public async Task Seed_Run_Twice_Does_Not_Modify_Other_Tenants()
+    {
+        var cs = _sql.NewDatabaseConnectionString();
+
+        await using (var dev = new HrApiFactory(cs, "Development", seedDemoFlag: true))
+        {
+            dev.Start();
+        }
+
+        Guid[] others;
+        await using (var tools = new HrApiFactory(cs, "Testing", seedDemoFlag: false))
+        {
+            tools.Start();
+            var world = await TenantFixture.BuildAsync(tools);
+            others = [world.A.OrganizationId, world.B.OrganizationId];
+        }
+
+        var before = await TenantRowsChecksumAsync(cs, others);
+        before.Values.Sum(v => v.Rows).Should().BeGreaterThan(50, "the two tenants have data");
+
+        for (var i = 0; i < 2; i++)
+        {
+            await using var dev = new HrApiFactory(cs, "Development", seedDemoFlag: true);
+            dev.Start();
+        }
+
+        var after = await TenantRowsChecksumAsync(cs, others);
+        after.Should().BeEquivalentTo(before, "the demo seed must not create or change rows of other organizations");
+    }
+
+    /// <summary>Per table: the number and a checksum of the rows that belong to <paramref name="organizations"/>.</summary>
+    private static async Task<Dictionary<string, (int Rows, int Checksum)>> TenantRowsChecksumAsync(string cs, Guid[] organizations)
+    {
+        await using var factory = new HrApiFactory(cs, "Testing", seedDemoFlag: false);
+        factory.Start();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var tables = db.Model.GetEntityTypes()
+            .Where(e => e.BaseType is null && e.GetTableName() is not null && !e.IsOwned())
+            .Select(e =>
+            {
+                var table = Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier.Table(e.GetTableName()!, e.GetSchema());
+                var scopeColumn = (e.FindProperty("TenantId") ?? e.FindProperty("OrganizationId"))?.GetColumnName(table);
+                return (table, scopeColumn);
+            })
+            .Where(t => t.scopeColumn is not null)
+            .ToList();
+
+        var result = new Dictionary<string, (int Rows, int Checksum)>();
+        await using var conn = new Microsoft.Data.SqlClient.SqlConnection(cs);
+        await conn.OpenAsync();
+        var ids = string.Join(", ", organizations.Select(o => $"'{o}'"));
+        foreach (var (table, scopeColumn) in tables)
+        {
+            var name = $"{(table.Schema is null ? "" : $"[{table.Schema}].")}[{table.Name}]";
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"SELECT COUNT(*), ISNULL(CHECKSUM_AGG(BINARY_CHECKSUM(*)), 0) FROM {name} WHERE [{scopeColumn}] IN ({ids})";
+            await using var reader = await cmd.ExecuteReaderAsync();
+            await reader.ReadAsync();
+            result[name] = (reader.GetInt32(0), reader.GetInt32(1));
+        }
+
+        return result;
+    }
+
     private sealed record Mutation(
         IReadOnlyList<Guid> EmployeesWithoutManager,
         Guid AttendanceSettingId,

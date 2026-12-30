@@ -52,6 +52,19 @@ public static class AppDbContextSeed
     /// managers, attendance settings) is seeded only when <paramref name="includeDemoData"/> is true.
     /// Demo seeding writes into existing tenants, so it must never run against a real database.
     /// </summary>
+    /// <summary>The organizations the demo seed creates (DemoOrganization.json and DemoOrganization2.json).</summary>
+    private static readonly string[] DemoOrganizationCodes = { "DEMO001", "ALPHA001" };
+
+    /// <summary>
+    /// MT-09: the demo steps that walk employees or users touch the demo organizations only, so a
+    /// database that also holds real companies keeps their rows as they are.
+    /// </summary>
+    private static IQueryable<Organization> DemoOrganizations(ApplicationDbContext context) =>
+        context.Organizations.Where(o => DemoOrganizationCodes.Contains(o.Code));
+
+    private static IQueryable<Employee> DemoEmployees(ApplicationDbContext context) =>
+        context.Employees.Where(e => DemoOrganizations(context).Any(o => o.Id == e.TenantId));
+
     public static async Task SeedAsync(
         ApplicationDbContext context,
         UserManager<ApplicationUser> userManager,
@@ -853,7 +866,7 @@ public static class AppDbContextSeed
         {
             var deptManagerUserId = await context.UserRoles
                 .Where(ur => ur.RoleId == deptManagerRole.Id)
-                .Join(context.Users.Where(u => u.EmployeeId != null),
+                .Join(context.Users.Where(u => u.EmployeeId != null && DemoOrganizations(context).Any(o => o.Id == u.OrganizationId)),
                     ur => ur.UserId, u => u.Id, (ur, u) => u.EmployeeId!.Value)
                 .FirstOrDefaultAsync();
 
@@ -1158,7 +1171,7 @@ public static class AppDbContextSeed
 
     private static async Task SeedEmployeeLeaveBalancesAsync(ApplicationDbContext context)
     {
-        var hasEmployees = await context.Employees.AnyAsync();
+        var hasEmployees = await DemoEmployees(context).AnyAsync();
         var hasVacationTypes = await context.VacationTypes.AnyAsync();
 
         if (!hasEmployees || !hasVacationTypes)
@@ -1169,7 +1182,7 @@ public static class AppDbContextSeed
 
         var currentYear = DateTime.UtcNow.Year;
 
-        var employees = await context.Employees
+        var employees = await DemoEmployees(context)
             .AsNoTracking()
             .Select(e => new { e.Id, e.BranchId, e.TenantId })
             .ToListAsync();
@@ -1800,7 +1813,7 @@ public static class AppDbContextSeed
             return;
         }
 
-        var employees = await context.Employees
+        var employees = await DemoEmployees(context)
             .AsNoTracking()
             .Select(e => new EmployeeDocumentSeedInfo(
                 e.Id,
@@ -1972,7 +1985,7 @@ public static class AppDbContextSeed
             return;
         }
 
-        var employees = await context.Employees
+        var employees = await DemoEmployees(context)
             .AsNoTracking()
             .OrderBy(e => e.CreatedDate)
             .Select(e => new EmployeeRequestSeedScope(e.Id, e.TenantId, e.BranchId, e.UserId, e.DirectManagerId))
@@ -2315,7 +2328,7 @@ public static class AppDbContextSeed
                 .ToListAsync();
 
             var deptManagerEmployeeIds = await context.Users.AsNoTracking()
-                .Where(u => deptManagerUserIds.Contains(u.Id) && u.EmployeeId != null)
+                .Where(u => deptManagerUserIds.Contains(u.Id) && u.EmployeeId != null && DemoOrganizations(context).Any(o => o.Id == u.OrganizationId))
                 .Select(u => u.EmployeeId!.Value)
                 .ToListAsync();
 
@@ -2609,7 +2622,7 @@ public static class AppDbContextSeed
 
         var usersWithoutEmployee = await context.UserRoles
             .Where(ur => roleIds.Contains(ur.RoleId))
-            .Join(context.Users.Where(u => u.EmployeeId == null && u.OrganizationId != Guid.Empty),
+            .Join(context.Users.Where(u => u.EmployeeId == null && DemoOrganizations(context).Any(o => o.Id == u.OrganizationId)),
                 ur => ur.UserId, u => u.Id, (ur, u) => new { User = u, RoleId = ur.RoleId })
             .ToListAsync();
 
@@ -2780,10 +2793,10 @@ public static class AppDbContextSeed
             return;
         }
 
-        // Find ALL DepartmentManager employees across every tenant/org
+        // Find the DepartmentManager employees of the demo organizations
         var deptManagerEmployeeIds = await context.UserRoles
             .Where(ur => ur.RoleId == deptManagerRole.Id)
-            .Join(context.Users.Where(u => u.EmployeeId != null),
+            .Join(context.Users.Where(u => u.EmployeeId != null && DemoOrganizations(context).Any(o => o.Id == u.OrganizationId)),
                 ur => ur.UserId, u => u.Id, (ur, u) => u.EmployeeId!.Value)
             .ToListAsync();
 
@@ -2949,7 +2962,7 @@ public static class AppDbContextSeed
 
     private static async Task SeedEmployeeSalaryAndPayrollHistoryAsync(ApplicationDbContext context)
     {
-        var employees = await context.Employees
+        var employees = await DemoEmployees(context)
             .Include(e => e.JobTitle)
             .AsNoTracking()
             .ToListAsync();
@@ -2959,7 +2972,7 @@ public static class AppDbContextSeed
             return;
         }
 
-        var organization = await context.Organizations.AsNoTracking().FirstOrDefaultAsync();
+        var organization = await DemoOrganizations(context).AsNoTracking().OrderBy(o => o.Code).FirstOrDefaultAsync();
         if (organization == null)
         {
             return;
@@ -3158,7 +3171,7 @@ public static class AppDbContextSeed
             return;
         }
 
-        var employees = await context.Employees.AsNoTracking().ToListAsync();
+        var employees = await DemoEmployees(context).AsNoTracking().ToListAsync();
         if (employees.Count == 0)
         {
             return;
@@ -3306,7 +3319,7 @@ public static class AppDbContextSeed
             return;
         }
 
-        var employees = await context.Employees.AsNoTracking().ToListAsync();
+        var employees = await DemoEmployees(context).AsNoTracking().ToListAsync();
         if (employees.Count == 0)
         {
             return;
