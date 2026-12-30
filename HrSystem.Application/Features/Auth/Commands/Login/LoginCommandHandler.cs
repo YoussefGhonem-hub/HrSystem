@@ -58,22 +58,6 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
         if (await _userManager.GetAccessFailedCountAsync(user) > 0)
             await _userManager.ResetAccessFailedCountAsync(user);
 
-        // Get user roles — merge Identity roles with UserBranchRoles so that
-        // role changes via ChangeUserRoleCommand (which only writes UserBranchRoles)
-        // are reflected in the JWT even for users whose Identity roles are stale.
-        var rawRoles = await _userManager.GetRolesAsync(user);
-        var branchRoleNames = await _context.UserBranchRoles
-            .IgnoreQueryFilters()
-            .Where(ubr => ubr.UserId == user.Id && ubr.RoleName != null)
-            .Select(ubr => ubr.RoleName!)
-            .ToListAsync(cancellationToken);
-        var roles = rawRoles
-            .Concat(branchRoleNames)
-            .Select(RoleNames.Normalize)
-            .Where(r => !string.IsNullOrWhiteSpace(r))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
         // Get employee information if user is linked to an employee
         Guid? employeeId = null;
         Guid? jobTitleId = null;
@@ -111,6 +95,25 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
                 .Select(ubr => (Guid?)ubr.BranchId)
                 .FirstOrDefaultAsync(cancellationToken);
         }
+
+        // Get user roles — merge Identity roles with UserBranchRoles so that
+        // role changes via ChangeUserRoleCommand (which only writes UserBranchRoles)
+        // are reflected in the JWT even for users whose Identity roles are stale.
+        // MT-14: only the branch roles of the current branch (or organization-wide ones); a role held in
+        // another branch, e.g. left behind by a transfer, does not travel with the account.
+        var rawRoles = await _userManager.GetRolesAsync(user);
+        var branchRoleNames = await _context.UserBranchRoles
+            .IgnoreQueryFilters()
+            .Where(ubr => ubr.UserId == user.Id && ubr.RoleName != null && !ubr.IsDeleted
+                          && (ubr.BranchId == null || ubr.BranchId == branchId))
+            .Select(ubr => ubr.RoleName!)
+            .ToListAsync(cancellationToken);
+        var roles = rawRoles
+            .Concat(branchRoleNames)
+            .Select(RoleNames.Normalize)
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         // Best-effort update of last successful login timestamp
         var loginTime = DateTimeOffset.UtcNow;

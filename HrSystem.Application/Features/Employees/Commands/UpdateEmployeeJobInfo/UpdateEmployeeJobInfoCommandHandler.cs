@@ -11,6 +11,7 @@ using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Features.Employees.Common;
 
 namespace HrSystem.Application.Features.Employees.Commands.UpdateEmployeeJobInfo;
 
@@ -62,7 +63,7 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
         employee.DepartmentId = request.DepartmentId;
         employee.JobTitleId = request.JobTitleId;
         employee.DirectManagerId = request.DirectManagerId;
-        employee.BranchId = request.BranchId;
+        await EmployeeBranchTransfer.ApplyAsync(_context, employee, request.BranchId, cancellationToken); // MT-14
         employee.ContractTypeId = request.ContractTypeId;
         employee.HiringDate = request.HiringDate;
         employee.ProbationPeriodMonths = request.ProbationPeriodMonths;

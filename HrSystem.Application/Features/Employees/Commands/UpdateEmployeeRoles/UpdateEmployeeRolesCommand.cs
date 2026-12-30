@@ -17,11 +17,14 @@ public class UpdateEmployeeRolesCommandHandler : IRequestHandler<UpdateEmployeeR
 {
     private readonly ApplicationDbContext _context;
     private readonly RoleManager<ApplicationRole> _roleManager;
+    private readonly UserManager<ApplicationUser> _userManager;
 
-    public UpdateEmployeeRolesCommandHandler(ApplicationDbContext context, RoleManager<ApplicationRole> roleManager)
+    public UpdateEmployeeRolesCommandHandler(
+        ApplicationDbContext context, RoleManager<ApplicationRole> roleManager, UserManager<ApplicationUser> userManager)
     {
         _context = context;
         _roleManager = roleManager;
+        _userManager = userManager;
     }
 
     public async Task<ErrorOr<GenericResponse<bool>>> Handle(UpdateEmployeeRolesCommand request, CancellationToken cancellationToken)
@@ -74,9 +77,8 @@ public class UpdateEmployeeRolesCommandHandler : IRequestHandler<UpdateEmployeeR
             return Error.Validation(code: "Employee.UserMissing", description: "Employee is not linked to a user account");
         }
 
-        var branchId = (requesterBranchId.HasValue && requesterBranchId.Value != Guid.Empty)
-            ? requesterBranchId.Value
-            : employee.BranchId;
+        // MT-14: the roles are written on the employee's branch, not on the branch of whoever edits them.
+        var branchId = employee.BranchId;
 
         if (!branchId.HasValue || branchId.Value == Guid.Empty)
         {
@@ -134,6 +136,36 @@ public class UpdateEmployeeRolesCommandHandler : IRequestHandler<UpdateEmployeeR
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        // MT-14: the account's Identity roles follow, so a demotion really removes the old role
+        // (login merges Identity roles with branch roles).
+        var account = await _userManager.FindByIdAsync(employee.UserId.Value.ToString());
+        if (account is not null)
+        {
+            var identityRoles = await _userManager.GetRolesAsync(account);
+            var wanted = roleNames.Select(RoleNames.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var toRemove = identityRoles
+                .Where(r => !wanted.Contains(RoleNames.Normalize(r))
+                            && !string.Equals(RoleNames.Normalize(r), RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var toAdd = roleNames
+                .Where(r => !identityRoles.Any(existing => string.Equals(RoleNames.Normalize(existing), RoleNames.Normalize(r), StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+
+            if (toRemove.Count > 0)
+            {
+                var removed = await _userManager.RemoveFromRolesAsync(account, toRemove);
+                if (!removed.Succeeded)
+                    return Error.Failure("User.RoleUpdateFailed", string.Join("; ", removed.Errors.Select(e => e.Description)));
+            }
+
+            if (toAdd.Count > 0)
+            {
+                var added = await _userManager.AddToRolesAsync(account, toAdd);
+                if (!added.Succeeded)
+                    return Error.Failure("User.RoleUpdateFailed", string.Join("; ", added.Errors.Select(e => e.Description)));
+            }
+        }
 
         return new GenericResponse<bool>
         {
