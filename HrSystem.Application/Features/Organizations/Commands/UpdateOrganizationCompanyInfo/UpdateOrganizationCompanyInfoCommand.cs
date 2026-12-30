@@ -1,3 +1,4 @@
+using static HrSystem.Application.Features.Organizations.Common.OrganizationText;
 using ErrorOr;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -94,8 +95,8 @@ public class UpdateOrganizationCompanyInfoCommandHandler
         if (request.NameEn != null) organization.NameEn = request.NameEn;
         if (request.Industry != null) organization.Industry = request.Industry;
         if (request.LogoUrl != null) organization.LogoUrl = request.LogoUrl;
-        if (request.CommercialRegistrationNumber != null) organization.CommercialRegistrationNumber = request.CommercialRegistrationNumber;
-        if (request.TaxRegistrationNumber != null) organization.TaxRegistrationNumber = request.TaxRegistrationNumber;
+        if (request.CommercialRegistrationNumber != null) organization.CommercialRegistrationNumber = NullIfBlank(request.CommercialRegistrationNumber); // unique: blank means none
+        if (request.TaxRegistrationNumber != null) organization.TaxRegistrationNumber = NullIfBlank(request.TaxRegistrationNumber);
         if (request.LegalEntityType != null) organization.LegalEntityType = request.LegalEntityType;
         if (request.Email != null) organization.Email = request.Email;
         if (request.PhoneNumber != null) organization.PhoneNumber = request.PhoneNumber;

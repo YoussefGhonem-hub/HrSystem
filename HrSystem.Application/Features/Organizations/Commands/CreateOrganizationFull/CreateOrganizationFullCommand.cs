@@ -1,3 +1,4 @@
+using static HrSystem.Application.Features.Organizations.Common.OrganizationText;
 using HrSystem.Application.Features.Organizations.Common;
 using ErrorOr;
 using HrSystem.Domain.Entities.Account;
@@ -397,8 +398,8 @@ public class CreateOrganizationFullCommandHandler
             NameEn = request.Organization.NameEn,
             Industry = request.Organization.Industry,
             LogoUrl = request.Organization.LogoUrl,
-            CommercialRegistrationNumber = request.Organization.CommercialRegistrationNumber,
-            TaxRegistrationNumber = request.Organization.TaxRegistrationNumber,
+            CommercialRegistrationNumber = NullIfBlank(request.Organization.CommercialRegistrationNumber), // unique: blank means none
+            TaxRegistrationNumber = NullIfBlank(request.Organization.TaxRegistrationNumber),
             LegalEntityType = request.Organization.LegalEntityType,
             Email = request.Organization.Email,
             PhoneNumber = request.Organization.PhoneNumber,

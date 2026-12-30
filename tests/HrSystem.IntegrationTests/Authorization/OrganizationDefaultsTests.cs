@@ -75,6 +75,40 @@ public sealed class OrganizationDefaultsTests
         requestTenants.Should().HaveCount(activeTypes).And.OnlyContain(t => t == tenant.OrganizationId);
     }
 
+    /// <summary>
+    /// The super admin's form sends an empty commercial registration number when it is left blank.
+    /// The number is unique among organizations, so an empty one must be stored as "none" (null):
+    /// otherwise only the first company created without it succeeds and the next one fails with 500.
+    /// </summary>
+    [Fact]
+    public async Task Two_Organizations_Without_Commercial_Registration_Number_Can_Be_Created()
+    {
+        var shared = await _sql.WorldAsync();
+        var countryId = await QueryAsync(shared, db => db.Countries.IgnoreQueryFilters().Select(c => c.Id).FirstAsync());
+        var admin = await shared.Api.AsAsync(shared.World.SuperAdmin);
+
+        for (var i = 0; i < 2; i++)
+        {
+            var code = "CR" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+            var response = await admin.PostAsJsonAsync("api/Organizations/full", new
+            {
+                organization = new
+                {
+                    nameAr = code, nameEn = code, code, timeZone = "Africa/Cairo", currency = "EGP",
+                    commercialRegistrationNumber = "", taxRegistrationNumber = ""
+                },
+                branches = new[] { new { nameAr = code, nameEn = code, code = code + "-1", countryId, isHeadquarter = true } },
+                adminUser = new { email = $"admin@{code}.test", fullName = "Admin " + code, password = TenantFixture.Password, userName = (string?)null },
+                hrManagerUser = new { email = $"hr@{code}.test", fullName = "HR " + code, password = TenantFixture.Password, userName = (string?)null }
+            });
+            response.IsSuccessStatusCode.Should().BeTrue($"organization {i + 1}: {await response.Content.ReadAsStringAsync()}");
+
+            (await QueryAsync(shared, db => db.Organizations.IgnoreQueryFilters()
+                    .Where(o => o.Code == code).Select(o => o.CommercialRegistrationNumber).SingleAsync()))
+                .Should().BeNull("a blank number is no number");
+        }
+    }
+
     private static async Task AssertBranchDefaultsAsync(SharedWorld shared, Guid organizationId, int expectedBranches)
     {
         var branchIds = await QueryAsync(shared, db => db.Branches.IgnoreQueryFilters()
