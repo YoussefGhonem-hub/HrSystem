@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.Organizations.Common;
 using ErrorOr;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Domain.Entities.Employee;
@@ -726,6 +727,9 @@ public class CreateOrganizationFullCommandHandler
                 if (jobTitles.Count > 0)
                     await _context.JobTitles.AddRangeAsync(jobTitles, cancellationToken);
 
+                // ORG-02: payroll, attendance and request settings the organization starts with
+                await OrganizationDefaults.AddForNewOrganizationAsync(_context, organization.Id, branches, cancellationToken);
+
                 await _context.SaveChangesAsync(cancellationToken);
 
                 // Create user with Identity
@@ -770,6 +774,7 @@ public class CreateOrganizationFullCommandHandler
                 {
                     UserId = adminUser.Id,
                     BranchId = branch.Id,
+                    TenantId = organization.Id,
                     RoleName = RoleNames.OrganizationAdmin
                 });
 
@@ -779,12 +784,14 @@ public class CreateOrganizationFullCommandHandler
                     {
                         UserId = hrManagerUser.Id,
                         BranchId = branch.Id,
+                        TenantId = organization.Id,
                         RoleName = RoleNames.HRManager
                     },
                     new UserBranchRole
                     {
                         UserId = hrManagerUser.Id,
                         BranchId = branch.Id,
+                        TenantId = organization.Id,
                         RoleName = RoleNames.Employee
                     }
                 });

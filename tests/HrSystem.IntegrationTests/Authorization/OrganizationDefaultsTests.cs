@@ -1,0 +1,107 @@
+using System.Net.Http.Json;
+using FluentAssertions;
+using HrSystem.Infrustructure.Persistence;
+using HrSystem.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace HrSystem.IntegrationTests.Authorization;
+
+/// <summary>
+/// ORG-02: a new organization starts with payroll settings, and every new branch starts with an attendance
+/// setting and one request setting per active request type, so the organization works without manual setup.
+/// </summary>
+[Collection(SqlServerCollection.Name)]
+public sealed class OrganizationDefaultsTests
+{
+    private readonly SqlServerFixture _sql;
+
+    public OrganizationDefaultsTests(SqlServerFixture sql) => _sql = sql;
+
+    [Fact]
+    public async Task New_Organization_Starts_With_Payroll_Attendance_And_Request_Settings()
+    {
+        var shared = await _sql.WorldAsync();
+        var countryId = await QueryAsync(shared, db => db.Countries.IgnoreQueryFilters().Select(c => c.Id).FirstAsync());
+        var code = "OD" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+
+        var response = await (await shared.Api.AsAsync(shared.World.SuperAdmin)).PostAsJsonAsync("api/Organizations/full", new
+        {
+            organization = new { nameAr = code, nameEn = code, code, timeZone = "Africa/Cairo", currency = "EGP" },
+            branches = new[]
+            {
+                new { nameAr = code + "1", nameEn = code + "1", code = code + "-1", countryId, isHeadquarter = true },
+                new { nameAr = code + "2", nameEn = code + "2", code = code + "-2", countryId, isHeadquarter = false }
+            },
+            adminUser = new { email = $"admin@{code}.test", fullName = "Admin " + code, password = TenantFixture.Password, userName = (string?)null },
+            hrManagerUser = new { email = $"hr@{code}.test", fullName = "HR " + code, password = TenantFixture.Password, userName = (string?)null }
+        });
+        response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync());
+
+        var organizationId = await QueryAsync(shared, db =>
+            db.Organizations.IgnoreQueryFilters().Where(o => o.Code == code).Select(o => o.Id).SingleAsync());
+
+        (await QueryAsync(shared, db => db.OrganizationPayrollSettings.IgnoreQueryFilters()
+                .CountAsync(s => s.TenantId == organizationId && !s.IsDeleted)))
+            .Should().Be(1, "the organization gets its payroll settings");
+
+        await AssertBranchDefaultsAsync(shared, organizationId, expectedBranches: 2);
+    }
+
+    [Fact]
+    public async Task New_Branch_Starts_With_Attendance_And_Request_Settings()
+    {
+        var shared = await _sql.WorldAsync();
+        var tenant = shared.World.B;
+        var countryId = await QueryAsync(shared, db => db.Countries.IgnoreQueryFilters().Select(c => c.Id).FirstAsync());
+        var code = "OB" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+
+        var response = await (await shared.Api.AsAsync(tenant.OrgAdmin)).PostAsJsonAsync("api/Branches", new
+        {
+            nameAr = code, nameEn = code, code, countryId, timeZone = "Africa/Cairo", currency = "EGP", isHeadquarter = false
+        });
+        response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync());
+
+        var branchId = await QueryAsync(shared, db =>
+            db.Branches.IgnoreQueryFilters().Where(b => b.Code == code).Select(b => b.Id).SingleAsync());
+
+        var attendance = await QueryAsync(shared, db => db.BranchAttendanceSettings.IgnoreQueryFilters()
+            .Where(s => s.BranchId == branchId && !s.IsDeleted).Select(s => s.TenantId).ToListAsync());
+        attendance.Should().Equal(new[] { tenant.OrganizationId }, "one attendance setting in the branch's organization");
+
+        var activeTypes = await ActiveRequestTypeCountAsync(shared);
+        var requestTenants = await QueryAsync(shared, db => db.BranchRequestSettings.IgnoreQueryFilters()
+            .Where(s => s.BranchId == branchId && !s.IsDeleted).Select(s => s.TenantId).ToListAsync());
+        requestTenants.Should().HaveCount(activeTypes).And.OnlyContain(t => t == tenant.OrganizationId);
+    }
+
+    private static async Task AssertBranchDefaultsAsync(SharedWorld shared, Guid organizationId, int expectedBranches)
+    {
+        var branchIds = await QueryAsync(shared, db => db.Branches.IgnoreQueryFilters()
+            .Where(b => b.OrganizationId == organizationId && !b.IsDeleted).Select(b => b.Id).ToListAsync());
+        branchIds.Should().HaveCount(expectedBranches);
+
+        var activeTypes = await ActiveRequestTypeCountAsync(shared);
+        activeTypes.Should().BeGreaterThan(0);
+
+        foreach (var branchId in branchIds)
+        {
+            (await QueryAsync(shared, db => db.BranchAttendanceSettings.IgnoreQueryFilters()
+                    .CountAsync(s => s.BranchId == branchId && s.TenantId == organizationId && !s.IsDeleted)))
+                .Should().Be(1, "every branch gets an attendance setting");
+
+            (await QueryAsync(shared, db => db.BranchRequestSettings.IgnoreQueryFilters()
+                    .CountAsync(s => s.BranchId == branchId && s.TenantId == organizationId && !s.IsDeleted)))
+                .Should().Be(activeTypes, "every branch gets a request setting per active request type");
+        }
+    }
+
+    private static Task<int> ActiveRequestTypeCountAsync(SharedWorld shared) =>
+        QueryAsync(shared, db => db.RequestTypes.IgnoreQueryFilters().CountAsync(rt => rt.IsActive && !rt.IsDeleted));
+
+    private static async Task<T> QueryAsync<T>(SharedWorld shared, Func<ApplicationDbContext, Task<T>> query)
+    {
+        using var scope = shared.Factory.Services.CreateScope();
+        return await query(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    }
+}

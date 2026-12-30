@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.Organizations.Common;
 using ErrorOr;
 using HrSystem.Application.Features.Branches.Queries.GetBranchById;
 using HrSystem.Domain.Entities.Organization;
@@ -71,6 +72,8 @@ public class CreateBranchCommandHandler : IRequestHandler<CreateBranchCommand, E
         };
 
         _context.Branches.Add(branch);
+        // ORG-02: a new branch starts with attendance and request settings
+        await OrganizationDefaults.AddForNewBranchesAsync(_context, new[] { branch }, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
         var createdBranch = await _context.Branches

@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.Organizations.Common;
 using ErrorOr;
 using HrSystem.Domain.Entities.Organization;
 using HrSystem.Infrustructure.Persistence;
@@ -240,7 +241,11 @@ public class UpdateOrganizationBranchesCommandHandler
 
         // Add new branches
         if (newBranches.Count > 0)
+        {
             await _context.Branches.AddRangeAsync(newBranches, cancellationToken);
+            // ORG-02: new branches start with attendance and request settings
+            await OrganizationDefaults.AddForNewBranchesAsync(_context, newBranches, cancellationToken);
+        }
 
         await _context.SaveChangesAsync(cancellationToken);
 
