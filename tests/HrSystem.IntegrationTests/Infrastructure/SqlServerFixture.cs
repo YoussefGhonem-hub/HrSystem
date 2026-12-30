@@ -66,7 +66,25 @@ public sealed partial class SqlServerFixture : IAsyncLifetime
     {
         var name = $"{DatabasePrefix}{Guid.NewGuid():N}";
         _created.Add(name);
-        return new SqlConnectionStringBuilder(_server) { InitialCatalog = name }.ConnectionString;
+        return ConnectionStringFor(_server, name);
+    }
+
+    /// <summary>
+    /// The connection string for database <paramref name="name"/> on <paramref name="server"/>. When
+    /// HR_TEST_DB_DIR is set, the database files are created in that folder instead of the server's
+    /// default one (LocalDB's is the user profile on C:). DROP DATABASE deletes them as usual.
+    /// </summary>
+    public static string ConnectionStringFor(string server, string name)
+    {
+        var builder = new SqlConnectionStringBuilder(server) { InitialCatalog = name };
+        var folder = Environment.GetEnvironmentVariable("HR_TEST_DB_DIR");
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            Directory.CreateDirectory(folder);
+            builder.AttachDBFilename = Path.Combine(Path.GetFullPath(folder), $"{name}.mdf");
+        }
+
+        return builder.ConnectionString;
     }
 
     /// <summary>The <see cref="SharedWorld"/>, built on first use and shared by the run.</summary>

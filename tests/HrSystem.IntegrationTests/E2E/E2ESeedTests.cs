@@ -32,10 +32,10 @@ public sealed class E2ESeedTests
             await drop.ExecuteNonQueryAsync();
         }
 
-        builder.InitialCatalog = Database;
+        var connectionString = SqlServerFixture.ConnectionStringFor(server, Database);
         TenantWorld world;
         TestUser mustChange;
-        await using (var factory = new HrApiFactory(builder.ConnectionString, "Testing", seedDemoFlag: false))
+        await using (var factory = new HrApiFactory(connectionString, "Testing", seedDemoFlag: false))
         {
             factory.Start();
             world = await TenantFixture.BuildAsync(factory);
@@ -65,7 +65,7 @@ public sealed class E2ESeedTests
             });
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
             {
-                connectionString = builder.ConnectionString,
+                connectionString,
                 jwtKey = HrApiFactory.TestJwtKey,
                 users,
                 mustChange = new { username = mustChange.Username, password = mustChange.Password }
