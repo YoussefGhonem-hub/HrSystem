@@ -146,7 +146,7 @@ public static class AppDbContextSeed
 
     /// <summary>
     /// Insert-only reference data that is safe to run on every startup in every environment.
-    /// Lookups that still need an organization (MT-03) are skipped when none exists.
+    /// Shared lookups (MT-03 included) are seeded without an organization, even on an empty database.
     /// Public so tests can rerun it after creating tenants, as a production restart would.
     /// </summary>
     public static async Task SeedReferenceDataAsync(
@@ -2425,11 +2425,7 @@ public static class AppDbContextSeed
 
         if (rates == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        // MT-03: shared by every organization (SharedLookupTypes), so no organization or branch.
 
         foreach (var rateData in rates)
         {
@@ -2443,8 +2439,7 @@ public static class AppDbContextSeed
                 MaxSalaryBase = rateData.MaxSalaryBase,
                 IsActive = rateData.IsActive,
                 Description = rateData.Description,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = Guid.Empty,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -2467,11 +2462,7 @@ public static class AppDbContextSeed
 
         if (brackets == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        // MT-03: shared by every organization (SharedLookupTypes), so no organization or branch.
 
         foreach (var bracketData in brackets)
         {
@@ -2485,8 +2476,7 @@ public static class AppDbContextSeed
                 FixedAmount = bracketData.FixedAmount,
                 IsActive = bracketData.IsActive,
                 Description = bracketData.Description,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = Guid.Empty,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -3418,11 +3408,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        // MT-03: shared by every organization (SharedLookupTypes), so no organization or branch.
 
         foreach (var statusData in statuses)
         {
@@ -3437,8 +3423,7 @@ public static class AppDbContextSeed
                 ColorCode = statusData.ColorCode,
                 DisplayOrder = statusData.DisplayOrder,
                 IsActive = statusData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = Guid.Empty,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -3461,11 +3446,7 @@ public static class AppDbContextSeed
 
         if (priorities == null) return;
 
-        var organization = await context.Organizations.FirstOrDefaultAsync();
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        // MT-03: shared by every organization (SharedLookupTypes), so no organization or branch.
 
         foreach (var priorityData in priorities)
         {
@@ -3480,8 +3461,7 @@ public static class AppDbContextSeed
                 ColorCode = priorityData.ColorCode,
                 DisplayOrder = priorityData.DisplayOrder,
                 IsActive = priorityData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = Guid.Empty,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 

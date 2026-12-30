@@ -21,7 +21,8 @@ public sealed class ModelTests
     {
         "Gender", "MaritalStatus", "EmployeeStatus", "ContractType", "AttendanceStatus",
         "PayrollStatus", "ReviewType", "ReviewStatus", "InvoiceStatus", "Country",
-        "SubscriptionPlan" // MT-04: the platform plan catalog
+        "SubscriptionPlan", // MT-04: the platform plan catalog
+        "TaxBracket", "SocialInsuranceRate", "GoalStatus", "GoalPriority" // MT-03
     };
 
     /// <summary>Platform-level tables: unique across the whole system on purpose.</summary>
@@ -60,7 +61,6 @@ public sealed class ModelTests
     }
 
     [Fact]
-    [Trait(KnownFailure.Name, "true"), Trait(KnownFailure.Phase, "P2")]
     public async Task Model_Unique_Indexes_On_Tenant_Entities_Include_TenantId()
     {
         var model = await ModelAsync();

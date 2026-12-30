@@ -170,6 +170,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
         typeof(InvoiceStatus),
         typeof(Country),
         typeof(SubscriptionPlan), // MT-04: the platform's plan catalog; organizations read their plan through it
+        // MT-03: reference data every organization needs; seeded once without an organization.
+        // TaxBracket and SocialInsuranceRate get a CountryId with the payroll rework (P7, PAY-01 / PAY-18).
+        typeof(TaxBracket),
+        typeof(SocialInsuranceRate),
+        typeof(GoalStatus),
+        typeof(GoalPriority),
     };
 
     /// <summary>
