@@ -168,6 +168,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
         typeof(ReviewStatus),
         typeof(InvoiceStatus),
         typeof(Country),
+        typeof(SubscriptionPlan), // MT-04: the platform's plan catalog; organizations read their plan through it
     };
 
     /// <summary>
@@ -310,10 +311,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
             branch.HasValue && branch.Value != Guid.Empty && branch.Value != ownBranch;
     }
 
-    /// <summary>Rows with no tenant by design: shared lookups, subscription plans, refresh tokens.</summary>
+    /// <summary>Rows with no tenant by design: shared lookups (subscription plans included) and refresh tokens.</summary>
     private static bool IsGlobalEntity(BaseEntity entity) =>
-        SharedLookupTypes.Contains(entity.GetType())
-        || entity is SubscriptionPlan or RefreshToken;
+        SharedLookupTypes.Contains(entity.GetType()) || entity is RefreshToken;
 
     private static void AlignOrganization(BaseEntity entity)
     {

@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using HrSystem.Domain.Entities.Organization;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.IntegrationTests.Infrastructure;
+using HrSystem.Shared.CurrentUser;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -66,6 +68,36 @@ public sealed class TenantWriteTests
 
         // The validator (400) or the handler (404) refuses it; either way nothing is created.
         response.StatusCode.Should().BeOneOf([HttpStatusCode.BadRequest, HttpStatusCode.NotFound], await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Global_Subscription_Plan_Is_Visible_To_Its_Organization()
+    {
+        var shared = await _sql.WorldAsync();
+        var b = shared.World.B;
+        var code = $"MT04{Guid.NewGuid():N}"[..20];
+
+        // MT-04: plans are a platform catalog with no tenant (CreateSubscriptionPlan stores TenantId = Guid.Empty).
+        using (var scope = shared.Factory.Services.CreateScope())
+        using (CurrentUser.SystemScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var plan = new SubscriptionPlan
+            {
+                Id = Guid.NewGuid(), TenantId = Guid.Empty, NameEn = code, NameAr = code, Code = code,
+                MonthlyPrice = 10m, AnnualPrice = 100m, Currency = "EGP", MaxEmployees = 1000, IsActive = true
+            };
+            db.SubscriptionPlans.Add(plan);
+            var org = await db.Organizations.IgnoreQueryFilters().SingleAsync(o => o.Id == b.OrganizationId);
+            org.SubscriptionPlanId = plan.Id;
+            await db.SaveChangesAsync();
+        }
+
+        var response = await (await shared.Api.AsAsync(b.OrgAdmin)).GetAsync($"api/Organizations/{b.OrganizationId}/full");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        doc.RootElement.GetProperty("data").GetProperty("companyInfo").GetProperty("subscriptionPlanCode").GetString()
+            .Should().Be(code, "the organization's plan is read through the tenant filter");
     }
 
     private static async Task<(object Body, string Code)> BranchBodyAsync(SharedWorld shared)

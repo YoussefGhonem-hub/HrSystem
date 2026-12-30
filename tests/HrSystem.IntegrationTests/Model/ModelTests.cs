@@ -20,7 +20,8 @@ public sealed class ModelTests
     private static readonly HashSet<string> SharedLookups = new(StringComparer.Ordinal)
     {
         "Gender", "MaritalStatus", "EmployeeStatus", "ContractType", "AttendanceStatus",
-        "PayrollStatus", "ReviewType", "ReviewStatus", "InvoiceStatus", "Country"
+        "PayrollStatus", "ReviewType", "ReviewStatus", "InvoiceStatus", "Country",
+        "SubscriptionPlan" // MT-04: the platform plan catalog
     };
 
     /// <summary>Platform-level tables: unique across the whole system on purpose.</summary>
