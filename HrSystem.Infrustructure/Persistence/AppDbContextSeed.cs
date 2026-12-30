@@ -66,8 +66,14 @@ public static class AppDbContextSeed
     private static Task<Organization?> MainDemoOrganizationAsync(ApplicationDbContext context) =>
         context.Organizations.FirstOrDefaultAsync(o => o.Code == DemoOrganizationCodes[0]);
 
-    private static IQueryable<Branch> DemoBranches(ApplicationDbContext context) =>
-        context.Branches.Where(b => DemoOrganizations(context).Any(o => o.Id == b.OrganizationId));
+    /// <summary>
+    /// DATA-20: the organization the shared lookups (MT-03) are stamped with. Reference data also seeds in
+    /// production, where DEMO001 does not exist, so it falls back to the oldest organization: deterministic,
+    /// and the stamp has no effect on who can read a shared lookup.
+    /// </summary>
+    private static async Task<Organization?> ReferenceDataOwnerAsync(ApplicationDbContext context) =>
+        await MainDemoOrganizationAsync(context)
+        ?? await context.Organizations.OrderBy(o => o.CreatedDate).ThenBy(o => o.Id).FirstOrDefaultAsync();
 
     private static IQueryable<Employee> DemoEmployees(ApplicationDbContext context) =>
         context.Employees.Where(e => DemoOrganizations(context).Any(o => o.Id == e.TenantId));
@@ -2574,7 +2580,7 @@ public static class AppDbContextSeed
 
     private static async Task<Guid?> GetDefaultBranchIdAsync(ApplicationDbContext context)
     {
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return null;
 
         var branch = await context.Branches
@@ -3506,7 +3512,7 @@ public static class AppDbContextSeed
 
         if (reviewTypes == null) return;
 
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -3548,7 +3554,7 @@ public static class AppDbContextSeed
 
         if (reviewStatuses == null) return;
 
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -3591,7 +3597,7 @@ public static class AppDbContextSeed
 
         if (invoiceStatuses == null) return;
 
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -3648,7 +3654,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -3889,7 +3895,7 @@ public static class AppDbContextSeed
 
     private static async Task SeedBranchRequestSettingsAsync(ApplicationDbContext context)
     {
-        var branches = await DemoBranches(context).ToListAsync();
+        var branches = await context.Branches.ToListAsync();
         if (branches.Count == 0) return;
 
         // Fetch master RequestTypes to get their IDs
@@ -4003,7 +4009,7 @@ public static class AppDbContextSeed
 
         if (types == null) return;
 
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -4043,7 +4049,7 @@ public static class AppDbContextSeed
 
         if (genders == null) return;
 
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -4082,7 +4088,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -4121,7 +4127,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
@@ -4162,7 +4168,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await MainDemoOrganizationAsync(context);
+        var organization = await ReferenceDataOwnerAsync(context);
         if (organization == null) return;
 
         var defaultBranchId = await GetDefaultBranchIdAsync(context);
