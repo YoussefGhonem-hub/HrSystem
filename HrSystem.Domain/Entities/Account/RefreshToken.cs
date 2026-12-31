@@ -26,6 +26,10 @@ public class RefreshToken : BaseAuditableEntity
     public string? ReplacedByTokenHash { get; set; }
     public string? ReasonRevoked { get; set; }
 
+    /// <summary>The user's security stamp when the token was issued; a password, role or status change rotates the
+    /// stamp, and the token stops working (P4).</summary>
+    public string? SecurityStamp { get; set; }
+
     public bool IsExpired => DateTime.UtcNow >= ExpiresAtUtc;
     public bool IsRevoked => RevokedAtUtc.HasValue;
     public bool IsActive => !IsRevoked && !IsExpired;

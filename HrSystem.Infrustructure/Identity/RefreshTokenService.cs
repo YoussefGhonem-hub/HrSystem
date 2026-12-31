@@ -13,6 +13,12 @@ public interface IRefreshTokenService
     Task<(ApplicationUser? User, RefreshToken? Token)> GetActiveAsync(string refreshToken, CancellationToken ct);
     Task<(string Plain, DateTime ExpiresAtUtc)> RotateAsync(RefreshToken current, ApplicationUser user, string? ip, CancellationToken ct);
     Task RevokeAsync(RefreshToken token, string reason, string? ip, CancellationToken ct);
+
+    /// <summary>
+    /// Marks every active refresh token of the user revoked (status change, deactivation). The caller saves, so
+    /// the revocation commits with the change that caused it.
+    /// </summary>
+    Task<int> RevokeAllAsync(Guid userId, string reason, CancellationToken ct);
     string Hash(string token);
 }
 
@@ -39,7 +45,8 @@ public class RefreshTokenService : IRefreshTokenService
             TokenHash = hash,
             ExpiresAtUtc = expires,
             CreatedAtUtc = DateTime.UtcNow,
-            CreatedByIp = ip
+            CreatedByIp = ip,
+            SecurityStamp = user.SecurityStamp
         };
 
         _db.RefreshTokens.Add(entity);
@@ -51,6 +58,7 @@ public class RefreshTokenService : IRefreshTokenService
     {
         var hash = Hash(refreshToken);
         var token = await _db.RefreshTokens
+            .IgnoreQueryFilters() // refresh tokens have no tenant; the caller is anonymous
             .AsTracking()
             .Include(t => t.User)
             .FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
@@ -77,7 +85,8 @@ public class RefreshTokenService : IRefreshTokenService
             TokenHash = hash,
             ExpiresAtUtc = expires,
             CreatedAtUtc = DateTime.UtcNow,
-            CreatedByIp = ip
+            CreatedByIp = ip,
+            SecurityStamp = user.SecurityStamp
         };
 
         // Link
@@ -111,6 +120,24 @@ public class RefreshTokenService : IRefreshTokenService
         token.RevokedByIp = ip;
         token.ReasonRevoked = reason;
         await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<int> RevokeAllAsync(Guid userId, string reason, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var active = await _db.RefreshTokens
+            .IgnoreQueryFilters()
+            .AsTracking()
+            .Where(t => t.UserId == userId && t.RevokedAtUtc == null && t.ExpiresAtUtc > now)
+            .ToListAsync(ct);
+
+        foreach (var token in active)
+        {
+            token.RevokedAtUtc = now;
+            token.ReasonRevoked = reason;
+        }
+
+        return active.Count;
     }
 
     public string Hash(string token)

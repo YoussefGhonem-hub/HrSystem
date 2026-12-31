@@ -26,6 +26,7 @@ public sealed class IgnoreQueryFiltersAllowlistTests
 
         // Before a tenant exists in the request: login, organization selection, seeding.
         ["HrSystem.Application/Features/Auth/Commands/Login/LoginCommandHandler.cs"] = "anonymous login resolves the user's own organization",
+        ["HrSystem.Application/Features/Auth/Common/AuthSessionService.cs"] = "anonymous login/refresh reads the signing-in user's own employee, organization and branch roles",
         ["HrSystem.API/Middleware/SelectedOrganizationContextMiddleware.cs"] = "checks the selected organization exists (SuperAdmin only)",
         ["HrSystem.Infrustructure/Persistence/AppDbContextSeed.cs"] = "seeding, no request",
 

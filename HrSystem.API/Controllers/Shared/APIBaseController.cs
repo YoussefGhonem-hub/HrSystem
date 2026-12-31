@@ -47,7 +47,13 @@ namespace HrSystem.API.Controllers.Shared
                 ErrorType.Forbidden => StatusCodes.Status403Forbidden,
                 _ => StatusCodes.Status500InternalServerError
             };
-            return Problem(statusCode: statusCode, title: MessageLocalizer.Localize(error.Description) ?? error.Description);
+            var result = Problem(statusCode: statusCode, title: MessageLocalizer.Localize(error.Description) ?? error.Description);
+
+            // Machine-readable reason (e.g. Auth.TrialExpired), the same key MustChangePasswordMiddleware uses.
+            if (result is ObjectResult { Value: ProblemDetails details })
+                details.Extensions["code"] = error.Code;
+
+            return result;
         }
     }
 }

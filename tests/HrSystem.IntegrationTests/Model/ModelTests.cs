@@ -30,7 +30,8 @@ public sealed class ModelTests
     /// <summary>Platform-level tables: unique across the whole system on purpose.</summary>
     private static readonly HashSet<string> PlatformEntities = new(StringComparer.Ordinal)
     {
-        "Organization", "SubscriptionPlan", "OrganizationInvoice"
+        "Organization", "SubscriptionPlan", "OrganizationInvoice",
+        "RefreshToken" // a token hash is global by nature (P4)
     };
 
     private readonly SqlServerFixture _sql;

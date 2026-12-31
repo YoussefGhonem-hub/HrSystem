@@ -101,6 +101,55 @@ public static class TenantFixture
         }
     }
 
+    /// <summary>
+    /// A separate organization (one branch, one Employee user) that a test may change freely: deactivate,
+    /// expire its trial or subscription, delete (P4 login tests). <paramref name="configure"/> runs before save.
+    /// </summary>
+    public static async Task<(Guid OrganizationId, TestUser User)> AddOrganizationWithUserAsync(
+        HrApiFactory factory, Action<Organization>? configure = null)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<ApplicationDbContext>();
+        var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+
+        CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var n = Interlocked.Increment(ref _extraCounter);
+            var countryId = await db.Countries.IgnoreQueryFilters().Select(c => c.Id).FirstAsync();
+            var genderId = await db.Genders.IgnoreQueryFilters().Select(g => g.Id).FirstAsync();
+            var maritalId = await db.MaritalStatuses.IgnoreQueryFilters().Select(m => m.Id).FirstAsync();
+
+            var org = new Organization
+            {
+                NameEn = $"Extra Org {n}", NameAr = $"Extra Org {n}", Code = $"XO{n}",
+                Email = $"xo{n}@test.local", SubscriptionStartDate = DateTime.UtcNow.Date,
+                IsActive = true, MaxEmployees = 50
+            };
+            org.TenantId = org.Id;
+            var branch = new Branch
+            {
+                NameEn = $"Extra Org {n} HQ", NameAr = $"Extra Org {n} HQ", Code = $"XO{n}-01",
+                OrganizationId = org.Id, TenantId = org.Id, CountryId = countryId,
+                TimeZone = "Egypt Standard Time", IsHeadquarter = true, IsActive = true
+            };
+            branch.BranchId = branch.Id;
+            configure?.Invoke(org);
+            db.Organizations.Add(org);
+            db.Branches.Add(branch);
+            await db.SaveChangesAsync();
+
+            var employee = NewEmployee(org.Id, branch.Id, genderId, maritalId, n, "XoEmployee", $"XO{n}");
+            var user = await CreateUserAsync(db, users, RoleNames.Employee, $"xo{n}.employee@test.local", org.Id, branch.Id, employee);
+            return (org.Id, user);
+        }
+        finally
+        {
+            CurrentUser.BypassScopeFilters = false;
+        }
+    }
+
     /// <summary>An employee with no account yet, with a department and job title of its own (P1 account-creation tests).</summary>
     public sealed record AccountlessEmployee(Guid EmployeeId, Guid DepartmentId, Guid JobTitleId, Guid BranchId, string NationalId);
 

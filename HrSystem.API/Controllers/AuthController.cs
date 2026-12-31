@@ -2,6 +2,8 @@
 using Microsoft.AspNetCore.RateLimiting;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Auth.Commands.Login;
+using HrSystem.Application.Features.Auth.Commands.Logout;
+using HrSystem.Application.Features.Auth.Commands.Refresh;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -34,5 +36,21 @@ public class AuthController : APIBaseController
             response => Ok(response),
             errors => Problem(errors)
         );
+    }
+
+    /// <summary>Exchanges a refresh token for a new access token; the refresh token is rotated (single use).</summary>
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh([FromBody] RefreshSessionCommand command)
+    {
+        var result = await _mediator.Send(command);
+        return result.Match(response => Ok(response), errors => Problem(errors));
+    }
+
+    /// <summary>Revokes the refresh token of this device.</summary>
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout([FromBody] LogoutCommand command)
+    {
+        var result = await _mediator.Send(command);
+        return result.Match(response => Ok(response), errors => Problem(errors));
     }
 }

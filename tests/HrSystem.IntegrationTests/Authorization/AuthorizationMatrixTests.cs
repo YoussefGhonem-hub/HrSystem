@@ -29,7 +29,12 @@ public sealed class AuthorizationMatrixTests
     ];
 
     /// <summary>Routes that must stay callable without a token.</summary>
-    public static readonly IReadOnlySet<string> Anonymous = new HashSet<string> { "POST api/Auth/login" };
+    public static readonly IReadOnlySet<string> Anonymous = new HashSet<string>
+    {
+        "POST api/Auth/login",
+        "POST api/Auth/refresh", // P4: the refresh token is the credential
+        "POST api/Auth/logout"
+    };
 
     /// <summary>
     /// The matrix: the first rule whose pattern matches "VERB route" gives the route's policy.

@@ -8,4 +8,7 @@ public static class EmployeeStatusIds
     public static readonly Guid Suspended = new Guid("00000000-0000-0000-0008-000000000004");
     public static readonly Guid Terminated = new Guid("00000000-0000-0000-0008-000000000005");
     public static readonly Guid Resigned = new Guid("00000000-0000-0000-0008-000000000006");
+
+    /// <summary>Terminated or Resigned: the employment has ended and the account is closed (EMP-03, SEC-25).</summary>
+    public static bool IsTerminal(Guid statusId) => statusId == Terminated || statusId == Resigned;
 }

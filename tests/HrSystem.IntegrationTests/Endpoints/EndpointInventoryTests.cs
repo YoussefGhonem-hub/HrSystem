@@ -17,7 +17,10 @@ public sealed class EndpointInventoryTests
     /// <summary>The only endpoints that may be called without a token.</summary>
     private static readonly HashSet<string> AnonymousAllowed = new(StringComparer.OrdinalIgnoreCase)
     {
-        "POST api/Auth/login"
+        "POST api/Auth/login",
+        // P4: the refresh token is the credential (rotated, revoked by status/password changes).
+        "POST api/Auth/refresh",
+        "POST api/Auth/logout"
     };
 
     private readonly SqlServerFixture _sql;

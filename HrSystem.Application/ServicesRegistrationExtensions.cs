@@ -22,6 +22,7 @@ public static class ServicesRegistrationExtensions
         MappingConfig.Register(TypeAdapterConfig.GlobalSettings);
         services.AddSingleton(TypeAdapterConfig.GlobalSettings);
         services.AddScoped<IMapper, ServiceMapper>();
+        services.AddScoped<Features.Auth.Common.IAuthSessionService, Features.Auth.Common.AuthSessionService>();
 
 
         return services;

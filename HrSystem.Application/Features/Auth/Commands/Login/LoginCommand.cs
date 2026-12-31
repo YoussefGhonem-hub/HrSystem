@@ -19,7 +19,10 @@ public record LoginResponse(
     List<BranchRequestAvailabilityDto> BranchRequestAccess,
     BranchAttendanceConfigDto? BranchAttendanceConfig,
     OrganizationSettingDto? OrganizationSetting,
-    bool MustChangePassword = false);
+    bool MustChangePassword = false,
+    // Exchanged at POST api/Auth/refresh for a new access token; null for a temporary-password session (D-10).
+    string? RefreshToken = null,
+    DateTime? RefreshTokenExpiresAt = null);
 
 /// <summary>
 /// Lightweight attendance config returned in the login response.

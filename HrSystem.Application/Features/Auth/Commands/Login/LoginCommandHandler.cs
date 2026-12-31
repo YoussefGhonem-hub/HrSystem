@@ -1,8 +1,8 @@
 using ErrorOr;
+using HrSystem.Application.Features.Auth.Common;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Domain.Enums;
-using HrSystem.Infrustructure.Identity;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
@@ -17,103 +17,55 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ApplicationDbContext _context;
-    private readonly ITokenService _tokenService;
+    private readonly IAuthSessionService _sessions;
 
     public LoginCommandHandler(
         UserManager<ApplicationUser> userManager,
         ApplicationDbContext context,
-        ITokenService tokenService)
+        IAuthSessionService sessions)
     {
         _userManager = userManager;
         _context = context;
-        _tokenService = tokenService;
+        _sessions = sessions;
     }
 
     public async Task<ErrorOr<GenericResponse<LoginResponse>>> Handle(
         LoginCommand request,
         CancellationToken cancellationToken)
     {
-        // Find user by username
+        // SEC-16: an unknown user, a wrong password and a disabled account with a wrong password all get the
+        // same answer. Only the right password learns why the account cannot sign in.
         var user = await _userManager.FindByNameAsync(request.Username);
         if (user == null)
-            return Error.Unauthorized(description: "Invalid username or password");
-
-        // Check if user is active
-        if (!user.IsActive)
-            return Error.Forbidden(description: "User account is inactive");
+            return AuthErrors.InvalidCredentials;
 
         // SEC-27: Identity lockout. Wrong passwords are counted; after MaxFailedAccessAttempts the account is
         // locked for a while, even for the right password.
-        if (await _userManager.IsLockedOutAsync(user))
-            return Error.Forbidden(code: "Auth.LockedOut", description: "Too many failed sign-in attempts. Try again later.");
+        var lockedOut = await _userManager.IsLockedOutAsync(user);
 
-        // Verify password
         var isPasswordValid = await _userManager.CheckPasswordAsync(user, request.Password);
         if (!isPasswordValid)
         {
-            await _userManager.AccessFailedAsync(user);
-            return Error.Unauthorized(description: "Invalid username or password");
+            if (!lockedOut)
+                await _userManager.AccessFailedAsync(user);
+            return AuthErrors.InvalidCredentials;
         }
+
+        // SEC-16 / SEC-25: inactive user, ended employment, inactive or unpaid organization.
+        var account = await _sessions.CheckAccountAsync(user, cancellationToken);
+        if (account.IsError)
+            return account.Errors;
+
+        if (lockedOut)
+            return AuthErrors.LockedOut;
 
         if (await _userManager.GetAccessFailedCountAsync(user) > 0)
             await _userManager.ResetAccessFailedCountAsync(user);
 
-        // Get employee information if user is linked to an employee
-        Guid? employeeId = null;
-        Guid? jobTitleId = null;
-        Guid? directManagerId = null;
-        string? departmentName = null;
-        Guid? branchId = null;
-
-        if (user.EmployeeId.HasValue)
-        {
-            var employee = await _context.Employees
-                .IgnoreQueryFilters()
-                .Include(e => e.JobTitle)
-                .Include(e => e.Department)
-                .FirstOrDefaultAsync(e => e.Id == user.EmployeeId.Value && !e.IsDeleted, cancellationToken);
-
-            if (employee != null)
-            {
-                employeeId = employee.Id;
-                jobTitleId = employee.JobTitleId;
-                directManagerId = employee.DirectManagerId;
-                departmentName = employee.Department?.NameEn ?? employee.Department?.NameAr;
-                branchId = employee.BranchId;
-            }
-        }
-
-        if (!branchId.HasValue && user.BranchId.HasValue)
-            branchId = user.BranchId;
-
-        // Fallback: resolve branch from user-branch role mapping if not set on employee
-        if (!branchId.HasValue)
-        {
-            branchId = await _context.UserBranchRoles
-                .IgnoreQueryFilters()
-                .Where(ubr => ubr.UserId == user.Id)
-                .Select(ubr => (Guid?)ubr.BranchId)
-                .FirstOrDefaultAsync(cancellationToken);
-        }
-
-        // Get user roles — merge Identity roles with UserBranchRoles so that
-        // role changes via ChangeUserRoleCommand (which only writes UserBranchRoles)
-        // are reflected in the JWT even for users whose Identity roles are stale.
-        // MT-14: only the branch roles of the current branch (or organization-wide ones); a role held in
-        // another branch, e.g. left behind by a transfer, does not travel with the account.
-        var rawRoles = await _userManager.GetRolesAsync(user);
-        var branchRoleNames = await _context.UserBranchRoles
-            .IgnoreQueryFilters()
-            .Where(ubr => ubr.UserId == user.Id && ubr.RoleName != null && !ubr.IsDeleted
-                          && (ubr.BranchId == null || ubr.BranchId == branchId))
-            .Select(ubr => ubr.RoleName!)
-            .ToListAsync(cancellationToken);
-        var roles = rawRoles
-            .Concat(branchRoleNames)
-            .Select(RoleNames.Normalize)
-            .Where(r => !string.IsNullOrWhiteSpace(r))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var session = await _sessions.IssueAsync(user, cancellationToken);
+        var roles = session.Claims.Roles;
+        var branchId = session.Claims.BranchId;
+        var employeeId = session.Claims.EmployeeId;
 
         // Best-effort update of last successful login timestamp
         var loginTime = DateTimeOffset.UtcNow;
@@ -221,16 +173,6 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
                     .ToList();
             }
         }
-
-        // Generate JWT token with custom claims
-        var (accessToken, expiresAt) = _tokenService.GenerateAccessToken(
-            user,
-            roles,
-            departmentName,
-            employeeId,
-            jobTitleId,
-            directManagerId,
-            branchId);
 
         // ── Load organization settings ────────────────────────
         OrganizationSettingDto? organizationSetting = null;
@@ -349,8 +291,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
         }
 
         var response = new LoginResponse(
-            AccessToken: accessToken,
-            ExpiresAt: expiresAt,
+            AccessToken: session.AccessToken,
+            ExpiresAt: session.ExpiresAt,
             UserId: user.Id.ToString(),
             FullName: user.FullName ?? string.Empty,
             Email: user.Email ?? string.Empty,
@@ -360,7 +302,9 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
             BranchRequestAccess: branchRequestAccess,
             BranchAttendanceConfig: branchAttendanceConfig,
             OrganizationSetting: organizationSetting,
-            MustChangePassword: user.MustChangePassword);
+            MustChangePassword: user.MustChangePassword,
+            RefreshToken: session.RefreshToken,
+            RefreshTokenExpiresAt: session.RefreshTokenExpiresAt);
 
         return new GenericResponse<LoginResponse>
         {
