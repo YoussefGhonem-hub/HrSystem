@@ -1,4 +1,7 @@
-using ErrorOr;
+﻿using ErrorOr;
+using HrSystem.Application.Common.Security;
+using HrSystem.Application.Features.EmployeeRequests.Common;
+using HrSystem.Application.Features.EmployeeRequests.Common.Approval;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
@@ -10,32 +13,24 @@ using Microsoft.EntityFrameworkCore;
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.CancelRequest;
 
 /// <summary>
-/// Allows an employee to cancel their own request.
-/// Only requests in Draft or Pending status may be cancelled.
-/// If the request is a Vacation that has already been HR-approved, leave balance is NOT restored here
-/// because cancellation is only allowed before full approval.
+/// DEAD-02 / REQ-04: cancel a request.
+/// The owner cancels their own request until HR gives the final approval (Draft, Pending, ManagerApproved).
+/// After the final approval only HR of the request's branch (or OA) can cancel it, and the request type undoes
+/// what the approval did: an approved vacation gives its days back to the balance with a Credit transaction.
 /// </summary>
-public record CancelRequestCommand(
-    Guid RequestId,
-    string? CancellationReason
-) : IRequest<ErrorOr<GenericResponse<EmployeeRequestDto>>>;
+public record CancelRequestCommand(Guid RequestId, string? CancellationReason)
+    : IRequest<ErrorOr<GenericResponse<EmployeeRequestDto>>>;
 
-public class CancelRequestCommandHandler
+public class CancelRequestCommandHandler(ApplicationDbContext context, IEnumerable<IRequestTypeHandler> typeHandlers)
     : IRequestHandler<CancelRequestCommand, ErrorOr<GenericResponse<EmployeeRequestDto>>>
 {
-    private readonly ApplicationDbContext _context;
-
-    public CancelRequestCommandHandler(ApplicationDbContext context) => _context = context;
+    private static readonly EmployeeRequestStatus[] OwnerCancellable =
+        [EmployeeRequestStatus.Draft, EmployeeRequestStatus.Pending, EmployeeRequestStatus.ManagerApproved];
 
     public async Task<ErrorOr<GenericResponse<EmployeeRequestDto>>> Handle(
-        CancelRequestCommand request,
-        CancellationToken cancellationToken)
+        CancelRequestCommand request, CancellationToken cancellationToken)
     {
-        var employeeId = CurrentUser.EmployeeId;
-        if (!employeeId.HasValue)
-            return Error.Forbidden(description: "Employee context is required.");
-
-        var employeeRequest = await _context.EmployeeRequests
+        var employeeRequest = await context.EmployeeRequests
             .Include(r => r.RequestTypeRef)
             .Include(r => r.Employee)
             .Include(r => r.VacationDetail).ThenInclude(v => v!.VacationType)
@@ -47,142 +42,47 @@ public class CancelRequestCommandHandler
             .Include(r => r.FeedbackDetail).ThenInclude(f => f!.FeedbackType)
             .FirstOrDefaultAsync(r => r.Id == request.RequestId, cancellationToken);
 
-        if (employeeRequest == null)
+        if (employeeRequest == null || !await RequestReadGuard.CanReadAsync(context, employeeRequest, cancellationToken))
             return Error.NotFound(description: "Request not found.");
 
-        // Only the owner can cancel their request
-        if (employeeRequest.EmployeeId != employeeId.Value)
-            return Error.Forbidden(description: "You can only cancel your own requests.");
+        var isOwner = Actor.IsSelf(employeeRequest.EmployeeId);
+        if (isOwner && OwnerCancellable.Contains(employeeRequest.Status))
+            return await CancelAsync(employeeRequest, request.CancellationReason, cancellationToken);
 
-        // Only Draft or Pending requests can be cancelled
-        if (employeeRequest.Status != EmployeeRequestStatus.Draft &&
-            employeeRequest.Status != EmployeeRequestStatus.Pending)
+        if (employeeRequest.Status != EmployeeRequestStatus.Approved)
         {
-            return Error.Validation(description:
-                $"Cannot cancel a request in '{employeeRequest.Status}' status. Only Draft or Pending requests may be cancelled.");
+            if (isOwner)
+                return Error.Validation("Request.NotCancellable", $"A request in status {employeeRequest.Status} cannot be cancelled.");
+            return OwnerCancellable.Contains(employeeRequest.Status)
+                ? Error.Forbidden("Request.OwnerOnly", "Only the employee who submitted the request can cancel it before approval; reject it instead.")
+                : Error.Validation("Request.NotCancellable", $"A request in status {employeeRequest.Status} cannot be cancelled.");
         }
 
-        employeeRequest.Status = EmployeeRequestStatus.Cancelled;
-        employeeRequest.RejectionReason = request.CancellationReason;
-        employeeRequest.ProcessedBy = employeeId;
-        employeeRequest.ProcessedDate = DateTime.UtcNow;
+        // Approved: HR only, never on their own request, and HR below OA within their own branch.
+        if (isOwner)
+            return Error.Forbidden("Request.HrOnly", "An approved request can only be cancelled by HR.");
+        if (await RequestApprovalGuard.CheckAsync(context, employeeRequest, ApprovalLevel.HR, cancellationToken) is { } refusal)
+            return refusal;
 
-        await _context.SaveChangesAsync(cancellationToken);
+        var code = employeeRequest.RequestTypeRef?.Code ?? "";
+        var typeHandler = typeHandlers.FirstOrDefault(h => string.Equals(h.Code, code, StringComparison.OrdinalIgnoreCase));
+        if (typeHandler is not null && await typeHandler.OnApprovedRequestCancelledAsync(employeeRequest, cancellationToken) is { } error)
+            return error;
 
-        var dto = MapToDto(employeeRequest);
-        return GenericResponse<EmployeeRequestDto>.SuccessResult(dto, "Request cancelled successfully.");
+        return await CancelAsync(employeeRequest, request.CancellationReason, cancellationToken);
     }
 
-    private static EmployeeRequestDto MapToDto(Domain.Entities.Requests.EmployeeRequest r) => new()
+    private async Task<ErrorOr<GenericResponse<EmployeeRequestDto>>> CancelAsync(
+        Domain.Entities.Requests.EmployeeRequest employeeRequest, string? reason, CancellationToken cancellationToken)
     {
-        Id = r.Id,
-        RequestTypeId = r.RequestTypeId,
-        RequestTypeName = r.RequestTypeRef?.Code ?? "",
-        Status = r.Status,
-        EmployeeId = r.EmployeeId,
-        EmployeeName = r.Employee?.FullNameEn,
-        BranchId = r.BranchId,
-        Title = r.Title,
-        Description = r.Description,
-        RequestedDate = r.RequestedDate,
-        StartDate = r.StartDate,
-        EndDate = r.EndDate,
-        AttachmentUrl = r.AttachmentUrl,
-        ManagerComments = r.ManagerComments,
-        RejectionReason = r.RejectionReason,
-        ApprovedBy = r.ApprovedBy,
-        ApprovedDate = r.ApprovedDate,
-        ProcessedBy = r.ProcessedBy,
-        ProcessedDate = r.ProcessedDate,
-        VacationDetail = r.VacationDetail != null ? new VacationDetailDto
-        {
-            VacationTypeId = r.VacationDetail.VacationTypeId,
-            VacationTypeName = r.VacationDetail.VacationType?.NameEn,
-            TotalDays = r.VacationDetail.TotalDays,
-            ManagerId = r.VacationDetail.ManagerId,
-            ManagerApprovalDate = r.VacationDetail.ManagerApprovalDate,
-            ManagerComments = r.VacationDetail.ManagerComments,
-            HRApprovedBy = r.VacationDetail.HRApprovedBy,
-            HRApprovalDate = r.VacationDetail.HRApprovalDate,
-            HRComments = r.VacationDetail.HRComments,
-            EmergencyContactName = r.VacationDetail.EmergencyContactName,
-            EmergencyContactPhone = r.VacationDetail.EmergencyContactPhone
-        } : null,
-        PermissionDetail = r.PermissionDetail != null ? new PermissionDetailDto
-        {
-            PermissionTypeId = r.PermissionDetail.PermissionTypeId,
-            PermissionTypeName = r.PermissionDetail.PermissionType?.NameEn,
-            PermissionDate = r.PermissionDetail.PermissionDate,
-            FromTime = r.PermissionDetail.FromTime,
-            ToTime = r.PermissionDetail.ToTime,
-            TotalHours = r.PermissionDetail.TotalHours,
-            Reason = r.PermissionDetail.Reason,
-            ManagerId = r.PermissionDetail.ManagerId,
-            ManagerApprovalDate = r.PermissionDetail.ManagerApprovalDate,
-            ManagerComments = r.PermissionDetail.ManagerComments,
-        } : null,
-        TrainingDetail = r.TrainingDetail != null ? new TrainingDetailDto
-        {
-            TrainingTypeId = r.TrainingDetail.TrainingTypeId,
-            TrainingTypeName = r.TrainingDetail.TrainingType?.NameEn,
-            TrainingName = r.TrainingDetail.TrainingName,
-            TrainingProvider = r.TrainingDetail.TrainingProvider,
-            TrainingLocation = r.TrainingDetail.TrainingLocation,
-            TrainingStartDate = r.TrainingDetail.TrainingStartDate,
-            TrainingEndDate = r.TrainingDetail.TrainingEndDate,
-            DurationDays = r.TrainingDetail.DurationDays,
-            EstimatedCost = r.TrainingDetail.EstimatedCost,
-            ApprovedBudget = r.TrainingDetail.ApprovedBudget,
-            Currency = r.TrainingDetail.Currency,
-            Objectives = r.TrainingDetail.Objectives,
-            ExpectedOutcome = r.TrainingDetail.ExpectedOutcome,
-            CertificationObtained = r.TrainingDetail.CertificationObtained,
-            CertificateUrl = r.TrainingDetail.CertificateUrl
-        } : null,
-        OvertimeDetail = r.OvertimeDetail != null ? new OvertimeDetailDto
-        {
-            OvertimeTypeId = r.OvertimeDetail.OvertimeTypeId,
-            OvertimeTypeName = r.OvertimeDetail.OvertimeType?.NameEn,
-            OvertimeDate = r.OvertimeDetail.OvertimeDate,
-            PlannedHours = r.OvertimeDetail.PlannedHours,
-            ActualHours = r.OvertimeDetail.ActualHours,
-            Multiplier = r.OvertimeDetail.Multiplier,
-            ProjectCode = r.OvertimeDetail.ProjectCode,
-            TaskDescription = r.OvertimeDetail.TaskDescription,
-            ApprovedBy = r.OvertimeDetail.ApprovedBy,
-            ApprovedDate = r.OvertimeDetail.ApprovedDate,
-            ApprovalNotes = r.OvertimeDetail.ApprovalNotes
-        } : null,
-        MiscellaneousDetail = r.MiscellaneousDetail != null ? new MiscellaneousDetailDto
-        {
-            MiscellaneousTypeId = r.MiscellaneousDetail.MiscellaneousTypeId,
-            MiscellaneousTypeName = r.MiscellaneousDetail.MiscellaneousType?.NameEn,
-            AdditionalNotes = r.MiscellaneousDetail.AdditionalNotes,
-            ReferenceNumber = r.MiscellaneousDetail.ReferenceNumber,
-            Priority = r.MiscellaneousDetail.Priority,
-            ExpectedCompletionDate = r.MiscellaneousDetail.ExpectedCompletionDate
-        } : null,
-        PersonalDetail = r.PersonalDetail != null ? new PersonalDetailDto
-        {
-            PersonalTypeId = r.PersonalDetail.PersonalTypeId,
-            PersonalTypeName = r.PersonalDetail.PersonalType?.NameEn,
-            Reason = r.PersonalDetail.Reason,
-            IsUrgent = r.PersonalDetail.IsUrgent,
-            RequiresConfidentiality = r.PersonalDetail.RequiresConfidentiality
-        } : null,
-        FeedbackDetail = r.FeedbackDetail != null ? new FeedbackDetailDto
-        {
-            FeedbackTypeId = r.FeedbackDetail.FeedbackTypeId,
-            FeedbackTypeName = r.FeedbackDetail.FeedbackType?.NameEn,
-            FeedbackContent = r.FeedbackDetail.FeedbackContent,
-            IsAnonymous = r.FeedbackDetail.IsAnonymous,
-            Rating = r.FeedbackDetail.Rating,
-            TargetDepartment = r.FeedbackDetail.TargetDepartment,
-            TargetPerson = r.FeedbackDetail.TargetPerson,
-            SuggestedImprovement = r.FeedbackDetail.SuggestedImprovement,
-            ResponseRequired = r.FeedbackDetail.ResponseRequired,
-            ResponseContent = r.FeedbackDetail.ResponseContent,
-            ResponseDate = r.FeedbackDetail.ResponseDate
-        } : null
-    };
+        employeeRequest.Status = EmployeeRequestStatus.Cancelled;
+        employeeRequest.RejectionReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        // REQ-01: ProcessedBy references AspNetUsers, so it holds the user id.
+        employeeRequest.ProcessedBy = CurrentUser.Id;
+        employeeRequest.ProcessedDate = DateTime.UtcNow;
+
+        await context.SaveChangesAsync(cancellationToken);
+        return GenericResponse<EmployeeRequestDto>.SuccessResult(
+            EmployeeRequestDtoMapper.ToDto(employeeRequest), "Request cancelled successfully.");
+    }
 }

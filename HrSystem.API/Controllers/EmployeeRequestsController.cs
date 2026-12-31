@@ -2,6 +2,7 @@ using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Application.Features.EmployeeRequests.Commands.ApproveRequest;
+using HrSystem.Application.Features.EmployeeRequests.Commands.CancelRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateAttendanceCorrectionRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreatePermissionRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateTrainingRequest;
@@ -27,6 +28,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -172,6 +174,19 @@ public class EmployeeRequestsController : APIBaseController
             approval.LoanMonthlyDeduction,
             approval.LoanStartDate);
         var result = await _mediator.Send(command);
+        return result.Match(Ok, Problem);
+    }
+
+    /// <summary>
+    /// DEAD-02 / REQ-04: the owner cancels their request before the final approval; after it, HR of the branch
+    /// cancels and the request type undoes the approval (an approved vacation gives its days back).
+    /// </summary>
+    [HttpPost("{requestId:guid}/cancel")]
+    [Authorize(Policy = Policies.TenantMembers)]
+    public async Task<IActionResult> CancelRequest(
+        Guid requestId, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CancelRequestDto? body)
+    {
+        var result = await _mediator.Send(new CancelRequestCommand(requestId, body?.Reason));
         return result.Match(Ok, Problem);
     }
 
@@ -637,6 +652,11 @@ public class EmployeeRequestsController : APIBaseController
 
     #endregion
 
+    public record CancelRequestDto
+    {
+        public string? Reason { get; init; }
+    }
+
     public record ApprovalDto
     {
         public bool IsApproved { get; init; }
@@ -710,21 +730,6 @@ public class EmployeeRequestsController : APIBaseController
         public IFormFile? Attachment { get; init; }
         public Guid? EmployeeId { get; init; }
         public Guid? BranchId { get; init; }
-    }
-
-    public record TrainingApprovalDto
-    {
-        public bool IsApproved { get; init; }
-        public string? RejectionReason { get; init; }
-        public decimal? ApprovedBudget { get; init; }
-        public string? ApprovalNotes { get; init; }
-    }
-
-    public record FeedbackApprovalDto
-    {
-        public bool IsApproved { get; init; }
-        public string? RejectionReason { get; init; }
-        public string? ResponseContent { get; init; }
     }
 
     public record SubmitMiscellaneousRequestDto

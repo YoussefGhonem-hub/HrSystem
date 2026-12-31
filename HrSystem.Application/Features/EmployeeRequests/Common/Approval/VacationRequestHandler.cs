@@ -1,5 +1,6 @@
 using ErrorOr;
 using HrSystem.Domain.Entities.Leave;
+using HrSystem.Domain.Entities.Requests;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -66,15 +67,29 @@ public sealed class VacationRequestHandler(ApplicationDbContext context) : IRequ
         SetHrFields(decision);
         detail.RejectionReason = decision.Comments;
 
-        // Give back a deduction already made for this request (a rejection after a deduction).
-        var request = decision.Request;
-        if (!request.StartDate.HasValue)
+        await RestoreAsync(decision.Request, $"Balance restored - request rejected: {decision.Request.Title}", cancellationToken);
+    }
+
+    /// <summary>REQ-04: HR cancelled an approved vacation, so its days go back to the balance.</summary>
+    public async Task<Error?> OnApprovedRequestCancelledAsync(EmployeeRequest request, CancellationToken cancellationToken)
+    {
+        await RestoreAsync(request, $"Balance restored - approved request cancelled: {request.Title}", cancellationToken);
+        return null;
+    }
+
+    /// <summary>Gives back the deduction made for this request, once (a later credit means it was already given back).</summary>
+    private async Task RestoreAsync(EmployeeRequest request, string notes, CancellationToken cancellationToken)
+    {
+        if (request.VacationDetail is not { } detail || !request.StartDate.HasValue)
             return;
 
-        var deducted = await context.EmployeeLeaveTransactions.AnyAsync(t =>
-            t.EmployeeId == request.EmployeeId && t.ReferenceId == request.Id
-            && t.ReferenceType == ReferenceType && t.TransactionType == LeaveTransactionType.Deduction, cancellationToken);
-        if (!deducted)
+        var transactions = await context.EmployeeLeaveTransactions
+            .Where(t => t.EmployeeId == request.EmployeeId && t.ReferenceId == request.Id && t.ReferenceType == ReferenceType)
+            .Select(t => t.TransactionType)
+            .ToListAsync(cancellationToken);
+        var deductions = transactions.Count(t => t == LeaveTransactionType.Deduction);
+        var credits = transactions.Count(t => t == LeaveTransactionType.Credit);
+        if (deductions <= credits)
             return;
 
         var balance = await context.EmployeeLeaveBalances
@@ -85,8 +100,7 @@ public sealed class VacationRequestHandler(ApplicationDbContext context) : IRequ
             return;
 
         balance.UsedDays = Math.Max(0, balance.UsedDays - detail.TotalDays);
-        context.EmployeeLeaveTransactions.Add(Transaction(balance, request.Id, LeaveTransactionType.Credit,
-            detail.TotalDays, $"Balance restored - request rejected: {request.Title}"));
+        context.EmployeeLeaveTransactions.Add(Transaction(balance, request.Id, LeaveTransactionType.Credit, detail.TotalDays, notes));
     }
 
     private static void SetHrFields(ApprovalDecision decision)

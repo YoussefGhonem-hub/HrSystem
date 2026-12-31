@@ -42,4 +42,11 @@ public interface IRequestTypeHandler
 
     /// <summary>HR rejected the request.</summary>
     Task OnHrRejectedAsync(ApprovalDecision decision, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// HR cancels a request that was already approved (REQ-04): undo what the approval did.
+    /// An error refuses the cancellation (the approval did something a cancel cannot undo) and nothing is saved.
+    /// </summary>
+    Task<Error?> OnApprovedRequestCancelledAsync(EmployeeRequest request, CancellationToken cancellationToken)
+        => Task.FromResult<Error?>(null);
 }

@@ -46,6 +46,20 @@ public sealed class AuthHardeningTests
     }
 
     [Fact]
+    public async Task Simultaneous_Logins_After_A_Failure_All_Succeed()
+    {
+        // Found by Playwright: after one wrong password, two logins of the same user at once both reset the failure
+        // count through UserManager; the loser hit the concurrency stamp and the login answered 500.
+        var shared = await _sql.WorldAsync();
+        var user = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        (await shared.Api.LoginAsync(user.Username, "Wrong-Passw0rd!")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var logins = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => shared.Api.LoginAsync(user.Username, user.Password)));
+
+        logins.Select(r => r.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Login_Rate_Limited_429()
     {
         var shared = await _sql.WorldAsync();

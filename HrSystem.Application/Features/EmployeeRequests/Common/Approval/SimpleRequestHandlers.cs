@@ -1,5 +1,6 @@
 using ErrorOr;
 using HrSystem.Domain.Entities.Payroll;
+using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Common.Approval;
@@ -50,8 +51,7 @@ public sealed class PersonalRequestHandler(ApplicationDbContext context) : IRequ
     {
         var request = decision.Request;
         var command = decision.Command;
-        var typeName = request.PersonalDetail?.PersonalType?.NameEn ?? "";
-        if (!typeName.Contains("Loan", StringComparison.OrdinalIgnoreCase)
+        if (!IsLoan(request)
             || command.LoanAmount is not { } amount || command.LoanInstallmentMonths is not { } months)
             return Task.FromResult<Error?>(null);
 
@@ -81,4 +81,13 @@ public sealed class PersonalRequestHandler(ApplicationDbContext context) : IRequ
         });
         return Task.FromResult<Error?>(null);
     }
+
+    /// <summary>The loan an approval created is settled in payroll, not by cancelling the request.</summary>
+    public Task<Error?> OnApprovedRequestCancelledAsync(EmployeeRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult<Error?>(IsLoan(request)
+            ? Error.Validation("Request.LoanCannotBeCancelled", "An approved loan request cannot be cancelled. Settle the loan from payroll.")
+            : null);
+
+    private static bool IsLoan(EmployeeRequest request) =>
+        (request.PersonalDetail?.PersonalType?.NameEn ?? "").Contains("Loan", StringComparison.OrdinalIgnoreCase);
 }

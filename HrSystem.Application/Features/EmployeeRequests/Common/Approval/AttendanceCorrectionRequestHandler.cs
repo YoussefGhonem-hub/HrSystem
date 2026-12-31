@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Domain.Entities.Requests;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Constants;
@@ -11,6 +12,11 @@ namespace HrSystem.Application.Features.EmployeeRequests.Common.Approval;
 public sealed class AttendanceCorrectionRequestHandler(ApplicationDbContext context) : IRequestTypeHandler
 {
     public string Code => "AttendanceCorrection";
+
+    /// <summary>The approval already rewrote the day's attendance; HR corrects that record directly instead.</summary>
+    public Task<Error?> OnApprovedRequestCancelledAsync(EmployeeRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult<Error?>(Error.Validation("Request.AttendanceCorrectionCannotBeCancelled",
+            "An approved attendance correction cannot be cancelled. Edit the attendance record instead."));
 
     public async Task<Error?> OnApprovedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
     {

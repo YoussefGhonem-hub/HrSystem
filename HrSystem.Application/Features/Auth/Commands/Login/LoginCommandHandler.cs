@@ -60,18 +60,20 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
         if (lockedOut)
             return AuthErrors.LockedOut;
 
-        if (await _userManager.GetAccessFailedCountAsync(user) > 0)
-            await _userManager.ResetAccessFailedCountAsync(user);
+        // Two logins of the same user at once (web and mobile) must not collide on the Identity concurrency stamp:
+        // a failed UserManager update leaves the tracked user dirty and the refresh-token save then throws (500).
+        // The failed-attempt reset and the last login are written straight to the row instead.
+        var loginTime = DateTimeOffset.UtcNow;
+        await _context.Users
+            .Where(u => u.Id == user.Id)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(u => u.AccessFailedCount, 0)
+                .SetProperty(u => u.LastLogin, loginTime), cancellationToken);
 
         var session = await _sessions.IssueAsync(user, cancellationToken);
         var roles = session.Claims.Roles;
         var branchId = session.Claims.BranchId;
         var employeeId = session.Claims.EmployeeId;
-
-        // Best-effort update of last successful login timestamp
-        var loginTime = DateTimeOffset.UtcNow;
-        user.LastLogin = loginTime;
-        await _userManager.UpdateAsync(user);
 
         // D-02: the request types the organization enabled, with its own sub-types.
         var branchRequestAccess = branchId.HasValue

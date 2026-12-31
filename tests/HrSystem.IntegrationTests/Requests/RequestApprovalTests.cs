@@ -15,6 +15,7 @@ namespace HrSystem.IntegrationTests.Requests;
 /// <summary>
 /// REQ-01 / REQ-02 / DEAD-12: one approval endpoint for every request type. The step follows from the request's
 /// status and the caller; each type's side effects run in its IRequestTypeHandler.
+/// DEAD-02 / REQ-04: cancel, by the owner before the final approval and by HR after it.
 /// </summary>
 [Collection(SqlServerCollection.Name)]
 public sealed class RequestApprovalTests
@@ -177,6 +178,110 @@ public sealed class RequestApprovalTests
         loan.MonthlyDeduction.Should().Be(100m);
         loan.TenantId.Should().Be(shared.World.A.OrganizationId);
     }
+
+    [Fact]
+    public async Task Owner_Cancels_A_Pending_Request_And_ProcessedBy_Is_The_User()
+    {
+        var shared = await _sql.WorldAsync();
+        var owner = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        var requestId = await SeedOvertimeAsync(shared, owner.EmployeeId!.Value);
+
+        var response = await (await shared.Api.AsAsync(owner))
+            .PostAsJsonAsync($"api/EmployeeRequests/{requestId}/cancel", new { reason = "Plans changed" });
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+
+        var request = await LoadAsync(shared, requestId);
+        request.Status.Should().Be(EmployeeRequestStatus.Cancelled);
+        request.RejectionReason.Should().Be("Plans changed");
+        request.ProcessedBy.Should().Be(owner.UserId, "REQ-01: ProcessedBy references AspNetUsers");
+
+        // Already cancelled: nothing more to cancel.
+        (await (await shared.Api.AsAsync(owner)).PostAsync($"api/EmployeeRequests/{requestId}/cancel", null))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Only_The_Owner_Cancels_Before_Approval()
+    {
+        var shared = await _sql.WorldAsync();
+        var owner = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        var coworker = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        var requestId = await SeedOvertimeAsync(shared, owner.EmployeeId!.Value);
+
+        (await (await shared.Api.AsAsync(coworker)).PostAsync($"api/EmployeeRequests/{requestId}/cancel", null))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound, "a coworker cannot even see the request");
+        var hr = await (await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager)))
+            .PostAsync($"api/EmployeeRequests/{requestId}/cancel", null);
+        hr.StatusCode.Should().Be(HttpStatusCode.Forbidden, "HR rejects a pending request instead of cancelling it");
+        (await LoadAsync(shared, requestId)).Status.Should().Be(EmployeeRequestStatus.Pending);
+    }
+
+    [Fact]
+    public async Task HR_Cancels_An_Approved_Vacation_And_The_Days_Come_Back()
+    {
+        var shared = await _sql.WorldAsync();
+        var owner = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        var hrUser = shared.World.A.User(RoleNames.HRManager);
+        var hr = await shared.Api.AsAsync(hrUser);
+        var day = NextWorkday(50);
+        var annual = await QueryAsync(shared, db => db.VacationTypes.IgnoreQueryFilters()
+            .Where(t => t.TenantId == shared.World.A.OrganizationId && t.NameEn == "Annual Leave").Select(t => t.Id).SingleAsync());
+        (await hr.PostAsJsonAsync($"api/LeaveBalances/{owner.EmployeeId}", new
+        {
+            year = day.Year,
+            allocations = new[] { new { vacationTypeId = annual, allocatedDays = 10m } }
+        })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var ownerClient = await shared.Api.AsAsync(owner);
+        var submit = await ownerClient.PostAsync("api/EmployeeRequests/vacation", new MultipartFormDataContent
+        {
+            { new StringContent("Vacation to cancel"), "Title" },
+            { new StringContent(day.ToString("yyyy-MM-dd")), "StartDate" },
+            { new StringContent(day.ToString("yyyy-MM-dd")), "EndDate" },
+            { new StringContent(annual.ToString()), "VacationTypeId" },
+            { new StringContent("1"), "TotalDays" }
+        });
+        submit.StatusCode.Should().Be(HttpStatusCode.OK, await submit.Content.ReadAsStringAsync());
+        var requestId = await QueryAsync(shared, db => db.EmployeeRequests.IgnoreQueryFilters()
+            .Where(r => r.EmployeeId == owner.EmployeeId && r.Title == "Vacation to cancel").Select(r => r.Id).SingleAsync());
+        (await hr.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval", new { isApproved = true }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await UsedDaysAsync(shared, owner.EmployeeId!.Value, annual, day.Year)).Should().Be(1m);
+
+        // Approved: the owner can no longer cancel; HR can, and the deduction is credited back.
+        (await ownerClient.PostAsync($"api/EmployeeRequests/{requestId}/cancel", null))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var cancel = await hr.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/cancel", new { reason = "Business need" });
+        cancel.StatusCode.Should().Be(HttpStatusCode.OK, await cancel.Content.ReadAsStringAsync());
+
+        var request = await LoadAsync(shared, requestId);
+        request.Status.Should().Be(EmployeeRequestStatus.Cancelled);
+        request.ProcessedBy.Should().Be(hrUser.UserId);
+        (await UsedDaysAsync(shared, owner.EmployeeId!.Value, annual, day.Year)).Should().Be(0m);
+        (await QueryAsync(shared, db => db.EmployeeLeaveTransactions.IgnoreQueryFilters()
+            .CountAsync(t => t.ReferenceId == requestId && t.TransactionType == LeaveTransactionType.Credit)))
+            .Should().Be(1);
+    }
+
+    [Fact]
+    public async Task An_Approved_Loan_Cannot_Be_Cancelled()
+    {
+        var shared = await _sql.WorldAsync();
+        var owner = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        var requestId = await SeedLoanAsync(shared, owner.EmployeeId!.Value);
+        var hr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
+        (await hr.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval",
+            new { isApproved = true, loanAmount = 600m, loanInstallmentMonths = 6 })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var cancel = await hr.PostAsync($"api/EmployeeRequests/{requestId}/cancel", null);
+        cancel.StatusCode.Should().Be(HttpStatusCode.BadRequest, await cancel.Content.ReadAsStringAsync());
+        (await LoadAsync(shared, requestId)).Status.Should().Be(EmployeeRequestStatus.Approved);
+    }
+
+    private static Task<decimal> UsedDaysAsync(SharedWorld shared, Guid employeeId, Guid vacationTypeId, int year) =>
+        QueryAsync(shared, db => db.EmployeeLeaveBalances.IgnoreQueryFilters()
+            .Where(b => b.EmployeeId == employeeId && b.VacationTypeId == vacationTypeId && b.Year == year)
+            .Select(b => b.UsedDays).SingleAsync());
 
     private static async Task<(TestUser Dm, TestUser Owner)> TeamAsync(SharedWorld shared)
     {
