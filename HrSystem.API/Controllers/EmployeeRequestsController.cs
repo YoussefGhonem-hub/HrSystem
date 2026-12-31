@@ -1,23 +1,16 @@
 using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
-using HrSystem.Application.Features.EmployeeRequests.Commands.ApprovePermissionRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.ApproveRequest;
-using HrSystem.Application.Features.EmployeeRequests.Commands.ApproveVacationRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateEmployeeRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreatePermissionRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateTrainingRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateVacationRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.UpsertBranchRequestSettings;
-using HrSystem.Application.Features.EmployeeRequests.Commands.Training;
-using HrSystem.Application.Features.EmployeeRequests.Commands.Miscellaneous;
-using HrSystem.Application.Features.EmployeeRequests.Commands.Personal;
-using HrSystem.Application.Features.EmployeeRequests.Commands.Feedback;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateMiscellaneousRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreatePersonalRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateFeedbackRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateOvertimeRequest;
-using HrSystem.Application.Features.EmployeeRequests.Commands.Overtime;
 using HrSystem.Application.Features.EmployeeRequests.Queries.GetBranchAvailableRequests;
 using HrSystem.Application.Features.EmployeeRequests.Queries.GetEmployeeRequests;
 using HrSystem.Application.Features.EmployeeRequests.Queries.GetMyDashboardRequests;
@@ -154,29 +147,27 @@ public class EmployeeRequestsController : APIBaseController
     }
 
     /// <summary>
-    /// Manager approves or rejects any employee request.
-    /// The request type is auto-detected. Request must be in Pending status.
+    /// REQ-01 / REQ-02: the single approval endpoint for every request type. The step (manager or HR) follows from the
+    /// request's status and the caller (direct manager, HR of the branch, organization admin); each type's side effects
+    /// (leave deduction, loan, attendance correction, overtime approval) run in its IRequestTypeHandler.
     /// </summary>
+    [HttpPost("{requestId:guid}/approval")]
+    [Authorize(Policy = Policies.TenantStaff)]
+    public Task<IActionResult> ApproveRequest(Guid requestId, [FromBody] ApprovalDto approval) => DecideAsync(requestId, approval);
+
+    /// <summary>Same as POST {requestId}/approval; kept for installed mobile apps (remove after the M3 release).</summary>
     [HttpPost("{requestId:guid}/manager-approval")]
     [Authorize(Policy = Policies.RequestManagerApprovers)]
-    public async Task<IActionResult> ManagerApproveRequest(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveRequestCommand(requestId, approval.IsApproved, approval.Comments);
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
+    public Task<IActionResult> ManagerApproveRequest(Guid requestId, [FromBody] ApprovalDto approval)
+        => DecideAsync(requestId, approval);
 
-    /// <summary>
-    /// HR approves or rejects any employee request (after manager approval).
-    /// The request type is auto-detected. Request must be in ManagerApproved status.
-    /// </summary>
+    /// <summary>Same as POST {requestId}/approval; kept for installed mobile apps (remove after the M3 release).</summary>
     [HttpPost("{requestId:guid}/hr-approval")]
     [Authorize(Policy = Policies.RequestHrApprovers)]
-    public async Task<IActionResult> HRApproveRequest(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
+    public Task<IActionResult> HRApproveRequest(Guid requestId, [FromBody] ApprovalDto approval)
+        => DecideAsync(requestId, approval);
+
+    private async Task<IActionResult> DecideAsync(Guid requestId, ApprovalDto approval)
     {
         var command = new ApproveRequestCommand(
             requestId,
@@ -529,45 +520,6 @@ public class EmployeeRequestsController : APIBaseController
         return result.Match(Ok, Problem);
     }
 
-    /// <summary>
-    /// Manager approves or rejects a vacation request.
-    /// </summary>
-    [HttpPost("vacation/{requestId:guid}/manager-approval")]
-    [Authorize(Policy = Policies.RequestManagerApprovers)]
-    public async Task<IActionResult> ManagerApproveVacation(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveVacationRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.Manager);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// HR approves or rejects a vacation request (after manager approval).
-    /// Also updates employee's leave balance when approved.
-    /// </summary>
-    [HttpPost("vacation/{requestId:guid}/hr-approval")]
-    [Authorize(Policy = Policies.RequestHrApprovers)]
-    public async Task<IActionResult> HRApproveVacation(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveVacationRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.HR);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
     #region Vacation Requests - Role-Based Endpoints
 
     /// <summary>
@@ -836,45 +788,6 @@ public class EmployeeRequestsController : APIBaseController
         return result.Match(Ok, Problem);
     }
 
-    /// <summary>
-    /// Manager approves or rejects a permission request.
-    /// </summary>
-    [HttpPost("permission/{requestId:guid}/manager-approval")]
-    [Authorize(Policy = Policies.RequestManagerApprovers)]
-    public async Task<IActionResult> ManagerApprovePermission(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApprovePermissionRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.Manager);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// HR approves or rejects a permission request (after manager approval).
-    /// May update employee's leave balance if the permission type deducts from leave.
-    /// </summary>
-    [HttpPost("permission/{requestId:guid}/hr-approval")]
-    [Authorize(Policy = Policies.RequestHrApprovers)]
-    public async Task<IActionResult> HRApprovePermission(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApprovePermissionRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.HR);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
     #endregion
 
     #region Training Requests - Role-Based Endpoints
@@ -975,44 +888,6 @@ public class EmployeeRequestsController : APIBaseController
         [FromQuery] int pendingPageSize = 10)
     {
         var result = await _mediator.Send(new GetManagerTrainingOverviewQuery(myPageNumber, myPageSize, pendingPageNumber, pendingPageSize));
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// Manager approves or rejects a training request
-    /// </summary>
-    [HttpPost("training/{requestId:guid}/manager-approval")]
-    [Authorize(Policy = Policies.RequestManagerApprovers)]
-    public async Task<IActionResult> ManagerApproveTraining(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveTrainingRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.Manager);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// HR approves or rejects a training request
-    /// </summary>
-    [HttpPost("training/{requestId:guid}/hr-approval")]
-    [Authorize(Policy = Policies.RequestHrApprovers)]
-    public async Task<IActionResult> HRApproveTraining(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveTrainingRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.HR);
-
-        var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
     }
 
@@ -1147,44 +1022,6 @@ public class EmployeeRequestsController : APIBaseController
         [FromQuery] int pendingPageSize = 10)
     {
         var result = await _mediator.Send(new GetManagerMiscellaneousOverviewQuery(myPageNumber, myPageSize, pendingPageNumber, pendingPageSize));
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// Manager approves or rejects a miscellaneous request
-    /// </summary>
-    [HttpPost("miscellaneous/{requestId:guid}/manager-approval")]
-    [Authorize(Policy = Policies.RequestManagerApprovers)]
-    public async Task<IActionResult> ManagerApproveMiscellaneous(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveMiscellaneousRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.Manager);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// HR approves or rejects a miscellaneous request
-    /// </summary>
-    [HttpPost("miscellaneous/{requestId:guid}/hr-approval")]
-    [Authorize(Policy = Policies.RequestHrApprovers)]
-    public async Task<IActionResult> HRApproveMiscellaneous(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveMiscellaneousRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.HR);
-
-        var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
     }
 
@@ -1323,44 +1160,6 @@ public class EmployeeRequestsController : APIBaseController
         return result.Match(Ok, Problem);
     }
 
-    /// <summary>
-    /// Manager approves or rejects a personal request
-    /// </summary>
-    [HttpPost("personal/{requestId:guid}/manager-approval")]
-    [Authorize(Policy = Policies.RequestManagerApprovers)]
-    public async Task<IActionResult> ManagerApprovePersonal(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApprovePersonalRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.Manager);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// HR approves or rejects a personal request
-    /// </summary>
-    [HttpPost("personal/{requestId:guid}/hr-approval")]
-    [Authorize(Policy = Policies.RequestHrApprovers)]
-    public async Task<IActionResult> HRApprovePersonal(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApprovePersonalRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.HR);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
     #endregion
 
     #region Feedback Requests - Role-Based Endpoints
@@ -1493,44 +1292,6 @@ public class EmployeeRequestsController : APIBaseController
         [FromQuery] int pendingPageSize = 10)
     {
         var result = await _mediator.Send(new GetManagerFeedbackOverviewQuery(myPageNumber, myPageSize, pendingPageNumber, pendingPageSize));
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// Manager approves or rejects a feedback request
-    /// </summary>
-    [HttpPost("feedback/{requestId:guid}/manager-approval")]
-    [Authorize(Policy = Policies.RequestManagerApprovers)]
-    public async Task<IActionResult> ManagerApproveFeedback(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveFeedbackRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.Manager);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// HR approves or rejects a feedback request
-    /// </summary>
-    [HttpPost("feedback/{requestId:guid}/hr-approval")]
-    [Authorize(Policy = Policies.RequestHrApprovers)]
-    public async Task<IActionResult> HRApproveFeedback(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveFeedbackRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.HR);
-
-        var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
     }
 
@@ -1673,45 +1434,6 @@ public class EmployeeRequestsController : APIBaseController
         [FromQuery] int pendingPageSize = 10)
     {
         var result = await _mediator.Send(new GetManagerOvertimeOverviewQuery(myPageNumber, myPageSize, pendingPageNumber, pendingPageSize));
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// Manager approves or rejects an overtime request
-    /// </summary>
-    [HttpPost("overtime/{requestId:guid}/manager-approval")]
-    [Authorize(Policy = Policies.RequestManagerApprovers)]
-    public async Task<IActionResult> ManagerApproveOvertime(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveOvertimeRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.Manager);
-
-        var result = await _mediator.Send(command);
-        return result.Match(Ok, Problem);
-    }
-
-    /// <summary>
-    /// HR approves or rejects an overtime request (after manager approval).
-    /// Updates overtime detail with approval metadata.
-    /// </summary>
-    [HttpPost("overtime/{requestId:guid}/hr-approval")]
-    [Authorize(Policy = Policies.RequestHrApprovers)]
-    public async Task<IActionResult> HRApproveOvertime(
-        Guid requestId,
-        [FromBody] ApprovalDto approval)
-    {
-        var command = new ApproveOvertimeRequestCommand(
-            requestId,
-            approval.IsApproved,
-            approval.Comments,
-            ApprovalLevel.HR);
-
-        var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);
     }
 

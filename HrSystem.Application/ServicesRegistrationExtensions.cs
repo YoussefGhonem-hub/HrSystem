@@ -26,6 +26,13 @@ public static class ServicesRegistrationExtensions
         services.AddScoped<Features.Employees.Common.IEmployeeStatusService, Features.Employees.Common.EmployeeStatusService>();
         services.AddScoped<Features.Users.Common.IUserAccountService, Features.Users.Common.UserAccountService>();
 
+        // REQ-01 / REQ-02: side effects of each request type in the single approval workflow.
+        services.AddScoped<Features.EmployeeRequests.Common.Approval.IRequestTypeHandler, Features.EmployeeRequests.Common.Approval.VacationRequestHandler>();
+        services.AddScoped<Features.EmployeeRequests.Common.Approval.IRequestTypeHandler, Features.EmployeeRequests.Common.Approval.PermissionRequestHandler>();
+        services.AddScoped<Features.EmployeeRequests.Common.Approval.IRequestTypeHandler, Features.EmployeeRequests.Common.Approval.OvertimeRequestHandler>();
+        services.AddScoped<Features.EmployeeRequests.Common.Approval.IRequestTypeHandler, Features.EmployeeRequests.Common.Approval.PersonalRequestHandler>();
+        services.AddScoped<Features.EmployeeRequests.Common.Approval.IRequestTypeHandler, Features.EmployeeRequests.Common.Approval.AttendanceCorrectionRequestHandler>();
+
 
         return services;
     }

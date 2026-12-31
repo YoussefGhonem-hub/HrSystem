@@ -1,0 +1,101 @@
+using ErrorOr;
+using HrSystem.Domain.Enums;
+using HrSystem.Infrustructure.Persistence;
+using HrSystem.Shared.Constants;
+using HrSystem.Shared.CurrentUser;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrSystem.Application.Features.EmployeeRequests.Common.Approval;
+
+/// <summary>Attendance correction: HR approval writes the corrected check-in or check-out on the day's attendance.</summary>
+public sealed class AttendanceCorrectionRequestHandler(ApplicationDbContext context) : IRequestTypeHandler
+{
+    public string Code => "AttendanceCorrection";
+
+    public async Task<Error?> OnApprovedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
+    {
+        var request = decision.Request;
+        if (string.IsNullOrWhiteSpace(request.Description))
+            return Error.Validation("AttendanceCorrection.MissingData", "Attendance correction details are missing.");
+
+        if (!TryRead(request.Description, "AttendanceCorrectionTypeId", out var typeRaw) || !Guid.TryParse(typeRaw, out var typeId))
+            return Error.Validation("AttendanceCorrection.InvalidType", "Attendance correction type is invalid or missing.");
+
+        if (!TryRead(request.Description, "AttendanceDate", out var dateRaw) || !DateTime.TryParse(dateRaw, out var date))
+            return Error.Validation("AttendanceCorrection.InvalidDate", "Attendance correction date is invalid or missing.");
+
+        if (!TryRead(request.Description, "CorrectedTime", out var timeRaw) || !TimeSpan.TryParse(timeRaw, out var time))
+            return Error.Validation("AttendanceCorrection.InvalidTime", "Attendance correction time is invalid or missing.");
+
+        var type = await context.AttendanceCorrectionTypes.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == typeId && !t.IsDeleted, cancellationToken);
+        if (type is null)
+            return Error.Validation("AttendanceCorrection.InvalidType", "Attendance correction type was not found.");
+
+        var typeText = $"{type.NameEn} {type.NameAr}".ToLower();
+        var checkIn = typeText.Contains("check-in") || typeText.Contains("check in") || typeText.Contains("حضور");
+        var checkOut = typeText.Contains("check-out") || typeText.Contains("check out") || typeText.Contains("انصراف");
+        if (!checkIn && !checkOut)
+            return Error.Validation("AttendanceCorrection.UnsupportedType", "Attendance correction type must target check-in or check-out.");
+
+        var day = date.Date;
+        var attendance = await context.Attendances.FirstOrDefaultAsync(a =>
+            !a.IsDeleted && !a.IsConfigurationRecord && a.EmployeeId == request.EmployeeId && a.Date == day, cancellationToken);
+
+        if (attendance is null)
+        {
+            attendance = new HrSystem.Domain.Entities.Attendance.Attendance
+            {
+                EmployeeId = request.EmployeeId,
+                Date = day,
+                StatusId = AttendanceStatusIds.Present,
+                BranchId = request.BranchId,
+                TenantId = request.TenantId
+            };
+            attendance.MarkAsCreated(CurrentUser.Id ?? Guid.Empty);
+            context.Attendances.Add(attendance);
+        }
+
+        if (checkIn)
+        {
+            attendance.CheckInTime = time;
+            attendance.CheckInMethod = AttendanceMethod.Manual;
+        }
+
+        if (checkOut)
+        {
+            attendance.CheckOutTime = time;
+            attendance.CheckOutMethod = AttendanceMethod.Manual;
+        }
+
+        if (attendance.CheckInTime.HasValue && attendance.CheckOutTime.HasValue)
+        {
+            if (attendance.CheckOutTime.Value < attendance.CheckInTime.Value)
+                return Error.Validation("AttendanceCorrection.InvalidRange", "Check-out time cannot be earlier than check-in time.");
+
+            attendance.WorkedHours = attendance.CheckOutTime.Value - attendance.CheckInTime.Value;
+        }
+
+        attendance.StatusId = AttendanceStatusIds.Present;
+        attendance.MarkAsModified(CurrentUser.Id ?? Guid.Empty);
+        return null;
+    }
+
+    /// <summary>Reads "Key: value" from the request description, where the correction is stored.</summary>
+    internal static bool TryRead(string description, string key, out string value)
+    {
+        value = string.Empty;
+        var prefix = key + ":";
+        foreach (var raw in description.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = raw.Trim();
+            if (!line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            value = line[prefix.Length..].Trim();
+            return !string.IsNullOrWhiteSpace(value);
+        }
+
+        return false;
+    }
+}

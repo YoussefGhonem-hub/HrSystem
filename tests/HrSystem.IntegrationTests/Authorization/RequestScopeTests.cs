@@ -56,8 +56,8 @@ public sealed class RequestScopeTests
         var generic = await client.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/hr-approval", new { isApproved = true });
         generic.StatusCode.Should().Be(HttpStatusCode.Forbidden, await generic.Content.ReadAsStringAsync());
 
-        var typed = await client.PostAsJsonAsync($"api/EmployeeRequests/feedback/{requestId}/manager-approval", new { isApproved = true });
-        typed.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var unified = await client.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval", new { isApproved = true });
+        unified.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Another HR manager of the branch may.
         var other = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
@@ -74,11 +74,11 @@ public sealed class RequestScopeTests
         var strangerDm = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.DepartmentManager);
 
         var refused = await (await shared.Api.AsAsync(strangerDm))
-            .PostAsJsonAsync($"api/EmployeeRequests/feedback/{requestId}/manager-approval", new { isApproved = true });
+            .PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval", new { isApproved = true });
         refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         var accepted = await (await shared.Api.AsAsync(dm))
-            .PostAsJsonAsync($"api/EmployeeRequests/feedback/{requestId}/manager-approval", new { isApproved = true });
+            .PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval", new { isApproved = true });
         accepted.StatusCode.Should().Be(HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync());
     }
 

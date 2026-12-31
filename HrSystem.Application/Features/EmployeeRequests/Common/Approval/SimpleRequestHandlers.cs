@@ -1,0 +1,84 @@
+using ErrorOr;
+using HrSystem.Domain.Entities.Payroll;
+using HrSystem.Infrustructure.Persistence;
+
+namespace HrSystem.Application.Features.EmployeeRequests.Common.Approval;
+
+/// <summary>Permission: the manager's decision on the detail.</summary>
+public sealed class PermissionRequestHandler : IRequestTypeHandler
+{
+    public string Code => "Permission";
+
+    public void OnManagerDecision(ApprovalDecision decision)
+    {
+        if (decision.Request.PermissionDetail is not { } detail)
+            return;
+
+        detail.ManagerApprovalDate = DateTime.UtcNow;
+        detail.ManagerComments = decision.Comments;
+        detail.ManagerId = decision.ApproverEmployeeId;
+    }
+}
+
+/// <summary>PAY-21: overtime records who approved it and when; the hours paid are the request's.</summary>
+public sealed class OvertimeRequestHandler : IRequestTypeHandler
+{
+    public string Code => "OverTime";
+
+    public Task<Error?> OnApprovedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
+    {
+        if (decision.Request.OvertimeDetail is { } detail)
+        {
+            detail.ApprovedBy = decision.ApproverUserId;
+            detail.ApprovedDate = DateTime.UtcNow;
+            detail.ApprovalNotes = decision.Comments;
+        }
+
+        return Task.FromResult<Error?>(null);
+    }
+}
+
+/// <summary>
+/// Personal: when the sub-type is a loan and HR sends the loan terms, HR approval creates the Loan (REQ-11).
+/// Without loan terms the request is approved without a loan.
+/// </summary>
+public sealed class PersonalRequestHandler(ApplicationDbContext context) : IRequestTypeHandler
+{
+    public string Code => "Personal";
+
+    public Task<Error?> OnApprovedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
+    {
+        var request = decision.Request;
+        var command = decision.Command;
+        var typeName = request.PersonalDetail?.PersonalType?.NameEn ?? "";
+        if (!typeName.Contains("Loan", StringComparison.OrdinalIgnoreCase)
+            || command.LoanAmount is not { } amount || command.LoanInstallmentMonths is not { } months)
+            return Task.FromResult<Error?>(null);
+
+        // REQ-23: validate before dividing.
+        if (amount <= 0)
+            return Task.FromResult<Error?>(Error.Validation("Loan.InvalidAmount", "Loan amount must be greater than zero."));
+        if (months <= 0)
+            return Task.FromResult<Error?>(Error.Validation("Loan.InvalidInstallments", "Installment months must be greater than zero."));
+        if (command.LoanMonthlyDeduction is <= 0)
+            return Task.FromResult<Error?>(Error.Validation("Loan.InvalidDeduction", "Monthly deduction must be greater than zero."));
+
+        var startDate = command.LoanStartDate ?? DateTime.UtcNow;
+        context.Loans.Add(new Loan
+        {
+            EmployeeId = request.EmployeeId,
+            LoanName = request.Title,
+            TotalAmount = amount,
+            RemainingAmount = amount,
+            MonthlyDeduction = command.LoanMonthlyDeduction ?? Math.Round(amount / months, 2),
+            InstallmentMonths = months,
+            StartDate = startDate,
+            EndDate = startDate.AddMonths(months),
+            IsActive = true,
+            Notes = $"Auto-created from request: {request.Title}",
+            TenantId = request.TenantId,
+            BranchId = request.BranchId
+        });
+        return Task.FromResult<Error?>(null);
+    }
+}

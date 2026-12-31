@@ -71,6 +71,7 @@ public sealed class AuthorizationMatrixTests
         (@" api/EmployeeAssets", Policies.HrStaff),
 
         // Requests: submit and own requests S; manager approval OA / HRM (B) / DM (D); HR approval OA / HRM / HRS (B).
+        (@"^POST api/EmployeeRequests/\{requestId:guid\}/approval$", Policies.TenantStaff), // REQ-01: one approval endpoint
         (@"/hr-approval$", Policies.RequestHrApprovers),
         (@"^GET api/EmployeeRequests/[a-z-]+/hr/(requests|summary)$", Policies.RequestHrApprovers),
         (@"/manager-approval$", Policies.RequestManagerApprovers),

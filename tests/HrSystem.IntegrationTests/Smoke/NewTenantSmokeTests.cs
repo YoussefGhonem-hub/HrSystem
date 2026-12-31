@@ -128,11 +128,9 @@ public sealed class NewTenantSmokeTests
         }), "vacation request");
         var requestId = Id(vacation);
 
-        // The employee has no direct manager, so HR takes the manager step too.
-        await ExpectSuccessAsync(await hr.PostAsJsonAsync($"api/EmployeeRequests/vacation/{requestId}/manager-approval",
-            new { isApproved = true, comments = "Manager step" }), "manager approval");
-        await ExpectSuccessAsync(await hr.PostAsJsonAsync($"api/EmployeeRequests/vacation/{requestId}/hr-approval",
-            new { isApproved = true, comments = "Approved" }), "HR approval");
+        // The employee has no direct manager, so one HR approval covers the manager step too.
+        await ExpectSuccessAsync(await hr.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval",
+            new { isApproved = true, comments = "Approved" }), "approval");
 
         // 5) Attendance. A new branch allows FaceId only (ORG-02 defaults), so HR enables manual entry first.
         await ExpectSuccessAsync(await hr.PutAsJsonAsync($"api/Attendance/branches/{branchId}/settings", new

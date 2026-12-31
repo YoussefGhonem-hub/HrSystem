@@ -1,6 +1,6 @@
 using ErrorOr;
 using HrSystem.Application.Common.Security;
-using HrSystem.Application.Features.EmployeeRequests.Commands.ApproveVacationRequest;
+using HrSystem.Application.Features.EmployeeRequests.Common.Approval;
 using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.CurrentUser;
