@@ -4,6 +4,7 @@ using HrSystem.IntegrationTests.Infrastructure;
 using HrSystem.Shared.Constants;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HrSystem.IntegrationTests.E2E;
@@ -39,6 +40,7 @@ public sealed class E2ESeedTests
         (TestUser User, string Code) editTarget;
         (TestUser User, string Name, TestUser Manager) managed;
         (TestUser User, string Name, string Code) attendanceSelf, attendanceBlocked, attendanceQuick;
+        (TestUser User, string Name, string Code) payrollEmployee, settlementEmployee;
         await using (var factory = new HrApiFactory(connectionString, "Testing", seedDemoFlag: false))
         {
             factory.Start();
@@ -66,6 +68,14 @@ public sealed class E2ESeedTests
             attendanceSelf = await AddNamedEmployeeAsync(factory, world.A);
             attendanceBlocked = await AddNamedEmployeeAsync(factory, world.A);
             attendanceQuick = await AddNamedEmployeeAsync(factory, world.A);
+
+            // P7: A / branch 1 in Egypt with a monthly calendar cycle; one employee paid by bank transfer
+            // (payslip → PDF → paid → bank file) and one who leaves (final settlement).
+            await PreparePayrollAsync(factory, world.A);
+            payrollEmployee = await AddNamedEmployeeAsync(factory, world.A);
+            await AddSalaryAsync(factory, world.A, payrollEmployee.User.EmployeeId!.Value, 12_000m);
+            settlementEmployee = await AddNamedEmployeeAsync(factory, world.A);
+            await AddSalaryAsync(factory, world.A, settlementEmployee.User.EmployeeId!.Value, 10_000m);
         }
 
         SqlConnection.ClearAllPools();
@@ -103,8 +113,81 @@ public sealed class E2ESeedTests
                     self = Named(attendanceSelf),
                     blocked = Named(attendanceBlocked),
                     quick = Named(attendanceQuick)
+                },
+                payroll = new
+                {
+                    employee = PayrollNamed(payrollEmployee),
+                    settlement = PayrollNamed(settlementEmployee)
                 }
             }, new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    private static object PayrollNamed((TestUser User, string Name, string Code) e) => new
+    {
+        username = e.User.Username,
+        password = e.User.Password,
+        employeeId = e.User.EmployeeId,
+        employeeName = e.Name,
+        employeeCode = e.Code
+    };
+
+    /// <summary>P7: branch 1 of the tenant in Egypt (tax tables), a default work schedule and monthly payroll settings.</summary>
+    private static async Task PreparePayrollAsync(HrApiFactory factory, TestTenant tenant)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HrSystem.Infrustructure.Persistence.ApplicationDbContext>();
+        HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var branch = await db.Branches.IgnoreQueryFilters().SingleAsync(b => b.Id == tenant.Branch1.Id);
+            branch.CountryId = await db.Countries.IgnoreQueryFilters().Where(c => c.Code == "EG").Select(c => c.Id).SingleAsync();
+            if (!await db.BranchWorkSchedules.IgnoreQueryFilters().AnyAsync(s => s.BranchId == branch.Id))
+            {
+                db.BranchWorkSchedules.Add(new HrSystem.Domain.Entities.Organization.BranchWorkSchedule
+                {
+                    BranchId = branch.Id, TenantId = tenant.OrganizationId, StartTime = new TimeSpan(9, 0, 0), EndTime = new TimeSpan(17, 0, 0),
+                    MinimumFullDayHours = 6, MinimumHalfDayHours = 3, AbsentThresholdHours = 3, IsDefault = true, IsActive = true
+                });
+            }
+            if (!await db.OrganizationPayrollSettings.IgnoreQueryFilters().AnyAsync(s => s.TenantId == tenant.OrganizationId))
+            {
+                db.OrganizationPayrollSettings.Add(new HrSystem.Domain.Entities.Organization.OrganizationPayrollSettings
+                {
+                    TenantId = tenant.OrganizationId, CycleType = HrSystem.Domain.Enums.PayCycleType.MonthlyCalendar, DeductAbsence = false
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        finally
+        {
+            HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = false;
+        }
+    }
+
+    /// <summary>P7: an active employee hired in 2020 with a current salary paid by bank transfer.</summary>
+    private static async Task AddSalaryAsync(HrApiFactory factory, TestTenant tenant, Guid employeeId, decimal basic)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HrSystem.Infrustructure.Persistence.ApplicationDbContext>();
+        HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var employee = await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == employeeId);
+            employee.HiringDate = new DateTime(2020, 1, 1);
+            employee.StatusId = EmployeeStatusIds.Active;
+            employee.TerminationDate = null;
+            db.Salaries.Add(new HrSystem.Domain.Entities.Payroll.Salary
+            {
+                EmployeeId = employeeId, BasicSalary = basic, EffectiveDate = new DateTime(2020, 1, 1), IsCurrent = true,
+                Currency = "EGP", PaymentMethod = "BankTransfer", BankName = "E2E Bank", BankAccountNumber = "100200300",
+                TenantId = tenant.OrganizationId, BranchId = employee.BranchId
+            });
+            await db.SaveChangesAsync();
+        }
+        finally
+        {
+            HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = false;
         }
     }
 
