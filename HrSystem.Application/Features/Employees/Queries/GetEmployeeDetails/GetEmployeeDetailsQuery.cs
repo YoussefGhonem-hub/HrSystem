@@ -273,7 +273,7 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
             Notes = salary.Notes,
             OvertimeMultiplier = salary.OvertimeMultiplier,
             Allowances = activeAllowances
-                .Select(a => new PayrollAllowancePayload { NameAr = a.NameAr, NameEn = a.NameEn, Description = a.Description, IsTaxable = a.IsTaxable, IsSubjectToInsurance = a.IsSubjectToInsurance, Amount = a.Amount, IsPercentage = a.IsPercentage, PercentageValue = a.PercentageValue })
+                .Select(a => new PayrollAllowancePayload { NameAr = a.NameAr, NameEn = a.NameEn, Description = a.Description, IsTaxable = a.IsTaxable, IsSubjectToInsurance = a.IsSubjectToInsurance, IncludeInEndOfService = a.IncludeInEndOfService, Amount = a.Amount, IsPercentage = a.IsPercentage, PercentageValue = a.PercentageValue })
                 .ToList(),
             Deductions = activeDeductions
                 .Select(d => new PayrollDeductionPayload { NameAr = d.NameAr, NameEn = d.NameEn, Description = d.Description, IsRecurring = d.IsRecurring, Amount = d.Amount, IsPercentage = d.IsPercentage, PercentageValue = d.PercentageValue })

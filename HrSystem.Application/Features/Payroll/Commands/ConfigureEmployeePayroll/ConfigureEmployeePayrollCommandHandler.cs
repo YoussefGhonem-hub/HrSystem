@@ -197,6 +197,7 @@ public class ConfigureEmployeePayrollCommandHandler : IRequestHandler<ConfigureE
                     Description = a.Description,
                     IsTaxable = a.IsTaxable,
                     IsSubjectToInsurance = a.IsSubjectToInsurance,
+                    IncludeInEndOfService = a.IncludeInEndOfService,
                     Amount = a.Amount,
                     IsPercentage = a.IsPercentage,
                     PercentageValue = a.PercentageValue
@@ -254,6 +255,7 @@ public class ConfigureEmployeePayrollCommandHandler : IRequestHandler<ConfigureE
             allowance.Description = match.Description;
             allowance.IsTaxable = match.IsTaxable;
             allowance.IsSubjectToInsurance = match.IsSubjectToInsurance;
+            allowance.IncludeInEndOfService = match.IncludeInEndOfService;
             allowance.Amount = match.Amount ?? 0m;
             allowance.IsPercentage = match.IsPercentage;
             allowance.PercentageValue = match.IsPercentage ? match.PercentageValue : null;
@@ -270,6 +272,7 @@ public class ConfigureEmployeePayrollCommandHandler : IRequestHandler<ConfigureE
                 Description = remaining.Description,
                 IsTaxable = remaining.IsTaxable,
                 IsSubjectToInsurance = remaining.IsSubjectToInsurance,
+                IncludeInEndOfService = remaining.IncludeInEndOfService,
                 Amount = remaining.Amount ?? 0m,
                 IsPercentage = remaining.IsPercentage,
                 PercentageValue = remaining.IsPercentage ? remaining.PercentageValue : null,

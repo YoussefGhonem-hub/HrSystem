@@ -396,6 +396,7 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
                     Description = a.Description,
                     IsTaxable = a.IsTaxable,
                     IsSubjectToInsurance = a.IsSubjectToInsurance,
+                    IncludeInEndOfService = a.IncludeInEndOfService,
                     Amount = a.Amount ?? 0m,
                     IsPercentage = a.IsPercentage,
                     PercentageValue = a.PercentageValue

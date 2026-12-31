@@ -46,7 +46,7 @@ public static class SalaryVersioning
             var copy = new SalaryAllowance
             {
                 NameAr = a.NameAr, NameEn = a.NameEn, Description = a.Description, IsTaxable = a.IsTaxable,
-                IsSubjectToInsurance = a.IsSubjectToInsurance, Amount = a.Amount, IsPercentage = a.IsPercentage,
+                IsSubjectToInsurance = a.IsSubjectToInsurance, IncludeInEndOfService = a.IncludeInEndOfService, Amount = a.Amount, IsPercentage = a.IsPercentage,
                 PercentageValue = a.PercentageValue, TenantId = a.TenantId, BranchId = a.BranchId
             };
             copy.MarkAsCreated(userId);
