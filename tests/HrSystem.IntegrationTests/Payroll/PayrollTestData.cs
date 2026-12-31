@@ -101,18 +101,26 @@ internal static class PayrollTestData
     /// <summary>An Employee account linked to the payroll employee, for the employee's own salary views.</summary>
     internal static async Task<TestUser> EmployeeUserAsync(SharedWorld shared, PayrollOrg org)
     {
+        var user = await UserAsync(shared, org, RoleNames.Employee, org.EmployeeId);
+        await UpdateEmployeeAsync(shared, org, e => e.UserId = user.UserId);
+        return user;
+    }
+
+    /// <summary>A user of the payroll organization (an organization admin has no branch and no employee).</summary>
+    internal static async Task<TestUser> UserAsync(SharedWorld shared, PayrollOrg org, string role, Guid? employeeId = null)
+    {
         await using var scope = shared.Factory.Services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<HrSystem.Domain.Entities.Account.ApplicationUser>>();
-        var username = $"payroll.{org.EmployeeId:N}@test.local";
+        var username = $"payroll.{role.ToLowerInvariant()}.{Guid.NewGuid():N}@test.local";
+        Guid? branchId = role == RoleNames.OrganizationAdmin ? null : org.BranchId;
         var user = new HrSystem.Domain.Entities.Account.ApplicationUser
         {
             Id = Guid.NewGuid(), UserName = username, Email = username, EmailConfirmed = true, FullName = username,
-            IsActive = true, OrganizationId = org.OrganizationId, EmployeeId = org.EmployeeId, BranchId = org.BranchId
+            IsActive = true, OrganizationId = org.OrganizationId, EmployeeId = employeeId, BranchId = branchId
         };
         (await users.CreateAsync(user, TenantFixture.Password)).Succeeded.Should().BeTrue();
-        await users.AddToRoleAsync(user, RoleNames.Employee);
-        await UpdateEmployeeAsync(shared, org, e => e.UserId = user.Id);
-        return new TestUser(RoleNames.Employee, username, TenantFixture.Password, user.Id, org.EmployeeId, org.OrganizationId, org.BranchId);
+        await users.AddToRoleAsync(user, role);
+        return new TestUser(role, username, TenantFixture.Password, user.Id, employeeId, org.OrganizationId, branchId);
     }
 
     internal static Task UpdateEmployeeAsync(SharedWorld shared, PayrollOrg org, Action<Employee> change) => Query(shared, async db =>

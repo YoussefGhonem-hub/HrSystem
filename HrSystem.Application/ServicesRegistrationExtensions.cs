@@ -24,6 +24,7 @@ public static class ServicesRegistrationExtensions
         services.AddScoped<IMapper, ServiceMapper>();
         services.AddScoped<Features.Auth.Common.IAuthSessionService, Features.Auth.Common.AuthSessionService>();
         services.AddScoped<Features.Employees.Common.IEmployeeStatusService, Features.Employees.Common.EmployeeStatusService>();
+        services.AddScoped<Features.Payroll.EndOfService.FinalSettlementService>(); // EMP-17
         services.AddScoped<Features.Users.Common.IUserAccountService, Features.Users.Common.UserAccountService>();
         services.AddScoped<Features.EmployeeRequests.Common.RequestSubmitter>();
         services.AddSingleton<Common.Time.IClock, Common.Time.SystemClock>(); // ATT-01

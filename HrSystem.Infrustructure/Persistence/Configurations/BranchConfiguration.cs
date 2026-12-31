@@ -51,6 +51,12 @@ public class BranchConfiguration : IEntityTypeConfiguration<Branch>
             .HasForeignKey(b => b.CountryId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // D-06: the branch's own end-of-service policy (null: the organization default).
+        builder.HasOne<HrSystem.Domain.Entities.Payroll.EndOfServicePolicy>()
+            .WithMany()
+            .HasForeignKey(b => b.EndOfServicePolicyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasMany(b => b.Departments)
             .WithOne(d => d.Branch)
             .HasForeignKey(d => d.BranchId)

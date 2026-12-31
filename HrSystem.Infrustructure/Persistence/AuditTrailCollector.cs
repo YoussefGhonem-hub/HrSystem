@@ -54,6 +54,8 @@ public static class AuditTrailCollector
         [typeof(HrSystem.Domain.Entities.Payroll.Payslip)] = AuditModules.Payroll,
         [typeof(HrSystem.Domain.Entities.Payroll.PayrollCycle)] = AuditModules.Payroll,
         [typeof(HrSystem.Domain.Entities.Payroll.BankExportProfile)] = AuditModules.Payroll,
+        [typeof(HrSystem.Domain.Entities.Payroll.EndOfServicePolicy)] = AuditModules.Payroll,
+        [typeof(HrSystem.Domain.Entities.Payroll.FinalSettlement)] = AuditModules.Payroll,
     };
 
     /// <summary>Bookkeeping columns that are never reported as user-visible changes.</summary>

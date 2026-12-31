@@ -62,6 +62,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     public DbSet<HrSystem.Domain.Entities.Payroll.TaxBracket> TaxBrackets => Set<HrSystem.Domain.Entities.Payroll.TaxBracket>();
     public DbSet<HrSystem.Domain.Entities.Payroll.SocialInsuranceRate> SocialInsuranceRates => Set<HrSystem.Domain.Entities.Payroll.SocialInsuranceRate>();
     public DbSet<HrSystem.Domain.Entities.Payroll.TaxYearSetting> TaxYearSettings => Set<HrSystem.Domain.Entities.Payroll.TaxYearSetting>();
+    public DbSet<HrSystem.Domain.Entities.Payroll.EndOfServicePolicy> EndOfServicePolicies => Set<HrSystem.Domain.Entities.Payroll.EndOfServicePolicy>();
+    public DbSet<HrSystem.Domain.Entities.Payroll.FinalSettlement> FinalSettlements => Set<HrSystem.Domain.Entities.Payroll.FinalSettlement>();
     public DbSet<HrSystem.Domain.Entities.Payroll.BankExportProfile> BankExportProfiles => Set<HrSystem.Domain.Entities.Payroll.BankExportProfile>();
 
     // Attendance

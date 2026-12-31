@@ -130,6 +130,15 @@ public sealed class AuthorizationMatrixTests
         (@"^GET api/Payroll/pay-periods$", Policies.HrStaff),
         (@" api/Payroll", Policies.HrManagers),
 
+        // EMP-17 / D-06: end-of-service policies (HR reads, OA writes) and final settlements (HR drafts, HRM/OA
+        // approve and pay, OA overrides; the employee reads their own once paid, checked in the handler).
+        (@"^GET api/end-of-service/", Policies.TenantHr),
+        (@" api/end-of-service/", Policies.OrganizationAdmin),
+        (@"^GET api/final-settlements/(my|\{id:guid\}(/pdf)?)$", Policies.TenantMembers),
+        (@"^POST api/final-settlements/\{id:guid\}/(approve|mark-paid)$", Policies.TenantHrManagers),
+        (@"^POST api/final-settlements/\{id:guid\}/override$", Policies.OrganizationAdmin),
+        (@" api/final-settlements", Policies.TenantHr),
+
         // MT-03 / PAY-01: tax and social insurance tables are shared by every organization: HR managers read,
         // only the platform admin writes.
         (@"^GET api/TaxTables$", Policies.HrManagers),

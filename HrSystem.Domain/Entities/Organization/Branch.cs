@@ -25,6 +25,9 @@ public class Branch : BaseAuditableEntity
     
     // Location Information
     public Guid CountryId { get; set; }
+
+    /// <summary>D-06: the end-of-service policy of this branch; null uses the organization default.</summary>
+    public Guid? EndOfServicePolicyId { get; set; }
     public string? City { get; set; }
     public string? AddressAr { get; set; }
     public string? AddressEn { get; set; }

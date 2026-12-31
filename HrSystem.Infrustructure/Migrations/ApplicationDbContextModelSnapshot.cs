@@ -2174,6 +2174,9 @@ namespace HrSystem.Infrustructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<Guid?>("EndOfServicePolicyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Fax")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
@@ -2240,6 +2243,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("BranchManagerId");
 
                     b.HasIndex("CountryId");
+
+                    b.HasIndex("EndOfServicePolicyId");
 
                     b.HasIndex("IsDeleted");
 
@@ -3191,6 +3196,225 @@ namespace HrSystem.Infrustructure.Migrations
                     b.ToTable("BankExportProfiles", "Payroll");
                 });
 
+            modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.EndOfServicePolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("CapInMonthsOfWage")
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<bool>("CountUnpaidSuspensionInService")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("DailyRateDivisor")
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsOrganizationDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MinServiceDaysForEligibility")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ModifiedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("PaymentDeadlineDays")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("ProrateFractionalYear")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("RequiresLegalReview")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("TemplateCode")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("WageBasis")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsDeleted");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_EndOfServicePolicies_TenantId_Default")
+                        .HasFilter("[IsDeleted] = 0 AND [IsOrganizationDefault] = 1");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("EndOfServicePolicies", "Payroll");
+                });
+
+            modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.FinalSettlement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ApprovedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AssetDeduction")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("CalculatedNetAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("DailyWage")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("EndOfServiceAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("FinalSalaryAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("FinalSalaryPeriodStart")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastWorkingDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("LeaveEncashmentAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("LeaveEncashmentDays")
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<decimal>("LoanDeduction")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ModifiedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("MonthlyWage")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<decimal?>("OverrideAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("OverrideReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("PaidBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PolicySnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ReceivableAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ServiceDays")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ServiceYears")
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SuspensionDays")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("IsDeleted");
+
+                    b.HasIndex("PolicyId");
+
+                    b.HasIndex("TenantId", "EmployeeId")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("FinalSettlements", "Payroll");
+                });
+
             modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.Loan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3807,6 +4031,9 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IncludeInEndOfService")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -7036,6 +7263,11 @@ namespace HrSystem.Infrustructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("HrSystem.Domain.Entities.Payroll.EndOfServicePolicy", null)
+                        .WithMany()
+                        .HasForeignKey("EndOfServicePolicyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HrSystem.Domain.Entities.Organization.Organization", "Organization")
                         .WithMany("Branches")
                         .HasForeignKey("OrganizationId")
@@ -7120,6 +7352,189 @@ namespace HrSystem.Infrustructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.EndOfServicePolicy", b =>
+                {
+                    b.OwnsMany("HrSystem.Domain.Entities.Payroll.EndOfServiceReasonRule", "ReasonRules", b1 =>
+                        {
+                            b1.Property<Guid>("EndOfServicePolicyId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            b1.Property<int>("Outcome")
+                                .HasColumnType("int");
+
+                            b1.Property<int>("Reason")
+                                .HasColumnType("int");
+
+                            b1.HasKey("EndOfServicePolicyId", "Id");
+
+                            b1.ToTable("EndOfServicePolicies", "Payroll");
+
+                            b1.ToJson("ReasonRules");
+
+                            b1.WithOwner()
+                                .HasForeignKey("EndOfServicePolicyId");
+                        });
+
+                    b.OwnsMany("HrSystem.Domain.Entities.Payroll.EndOfServiceReductionRule", "ReductionRules", b1 =>
+                        {
+                            b1.Property<Guid>("EndOfServicePolicyId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            b1.Property<decimal>("FromYears")
+                                .HasColumnType("decimal(9,4)");
+
+                            b1.Property<decimal>("Percent")
+                                .HasColumnType("decimal(9,6)");
+
+                            b1.Property<int>("Reason")
+                                .HasColumnType("int");
+
+                            b1.Property<decimal?>("ToYears")
+                                .HasColumnType("decimal(9,4)");
+
+                            b1.HasKey("EndOfServicePolicyId", "Id");
+
+                            b1.ToTable("EndOfServicePolicies", "Payroll");
+
+                            b1.ToJson("ReductionRules");
+
+                            b1.WithOwner()
+                                .HasForeignKey("EndOfServicePolicyId");
+                        });
+
+                    b.OwnsMany("HrSystem.Domain.Entities.Payroll.EndOfServiceTier", "Tiers", b1 =>
+                        {
+                            b1.Property<Guid>("EndOfServicePolicyId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            b1.Property<decimal>("FromYears")
+                                .HasColumnType("decimal(9,4)");
+
+                            b1.Property<decimal?>("ToYears")
+                                .HasColumnType("decimal(9,4)");
+
+                            b1.Property<decimal>("WageDaysPerYear")
+                                .HasColumnType("decimal(9,4)");
+
+                            b1.HasKey("EndOfServicePolicyId", "Id");
+
+                            b1.ToTable("EndOfServicePolicies", "Payroll");
+
+                            b1.ToJson("Tiers");
+
+                            b1.WithOwner()
+                                .HasForeignKey("EndOfServicePolicyId");
+                        });
+
+                    b.Navigation("ReasonRules");
+
+                    b.Navigation("ReductionRules");
+
+                    b.Navigation("Tiers");
+                });
+
+            modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.FinalSettlement", b =>
+                {
+                    b.HasOne("HrSystem.Domain.Entities.Employee.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HrSystem.Domain.Entities.Payroll.EndOfServicePolicy", null)
+                        .WithMany()
+                        .HasForeignKey("PolicyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.OwnsMany("HrSystem.Domain.Entities.Payroll.FinalSettlementAssetDeduction", "AssetDeductions", b1 =>
+                        {
+                            b1.Property<Guid>("FinalSettlementId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            b1.Property<decimal>("Amount")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<Guid>("AssetId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("AssetName")
+                                .IsRequired()
+                                .HasColumnType("nvarchar(max)");
+
+                            b1.Property<string>("Reason")
+                                .IsRequired()
+                                .HasColumnType("nvarchar(max)");
+
+                            b1.HasKey("FinalSettlementId", "Id");
+
+                            b1.ToTable("FinalSettlements", "Payroll");
+
+                            b1.ToJson("AssetDeductions");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FinalSettlementId");
+                        });
+
+                    b.OwnsMany("HrSystem.Domain.Entities.Payroll.FinalSettlementLine", "Lines", b1 =>
+                        {
+                            b1.Property<Guid>("FinalSettlementId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            b1.Property<decimal>("Amount")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<string>("Code")
+                                .IsRequired()
+                                .HasColumnType("nvarchar(max)");
+
+                            b1.Property<string>("Detail")
+                                .HasColumnType("nvarchar(max)");
+
+                            b1.Property<string>("NameAr")
+                                .IsRequired()
+                                .HasColumnType("nvarchar(max)");
+
+                            b1.Property<string>("NameEn")
+                                .IsRequired()
+                                .HasColumnType("nvarchar(max)");
+
+                            b1.HasKey("FinalSettlementId", "Id");
+
+                            b1.ToTable("FinalSettlements", "Payroll");
+
+                            b1.ToJson("Lines");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FinalSettlementId");
+                        });
+
+                    b.Navigation("AssetDeductions");
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.Loan", b =>

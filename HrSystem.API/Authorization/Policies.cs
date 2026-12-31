@@ -41,6 +41,15 @@ public static class Policies
     /// <summary>HR approval of requests: OrganizationAdmin, HRManager and HRSpecialist (branch).</summary>
     public const string RequestHrApprovers = nameof(RequestHrApprovers);
 
+    /// <summary>EMP-17: the company's HR (no SuperAdmin): end-of-service policies (read), settlement drafts.</summary>
+    public const string TenantHr = nameof(TenantHr);
+
+    /// <summary>EMP-17: the company's HR managers and admin: approve and pay final settlements.</summary>
+    public const string TenantHrManagers = nameof(TenantHrManagers);
+
+    /// <summary>EMP-17 / D-06: the organization admin only: end-of-service policies, settlement amount overrides.</summary>
+    public const string OrganizationAdmin = nameof(OrganizationAdmin);
+
     private const string SA = RoleNames.SuperAdmin;
     private const string OA = RoleNames.OrganizationAdmin;
     private const string HRM = RoleNames.HRManager;
@@ -60,7 +69,10 @@ public static class Policies
         [TenantMembers] = [OA, HRM, HRS, DM, EMP],
         [TenantStaff] = [OA, HRM, HRS, DM],
         [RequestManagerApprovers] = [OA, HRM, DM],
-        [RequestHrApprovers] = [OA, HRM, HRS]
+        [RequestHrApprovers] = [OA, HRM, HRS],
+        [TenantHr] = [OA, HRM, HRS],
+        [TenantHrManagers] = [OA, HRM],
+        [OrganizationAdmin] = [OA]
     };
 
     public static AuthorizationOptions AddHrPolicies(this AuthorizationOptions options)

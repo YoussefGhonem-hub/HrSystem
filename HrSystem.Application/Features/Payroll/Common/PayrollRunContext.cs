@@ -49,6 +49,7 @@ public sealed class PayrollRunContext
     private readonly Guid? _defaultCountryId;
     private readonly Dictionary<Guid, List<TaxYear>> _taxByCountry;
     private readonly Dictionary<Guid, List<InsuranceYear>> _insuranceByCountry;
+    private HashSet<Guid> _settledThisPeriod = new();
 
     private PayrollRunContext(
         PayPeriod period, AttendanceLedger ledger, bool deductAbsence,
@@ -183,8 +184,19 @@ public sealed class PayrollRunContext
             .OrderByDescending(r => r.Year)
             .ToList());
 
+        // EMP-17: the salary of this period is in an approved final settlement; payroll must not pay it again.
+        var settled = await context.FinalSettlements.AsNoTracking().IgnoreQueryFilters()
+            .Where(s => s.TenantId == tenantId && !s.IsDeleted && employeeIds.Contains(s.EmployeeId)
+                && s.Status != HrSystem.Domain.Entities.Payroll.FinalSettlementStatus.Draft
+                && s.FinalSalaryPeriodStart == start)
+            .Select(s => s.EmployeeId)
+            .ToListAsync(ct);
+
         return new PayrollRunContext(period, ledger, settings?.DeductAbsence ?? true, suspensions, overtime, loans,
-            countryByBranch, defaultCountryId, taxByCountry, insuranceByCountry);
+            countryByBranch, defaultCountryId, taxByCountry, insuranceByCountry)
+        {
+            _settledThisPeriod = settled.ToHashSet()
+        };
     }
 
     /// <summary>The calculator input for one employee, or why the employee gets no payslip this period.</summary>
@@ -195,6 +207,9 @@ public sealed class PayrollRunContext
 
         if (EmployeeStatusIds.IsTerminal(employee.StatusId) && !employee.TerminationDate.HasValue)
             return (null, new Skip("terminated or resigned without a termination date (PAY-15)"));
+
+        if (_settledThisPeriod.Contains(employee.Id))
+            return (null, new Skip("the salary of this period is paid in the final settlement (EMP-17)"));
 
         var employmentStart = employee.HiringDate.HasValue && employee.HiringDate.Value.Date > start ? employee.HiringDate.Value.Date : start;
         var employmentEnd = employee.TerminationDate.HasValue && employee.TerminationDate.Value.Date < end ? employee.TerminationDate.Value.Date : end;
