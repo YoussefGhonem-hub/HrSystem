@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.TrainingTypes;
 
@@ -26,7 +27,7 @@ public class GetTrainingTypesQueryHandler : IRequestHandler<GetTrainingTypesQuer
         GetTrainingTypesQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.TrainingTypes.AsQueryable();
+        var query = RequestSubTypeScope.Scoped(_context.TrainingTypes);
 
         if (request.IsActive.HasValue)
             query = query.Where(x => x.IsActive == request.IsActive.Value);
@@ -74,7 +75,7 @@ public class GetTrainingTypeByIdQueryHandler : IRequestHandler<GetTrainingTypeBy
         GetTrainingTypeByIdQuery request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.TrainingTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.TrainingTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Training type not found.");
 

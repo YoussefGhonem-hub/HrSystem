@@ -57,28 +57,14 @@ public class CreateMiscellaneousRequestCommandHandler
         if (employee == null)
             return Error.NotFound(description: "Employee not found.");
 
-        var requestType = await _context.RequestTypes
-            .AsNoTracking()
-            .FirstOrDefaultAsync(rt => rt.Code == "Miscellaneous", cancellationToken);
+        // D-02: the organization's setting for this request type, then the branch's.
+        var submission = await RequestSubmissionPolicy.ResolveAsync(_context, "Miscellaneous", "Miscellaneous", employee, cancellationToken);
+        if (submission.IsError)
+            return submission.Errors;
 
-        if (requestType == null)
-            return Error.NotFound(description: "Miscellaneous request type not configured.");
-
-        var branchId = employee.BranchId; // SEC-12: never a branch chosen by the client.
-        if (!branchId.HasValue)
-            return Error.Validation(description: "BranchId is required.");
-
-        var branchSetting = await _context.BranchRequestSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                s => s.BranchId == branchId && s.RequestTypeId == requestType.Id,
-                cancellationToken);
-
-        if (branchSetting == null || !branchSetting.AllowEmployeesToSubmit)
-            return Error.Forbidden(description: "Miscellaneous requests are not allowed for this branch.");
-
-        if (requestType.RequireAttachment && (request.Attachment == null || request.Attachment.Length == 0))
-            return Error.Validation(description: "An attachment is required.");
+        var requestType = submission.Value.RequestType;
+        var branchSetting = submission.Value.BranchSetting;
+        var branchId = employee.BranchId;
 
         if (branchSetting.MaxOpenRequests.HasValue)
         {
@@ -98,10 +84,18 @@ public class CreateMiscellaneousRequestCommandHandler
         if (miscType == null)
             return Error.Validation(description: "Invalid miscellaneous type.");
 
+        if (!miscType.IsActive)
+            return Error.Validation("RequestSubType.Inactive", "This miscellaneous type is no longer available.");
+
+        if (RequestSubmissionPolicy.NeedsAttachment(submission.Value, miscType) && (request.Attachment == null || request.Attachment.Length == 0))
+            return Error.Validation(description: "An attachment is required.");
+
+        var requiresManagerApproval = RequestSubmissionPolicy.NeedsManager(submission.Value, miscType);
+
         var initialStatus = await EmployeeRequestWorkflowHelper.ResolveInitialStatusAsync(
             _context,
             employee.DirectManagerId,
-            miscType.RequiresManagerApproval,
+            requiresManagerApproval,
             cancellationToken);
 
         // Upload attachment to S3 if provided
@@ -118,6 +112,7 @@ public class CreateMiscellaneousRequestCommandHandler
         {
             RequestTypeId = requestType.Id,
             Status = initialStatus,
+            RequiresManagerApproval = requiresManagerApproval,
             EmployeeId = request.EmployeeId,
             Title = request.Title.Trim(),
             Description = request.Description?.Trim(),

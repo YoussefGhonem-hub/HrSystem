@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.PersonalTypes;
 
@@ -26,7 +27,7 @@ public class GetPersonalTypesQueryHandler : IRequestHandler<GetPersonalTypesQuer
         GetPersonalTypesQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.PersonalTypes.AsQueryable();
+        var query = RequestSubTypeScope.Scoped(_context.PersonalTypes);
 
         if (request.IsActive.HasValue)
             query = query.Where(x => x.IsActive == request.IsActive.Value);
@@ -74,7 +75,7 @@ public class GetPersonalTypeByIdQueryHandler : IRequestHandler<GetPersonalTypeBy
         GetPersonalTypeByIdQuery request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.PersonalTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.PersonalTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Personal type not found.");
 

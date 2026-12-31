@@ -42,7 +42,9 @@ public class VacationTypeConfiguration : IEntityTypeConfiguration<VacationType>
         builder.Property(v => v.NameEn).IsRequired().HasMaxLength(200);
         builder.Property(v => v.Description).HasMaxLength(500);
 
-        builder.HasIndex(v => v.NameEn).IsUnique();
+        // D-02 / MT-08: names are unique inside one organization (templates have an empty TenantId).
+        builder.HasIndex(v => new { v.TenantId, v.NameEn }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasIndex(v => new { v.TenantId, v.NameAr }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
 
@@ -57,7 +59,9 @@ public class OvertimeTypeConfiguration : IEntityTypeConfiguration<OvertimeType>
         builder.Property(o => o.Description).HasMaxLength(500);
         builder.Property(o => o.DefaultMultiplier).HasPrecision(4, 2);
 
-        builder.HasIndex(o => o.NameEn).IsUnique();
+        // D-02 / MT-08: names are unique inside one organization (templates have an empty TenantId).
+        builder.HasIndex(o => new { o.TenantId, o.NameEn }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasIndex(o => new { o.TenantId, o.NameAr }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
 
@@ -71,7 +75,9 @@ public class TrainingTypeConfiguration : IEntityTypeConfiguration<TrainingType>
         builder.Property(t => t.NameEn).IsRequired().HasMaxLength(200);
         builder.Property(t => t.Description).HasMaxLength(500);
 
-        builder.HasIndex(t => t.NameEn).IsUnique();
+        // D-02 / MT-08: names are unique inside one organization (templates have an empty TenantId).
+        builder.HasIndex(t => new { t.TenantId, t.NameEn }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasIndex(t => new { t.TenantId, t.NameAr }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
 
@@ -85,7 +91,9 @@ public class MiscellaneousTypeConfiguration : IEntityTypeConfiguration<Miscellan
         builder.Property(m => m.NameEn).IsRequired().HasMaxLength(200);
         builder.Property(m => m.Description).HasMaxLength(500);
 
-        builder.HasIndex(m => m.NameEn).IsUnique();
+        // D-02 / MT-08: names are unique inside one organization (templates have an empty TenantId).
+        builder.HasIndex(m => new { m.TenantId, m.NameEn }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasIndex(m => new { m.TenantId, m.NameAr }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
 
@@ -99,7 +107,9 @@ public class PersonalTypeConfiguration : IEntityTypeConfiguration<PersonalType>
         builder.Property(p => p.NameEn).IsRequired().HasMaxLength(200);
         builder.Property(p => p.Description).HasMaxLength(500);
 
-        builder.HasIndex(p => p.NameEn).IsUnique();
+        // D-02 / MT-08: names are unique inside one organization (templates have an empty TenantId).
+        builder.HasIndex(p => new { p.TenantId, p.NameEn }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasIndex(p => new { p.TenantId, p.NameAr }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
 
@@ -113,7 +123,9 @@ public class FeedbackTypeConfiguration : IEntityTypeConfiguration<FeedbackType>
         builder.Property(f => f.NameEn).IsRequired().HasMaxLength(200);
         builder.Property(f => f.Description).HasMaxLength(500);
 
-        builder.HasIndex(f => f.NameEn).IsUnique();
+        // D-02 / MT-08: names are unique inside one organization (templates have an empty TenantId).
+        builder.HasIndex(f => new { f.TenantId, f.NameEn }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasIndex(f => new { f.TenantId, f.NameAr }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
 
@@ -127,6 +139,8 @@ public class AttendanceCorrectionTypeConfiguration : IEntityTypeConfiguration<At
         builder.Property(a => a.NameEn).IsRequired().HasMaxLength(200);
         builder.Property(a => a.Description).HasMaxLength(500);
 
-        builder.HasIndex(a => a.NameEn).IsUnique();
+        // D-02 / MT-08: names are unique inside one organization (templates have an empty TenantId).
+        builder.HasIndex(a => new { a.TenantId, a.NameEn }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasIndex(a => new { a.TenantId, a.NameAr }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }

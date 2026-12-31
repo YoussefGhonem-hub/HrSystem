@@ -116,29 +116,20 @@ public class CreateEmployeeRequestCommandHandler : IRequestHandler<CreateEmploye
         if (employee == null)
             return Error.NotFound(description: "Employee record was not found.");
 
-        // Get RequestType by Code
-        var requestType = await _context.RequestTypes
-            .AsNoTracking()
-            .FirstOrDefaultAsync(rt => rt.Code == request.RequestTypeCode, cancellationToken);
-        
-        if (requestType == null)
-            return Error.NotFound(description: $"Request type '{request.RequestTypeCode}' not configured.");
+        // D-02: the organization's setting for this request type, then the branch's.
+        var submission = await RequestSubmissionPolicy.ResolveAsync(
+            _context, request.RequestTypeCode, $"'{request.RequestTypeCode}'", employee, cancellationToken);
+        if (submission.IsError)
+            return submission.Errors;
 
-        var branchId = employee.BranchId; // SEC-12: never a branch chosen by the client.
-        if (!branchId.HasValue)
-            return Error.Validation(description: "BranchId is required for request submission.");
+        var requestType = submission.Value.RequestType;
+        var branchSetting = submission.Value.BranchSetting;
+        var branchId = employee.BranchId;
 
-        var branchSetting = await _context.BranchRequestSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.BranchId == branchId && s.RequestTypeId == requestType.Id, cancellationToken);
-
-        if (branchSetting == null || !branchSetting.IsVisibleToEmployees)
+        if (!branchSetting.IsVisibleToEmployees)
             return Error.Forbidden(description: "This request type is disabled for the selected branch.");
 
-        if (!branchSetting.AllowEmployeesToSubmit)
-            return Error.Forbidden(description: "Employees cannot submit this request type for the selected branch.");
-
-        if (requestType.RequireAttachment && (request.Attachment == null || request.Attachment.Length == 0))
+        if (submission.Value.RequireAttachment && (request.Attachment == null || request.Attachment.Length == 0))
             return Error.Validation(description: "An attachment is required for this request type.");
 
         if (branchSetting.MaxOpenRequests.HasValue)
@@ -157,7 +148,8 @@ public class CreateEmployeeRequestCommandHandler : IRequestHandler<CreateEmploye
         if (validationError is not null)
             return validationError.Value;
 
-        var requiresManagerApproval = await ResolveRequiresManagerApprovalAsync(request, cancellationToken);
+        var requiresManagerApproval = submission.Value.RequiresManagerApproval
+            && await ResolveRequiresManagerApprovalAsync(request, cancellationToken);
         var initialStatus = await EmployeeRequestWorkflowHelper.ResolveInitialStatusAsync(
             _context,
             employee.DirectManagerId,
@@ -178,6 +170,7 @@ public class CreateEmployeeRequestCommandHandler : IRequestHandler<CreateEmploye
         {
             RequestTypeId = requestType.Id,
             Status = initialStatus,
+            RequiresManagerApproval = requiresManagerApproval,
             EmployeeId = request.EmployeeId,
             Title = request.Title.Trim(),
             Description = request.Description?.Trim(),

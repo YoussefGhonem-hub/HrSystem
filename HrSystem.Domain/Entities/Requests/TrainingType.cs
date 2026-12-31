@@ -6,7 +6,7 @@ namespace HrSystem.Domain.Entities.Requests;
 /// Master data for Training types (Internal, External, Online, Certification, etc.)
 /// Used for dropdown selection when submitting training requests.
 /// </summary>
-public class TrainingType : BaseAuditableMasterEntity
+public class TrainingType : BaseAuditableEntity, IOrganizationScoped, IRequestSubType
 {
     public string NameAr { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;

@@ -27,12 +27,14 @@ public sealed class IgnoreQueryFiltersAllowlistTests
         // Before a tenant exists in the request: login, organization selection, seeding.
         ["HrSystem.Application/Features/Auth/Commands/Login/LoginCommandHandler.cs"] = "anonymous login resolves the user's own organization",
         ["HrSystem.Application/Features/Auth/Common/AuthSessionService.cs"] = "anonymous login/refresh reads the signing-in user's own employee, organization and branch roles",
+        ["HrSystem.Application/Features/EmployeeRequests/Common/BranchRequestAvailabilityBuilder.cs"] = "one branch the caller may see (login: their own); every read filtered by that branch's TenantId (D-02)",
         ["HrSystem.Application/Features/Employees/Common/DirectManagerGuard.cs"] = "follows only the manager links above an employee already loaded in scope (EMP-11)",
         ["HrSystem.Application/Features/Employees/Common/EmployeeRoleAssignment.cs"] = "all branch-role rows of one account the caller already loaded in scope (EMP-18)",
         ["HrSystem.Application/Features/Employees/Common/EmployeeStatusService.cs"] = "history rows, user and tokens of an employee the caller already loaded in scope",
         ["HrSystem.Infrustructure/Identity/RefreshTokenService.cs"] = "refresh tokens are global rows keyed by token hash or user id; anonymous refresh and revoke-all for one user",
         ["HrSystem.API/Middleware/SelectedOrganizationContextMiddleware.cs"] = "checks the selected organization exists (SuperAdmin only)",
         ["HrSystem.Infrustructure/Persistence/AppDbContextSeed.cs"] = "seeding, no request",
+        ["HrSystem.Infrustructure/Persistence/RequestSubTypeProvisioning.cs"] = "reads the templates (no tenant) and checks only the organization being provisioned (D-02)",
 
         // Explicit organization condition, guarded by TenantGuard.EnsureOwnOrganization.
         ["HrSystem.Application/Features/Organizations/Queries/GetPayrollSettings/GetPayrollSettingsQuery.cs"] = "TenantId == route organization + TenantGuard",

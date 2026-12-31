@@ -4,6 +4,8 @@ using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
+using HrSystem.Application.Features.EmployeeRequests.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.OvertimeTypes;
 
@@ -45,6 +47,11 @@ public class CreateOvertimeTypeCommandHandler : IRequestHandler<CreateOvertimeTy
             CreatedDate = DateTimeOffset.UtcNow
         };
 
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.OvertimeTypes, null, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
+
+        entity.TenantId = RequestSubTypeScope.TenantId;
         _context.OvertimeTypes.Add(entity);
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -94,9 +101,13 @@ public class UpdateOvertimeTypeCommandHandler : IRequestHandler<UpdateOvertimeTy
         UpdateOvertimeTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.OvertimeTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.OvertimeTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Overtime type not found.");
+
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.OvertimeTypes, entity.Id, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
 
         entity.NameAr = request.NameAr;
         entity.NameEn = request.NameEn;
@@ -146,15 +157,13 @@ public class DeleteOvertimeTypeCommandHandler : IRequestHandler<DeleteOvertimeTy
         DeleteOvertimeTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.OvertimeTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.OvertimeTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Overtime type not found.");
 
-        // Soft delete by setting IsActive = false
-        entity.IsActive = false;
-        entity.ModifiedDate = DateTimeOffset.UtcNow;
-
-        await _context.SaveChangesAsync(cancellationToken);
+        var deleted = await RequestSubTypeScope.DeleteAsync(_context, entity, cancellationToken);
+        if (deleted.IsError)
+            return deleted.Errors;
 
         return GenericResponse.SuccessResult("Overtime type deleted successfully");
     }

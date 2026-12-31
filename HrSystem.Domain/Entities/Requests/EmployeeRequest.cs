@@ -13,6 +13,12 @@ public class EmployeeRequest : BaseAuditableEntity
     public Guid RequestTypeId { get; set; }
     public EmployeeRequestStatus Status { get; set; } = EmployeeRequestStatus.Pending;
 
+    /// <summary>
+    /// REQ-08 / D-02: whether this request goes through the manager step. Fixed at submit from the organization's
+    /// request type setting and the sub-type, so a later settings change never moves a request already in flight.
+    /// </summary>
+    public bool RequiresManagerApproval { get; set; } = true;
+
     public Guid EmployeeId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }

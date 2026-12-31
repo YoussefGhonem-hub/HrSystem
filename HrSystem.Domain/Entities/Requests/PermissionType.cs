@@ -6,7 +6,7 @@ namespace HrSystem.Domain.Entities.Requests;
 /// Master table for permission types (leave early, come late, short absence, etc.)
 /// Used in dropdown selection when submitting permission requests.
 /// </summary>
-public class PermissionType : BaseAuditableMasterEntity
+public class PermissionType : BaseAuditableEntity, IOrganizationScoped, IRequestSubType
 {
     public string NameEn { get; set; } = string.Empty;
     public string NameAr { get; set; } = string.Empty;

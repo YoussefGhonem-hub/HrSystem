@@ -15,7 +15,7 @@ namespace HrSystem.Application.Features.Organizations.Common;
 /// </summary>
 public static class OrganizationDefaults
 {
-    /// <summary>Adds the organization's payroll settings and the defaults of every given branch.</summary>
+    /// <summary>Adds the organization's payroll settings, its request sub-types and the defaults of every given branch.</summary>
     public static async Task AddForNewOrganizationAsync(
         ApplicationDbContext context,
         Guid organizationId,
@@ -29,6 +29,9 @@ public static class OrganizationDefaults
             CreatedBy = CurrentUser.Id,
             CreatedDate = DateTimeOffset.UtcNow
         });
+
+        // D-02: the organization's own vacation, permission and other request sub-types, copied from the templates.
+        await RequestSubTypeProvisioning.AddForOrganizationAsync(context, organizationId, cancellationToken);
 
         await AddForNewBranchesAsync(context, branches, cancellationToken);
     }

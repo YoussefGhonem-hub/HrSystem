@@ -6,7 +6,7 @@ namespace HrSystem.Domain.Entities.Requests;
 /// Master data for Miscellaneous request types (Government Paperwork, Equipment, IT Support, etc.)
 /// Used for dropdown selection when submitting miscellaneous requests.
 /// </summary>
-public class MiscellaneousType : BaseAuditableMasterEntity
+public class MiscellaneousType : BaseAuditableEntity, IOrganizationScoped, IRequestSubType
 {
     public string NameAr { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;

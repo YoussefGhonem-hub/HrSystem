@@ -4,6 +4,8 @@ using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
+using HrSystem.Application.Features.EmployeeRequests.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.PermissionTypes;
 
@@ -43,6 +45,11 @@ public class CreatePermissionTypeCommandHandler : IRequestHandler<CreatePermissi
             CreatedDate = DateTimeOffset.UtcNow
         };
 
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.PermissionTypes, null, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
+
+        entity.TenantId = RequestSubTypeScope.TenantId;
         _context.PermissionTypes.Add(entity);
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -90,9 +97,13 @@ public class UpdatePermissionTypeCommandHandler : IRequestHandler<UpdatePermissi
         UpdatePermissionTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.PermissionTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.PermissionTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Permission type not found.");
+
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.PermissionTypes, entity.Id, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
 
         entity.NameAr = request.NameAr;
         entity.NameEn = request.NameEn;
@@ -140,15 +151,13 @@ public class DeletePermissionTypeCommandHandler : IRequestHandler<DeletePermissi
         DeletePermissionTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.PermissionTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.PermissionTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Permission type not found.");
 
-        // Soft delete by setting IsActive = false
-        entity.IsActive = false;
-        entity.ModifiedDate = DateTimeOffset.UtcNow;
-
-        await _context.SaveChangesAsync(cancellationToken);
+        var deleted = await RequestSubTypeScope.DeleteAsync(_context, entity, cancellationToken);
+        if (deleted.IsError)
+            return deleted.Errors;
 
         return GenericResponse.SuccessResult("Permission type deleted successfully");
     }

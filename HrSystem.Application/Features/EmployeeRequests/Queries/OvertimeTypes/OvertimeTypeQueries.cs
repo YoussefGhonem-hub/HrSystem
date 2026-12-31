@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.OvertimeTypes;
 
@@ -26,7 +27,7 @@ public class GetOvertimeTypesQueryHandler : IRequestHandler<GetOvertimeTypesQuer
         GetOvertimeTypesQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.OvertimeTypes.AsQueryable();
+        var query = RequestSubTypeScope.Scoped(_context.OvertimeTypes);
 
         if (request.IsActive.HasValue)
             query = query.Where(x => x.IsActive == request.IsActive.Value);
@@ -75,7 +76,7 @@ public class GetOvertimeTypeByIdQueryHandler : IRequestHandler<GetOvertimeTypeBy
         GetOvertimeTypeByIdQuery request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.OvertimeTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.OvertimeTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Overtime type not found.");
 

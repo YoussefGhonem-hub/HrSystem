@@ -49,11 +49,14 @@ public sealed class NewTenantSmokeTests
         });
         await ExpectSuccessAsync(onboarding, "onboarding");
 
-        var (organizationId, branchId) = await QueryAsync(shared, async db =>
+        var (organizationId, branchId, annualVacationTypeId) = await QueryAsync(shared, async db =>
         {
             var org = await db.Organizations.IgnoreQueryFilters().SingleAsync(o => o.Code == code);
             var branch = await db.Branches.IgnoreQueryFilters().SingleAsync(b => b.OrganizationId == org.Id);
-            return (org.Id, branch.Id);
+            // D-02: the new organization got its own copy of the vacation types.
+            var annual = await db.VacationTypes.IgnoreQueryFilters()
+                .Where(v => v.TenantId == org.Id && v.NameEn == "Annual Leave").Select(v => v.Id).SingleAsync();
+            return (org.Id, branch.Id, annual);
         });
 
         var admin = await LoginAsync(shared, $"admin@{code}.test", TenantFixture.Password);
@@ -113,14 +116,14 @@ public sealed class NewTenantSmokeTests
         await ExpectSuccessAsync(await hr.PostAsJsonAsync($"api/LeaveBalances/{employeeId}", new
         {
             year = start.Year,
-            allocations = new[] { new { vacationTypeId = lookups.AnnualVacationTypeId, allocatedDays = 21m } }
+            allocations = new[] { new { vacationTypeId = annualVacationTypeId, allocatedDays = 21m } }
         }), "leave balance");
         var vacation = await ExpectSuccessAsync(await employee.PostAsync("api/EmployeeRequests/vacation", new MultipartFormDataContent
         {
             { Text("Smoke vacation"), "Title" },
             { Text(start.ToString("yyyy-MM-dd")), "StartDate" },
             { Text(start.ToString("yyyy-MM-dd")), "EndDate" },
-            { Text(lookups.AnnualVacationTypeId.ToString()), "VacationTypeId" },
+            { Text(annualVacationTypeId.ToString()), "VacationTypeId" },
             { Text("1"), "TotalDays" }
         }), "vacation request");
         var requestId = Id(vacation);
@@ -207,14 +210,13 @@ public sealed class NewTenantSmokeTests
 
     private sealed record Lookups(
         Guid CountryId, Guid GenderId, Guid MaritalStatusId, Guid ContractTypeId,
-        Guid AnnualVacationTypeId, Guid GoalStatusId, Guid GoalPriorityId, Guid EmployeeRoleId);
+        Guid GoalStatusId, Guid GoalPriorityId, Guid EmployeeRoleId);
 
     private static Task<Lookups> LookupsAsync(SharedWorld shared) => QueryAsync(shared, async db => new Lookups(
         await db.Countries.IgnoreQueryFilters().Select(c => c.Id).FirstAsync(),
         await db.Genders.IgnoreQueryFilters().Select(g => g.Id).FirstAsync(),
         await db.MaritalStatuses.IgnoreQueryFilters().Select(m => m.Id).FirstAsync(),
         await db.ContractTypes.IgnoreQueryFilters().Select(c => c.Id).FirstAsync(),
-        await db.VacationTypes.IgnoreQueryFilters().Where(v => v.NameEn == "Annual Leave").Select(v => v.Id).SingleAsync(),
         await db.GoalStatuses.IgnoreQueryFilters().Select(s => s.Id).FirstAsync(),
         await db.GoalPriorities.IgnoreQueryFilters().Select(p => p.Id).FirstAsync(),
         await db.Roles.Where(r => r.Name == RoleNames.Employee).Select(r => r.Id).SingleAsync()));

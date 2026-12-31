@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.MiscellaneousTypes;
 
@@ -26,7 +27,7 @@ public class GetMiscellaneousTypesQueryHandler : IRequestHandler<GetMiscellaneou
         GetMiscellaneousTypesQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.MiscellaneousTypes.AsQueryable();
+        var query = RequestSubTypeScope.Scoped(_context.MiscellaneousTypes);
 
         if (request.IsActive.HasValue)
             query = query.Where(x => x.IsActive == request.IsActive.Value);
@@ -74,7 +75,7 @@ public class GetMiscellaneousTypeByIdQueryHandler : IRequestHandler<GetMiscellan
         GetMiscellaneousTypeByIdQuery request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.MiscellaneousTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.MiscellaneousTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Miscellaneous type not found.");
 

@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace HrSystem.IntegrationTests.Authorization;
 
 /// <summary>
-/// ORG-02: a new organization starts with payroll settings, and every new branch starts with an attendance
+/// ORG-02: a new organization starts with payroll settings and its own request sub-types (D-02), and every new branch starts with an attendance
 /// setting and one request setting per active request type, so the organization works without manual setup.
 /// </summary>
 [Collection(SqlServerCollection.Name)]
@@ -44,6 +44,15 @@ public sealed class OrganizationDefaultsTests
         (await QueryAsync(shared, db => db.OrganizationPayrollSettings.IgnoreQueryFilters()
                 .CountAsync(s => s.TenantId == organizationId && !s.IsDeleted)))
             .Should().Be(1, "the organization gets its payroll settings");
+
+        // D-02: its own copy of every request sub-type template.
+        var templates = await QueryAsync(shared, db => db.VacationTypes.IgnoreQueryFilters()
+            .Where(t => t.TenantId == Guid.Empty && !t.IsDeleted).Select(t => t.NameEn).OrderBy(n => n).ToListAsync());
+        var own = await QueryAsync(shared, db => db.VacationTypes.IgnoreQueryFilters()
+            .Where(t => t.TenantId == organizationId).Select(t => t.NameEn).OrderBy(n => n).ToListAsync());
+        own.Should().Equal(templates).And.NotBeEmpty();
+        (await QueryAsync(shared, db => db.AttendanceCorrectionTypes.IgnoreQueryFilters().CountAsync(t => t.TenantId == organizationId)))
+            .Should().Be(await QueryAsync(shared, db => db.AttendanceCorrectionTypes.IgnoreQueryFilters().CountAsync(t => t.TenantId == Guid.Empty && !t.IsDeleted)));
 
         await AssertBranchDefaultsAsync(shared, organizationId, expectedBranches: 2);
     }

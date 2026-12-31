@@ -4,6 +4,8 @@ using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
+using HrSystem.Application.Features.EmployeeRequests.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.FeedbackTypes;
 
@@ -45,6 +47,11 @@ public class CreateFeedbackTypeCommandHandler : IRequestHandler<CreateFeedbackTy
             CreatedDate = DateTimeOffset.UtcNow
         };
 
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.FeedbackTypes, null, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
+
+        entity.TenantId = RequestSubTypeScope.TenantId;
         _context.FeedbackTypes.Add(entity);
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -94,9 +101,13 @@ public class UpdateFeedbackTypeCommandHandler : IRequestHandler<UpdateFeedbackTy
         UpdateFeedbackTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.FeedbackTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.FeedbackTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Feedback type not found.");
+
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.FeedbackTypes, entity.Id, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
 
         entity.NameAr = request.NameAr;
         entity.NameEn = request.NameEn;
@@ -146,14 +157,13 @@ public class DeleteFeedbackTypeCommandHandler : IRequestHandler<DeleteFeedbackTy
         DeleteFeedbackTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.FeedbackTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.FeedbackTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Feedback type not found.");
 
-        entity.IsActive = false;
-        entity.ModifiedDate = DateTimeOffset.UtcNow;
-
-        await _context.SaveChangesAsync(cancellationToken);
+        var deleted = await RequestSubTypeScope.DeleteAsync(_context, entity, cancellationToken);
+        if (deleted.IsError)
+            return deleted.Errors;
 
         return GenericResponse.SuccessResult("Feedback type deleted successfully");
     }

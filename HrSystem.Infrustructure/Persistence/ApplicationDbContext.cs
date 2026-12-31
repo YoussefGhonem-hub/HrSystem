@@ -110,6 +110,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     // Employee Self-Service Requests
     public DbSet<EmployeeRequest> EmployeeRequests => Set<EmployeeRequest>();
     public DbSet<BranchRequestSetting> BranchRequestSettings => Set<BranchRequestSetting>();
+    public DbSet<TenantRequestTypeSetting> TenantRequestTypeSettings => Set<TenantRequestTypeSetting>();
     public DbSet<RequestType> RequestTypes => Set<RequestType>();
     
     // Request Type Masters
@@ -316,9 +317,13 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
             branch.HasValue && branch.Value != Guid.Empty && branch.Value != ownBranch;
     }
 
-    /// <summary>Rows with no tenant by design: shared lookups (subscription plans included) and refresh tokens.</summary>
+    /// <summary>
+    /// Rows with no tenant by design: shared lookups (subscription plans included), refresh tokens, and the request
+    /// sub-type templates (D-02) that only the SuperAdmin writes.
+    /// </summary>
     private static bool IsGlobalEntity(BaseEntity entity) =>
-        SharedLookupTypes.Contains(entity.GetType()) || entity is RefreshToken;
+        SharedLookupTypes.Contains(entity.GetType()) || entity is RefreshToken
+        || (entity is IRequestSubType && CurrentUser.IsSuperAdmin);
 
     /// <summary>A branch keeps OrganizationId (MT-11); it must equal its TenantId. Department and JobTitle have only TenantId.</summary>
     private static void AlignOrganization(BaseEntity entity)

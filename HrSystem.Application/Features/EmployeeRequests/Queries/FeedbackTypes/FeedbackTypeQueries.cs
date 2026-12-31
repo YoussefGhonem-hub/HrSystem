@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.FeedbackTypes;
 
@@ -26,7 +27,7 @@ public class GetFeedbackTypesQueryHandler : IRequestHandler<GetFeedbackTypesQuer
         GetFeedbackTypesQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.FeedbackTypes.AsQueryable();
+        var query = RequestSubTypeScope.Scoped(_context.FeedbackTypes);
 
         if (request.IsActive.HasValue)
             query = query.Where(x => x.IsActive == request.IsActive.Value);
@@ -75,7 +76,7 @@ public class GetFeedbackTypeByIdQueryHandler : IRequestHandler<GetFeedbackTypeBy
         GetFeedbackTypeByIdQuery request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.FeedbackTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.FeedbackTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Feedback type not found.");
 

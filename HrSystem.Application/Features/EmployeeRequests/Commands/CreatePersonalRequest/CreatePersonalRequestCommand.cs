@@ -58,28 +58,14 @@ public class CreatePersonalRequestCommandHandler
         if (employee == null)
             return Error.NotFound(description: "Employee not found.");
 
-        var requestType = await _context.RequestTypes
-            .AsNoTracking()
-            .FirstOrDefaultAsync(rt => rt.Code == "Personal", cancellationToken);
+        // D-02: the organization's setting for this request type, then the branch's.
+        var submission = await RequestSubmissionPolicy.ResolveAsync(_context, "Personal", "Personal", employee, cancellationToken);
+        if (submission.IsError)
+            return submission.Errors;
 
-        if (requestType == null)
-            return Error.NotFound(description: "Personal request type not configured.");
-
-        var branchId = employee.BranchId; // SEC-12: never a branch chosen by the client.
-        if (!branchId.HasValue)
-            return Error.Validation(description: "BranchId is required.");
-
-        var branchSetting = await _context.BranchRequestSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                s => s.BranchId == branchId && s.RequestTypeId == requestType.Id,
-                cancellationToken);
-
-        if (branchSetting == null || !branchSetting.AllowEmployeesToSubmit)
-            return Error.Forbidden(description: "Personal requests are not allowed for this branch.");
-
-        if (requestType.RequireAttachment && (request.Attachment == null || request.Attachment.Length == 0))
-            return Error.Validation(description: "An attachment is required.");
+        var requestType = submission.Value.RequestType;
+        var branchSetting = submission.Value.BranchSetting;
+        var branchId = employee.BranchId;
 
         if (branchSetting.MaxOpenRequests.HasValue)
         {
@@ -99,10 +85,18 @@ public class CreatePersonalRequestCommandHandler
         if (personalType == null)
             return Error.Validation(description: "Invalid personal type.");
 
+        if (!personalType.IsActive)
+            return Error.Validation("RequestSubType.Inactive", "This personal type is no longer available.");
+
+        if (RequestSubmissionPolicy.NeedsAttachment(submission.Value, personalType) && (request.Attachment == null || request.Attachment.Length == 0))
+            return Error.Validation(description: "An attachment is required.");
+
+        var requiresManagerApproval = RequestSubmissionPolicy.NeedsManager(submission.Value, personalType);
+
         var initialStatus = await EmployeeRequestWorkflowHelper.ResolveInitialStatusAsync(
             _context,
             employee.DirectManagerId,
-            personalType.RequiresManagerApproval,
+            requiresManagerApproval,
             cancellationToken);
 
         // Upload attachment to S3 if provided
@@ -119,6 +113,7 @@ public class CreatePersonalRequestCommandHandler
         {
             RequestTypeId = requestType.Id,
             Status = initialStatus,
+            RequiresManagerApproval = requiresManagerApproval,
             EmployeeId = request.EmployeeId,
             Title = request.Title.Trim(),
             Description = request.Description?.Trim(),

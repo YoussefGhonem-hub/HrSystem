@@ -62,30 +62,14 @@ public class CreatePermissionRequestCommandHandler
         if (employee == null)
             return Error.NotFound(description: "Employee not found.");
 
-        // Get RequestType by Code
-        var requestType = await _context.RequestTypes
-            .AsNoTracking()
-            .FirstOrDefaultAsync(rt => rt.Code == "Permission", cancellationToken);
-        
-        if (requestType == null)
-            return Error.NotFound(description: "Permission request type not configured.");
+        // D-02: the organization's setting for this request type, then the branch's.
+        var submission = await RequestSubmissionPolicy.ResolveAsync(_context, "Permission", "Permission", employee, cancellationToken);
+        if (submission.IsError)
+            return submission.Errors;
 
-        var branchId = employee.BranchId; // SEC-12: never a branch chosen by the client.
-        if (!branchId.HasValue)
-            return Error.Validation(description: "BranchId is required.");
-
-        // Check branch settings
-        var branchSetting = await _context.BranchRequestSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                s => s.BranchId == branchId && s.RequestTypeId == requestType.Id,
-                cancellationToken);
-
-        if (branchSetting == null || !branchSetting.AllowEmployeesToSubmit)
-            return Error.Forbidden(description: "Permission requests are not allowed for this branch.");
-
-        if (requestType.RequireAttachment && (request.Attachment == null || request.Attachment.Length == 0))
-            return Error.Validation(description: "An attachment is required.");
+        var requestType = submission.Value.RequestType;
+        var branchSetting = submission.Value.BranchSetting;
+        var branchId = employee.BranchId;
 
         // Check max open requests
         if (branchSetting.MaxOpenRequests.HasValue)
@@ -107,10 +91,18 @@ public class CreatePermissionRequestCommandHandler
         if (permissionType == null)
             return Error.Validation(description: "Invalid permission type.");
 
+        if (!permissionType.IsActive)
+            return Error.Validation("RequestSubType.Inactive", "This permission type is no longer available.");
+
+        if (RequestSubmissionPolicy.NeedsAttachment(submission.Value, permissionType) && (request.Attachment == null || request.Attachment.Length == 0))
+            return Error.Validation(description: "An attachment is required.");
+
+        var requiresManagerApproval = RequestSubmissionPolicy.NeedsManager(submission.Value, permissionType);
+
         var initialStatus = await EmployeeRequestWorkflowHelper.ResolveInitialStatusAsync(
             _context,
             employee.DirectManagerId,
-            permissionType.RequiresManagerApproval,
+            requiresManagerApproval,
             cancellationToken);
 
         // Prepare date range for current month
@@ -200,6 +192,7 @@ public class CreatePermissionRequestCommandHandler
         {
             RequestTypeId = requestType.Id,
             Status = initialStatus,
+            RequiresManagerApproval = requiresManagerApproval,
             EmployeeId = request.EmployeeId,
             Title = request.Title.Trim(),
             Description = request.Description?.Trim(),

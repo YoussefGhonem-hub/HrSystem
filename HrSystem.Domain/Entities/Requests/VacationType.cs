@@ -6,7 +6,7 @@ namespace HrSystem.Domain.Entities.Requests;
 /// Master data for Vacation types (Annual, Sick, Emergency, Unpaid, etc.)
 /// Used for dropdown selection when submitting vacation requests.
 /// </summary>
-public class VacationType : BaseAuditableMasterEntity
+public class VacationType : BaseAuditableEntity, IOrganizationScoped, IRequestSubType
 {
     public string NameAr { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;

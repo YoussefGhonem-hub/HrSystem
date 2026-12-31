@@ -14,6 +14,8 @@ public class PermissionTypeConfiguration : IEntityTypeConfiguration<PermissionTy
         builder.Property(p => p.NameAr).IsRequired().HasMaxLength(100);
         builder.Property(p => p.Description).HasMaxLength(500);
 
-        builder.HasIndex(p => p.NameEn).IsUnique();
+        // D-02 / MT-08: names are unique inside one organization (templates have an empty TenantId).
+        builder.HasIndex(p => new { p.TenantId, p.NameEn }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasIndex(p => new { p.TenantId, p.NameAr }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }

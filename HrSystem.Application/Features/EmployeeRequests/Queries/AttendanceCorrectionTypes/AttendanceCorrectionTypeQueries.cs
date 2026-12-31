@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.AttendanceCorrectionTypes;
 
@@ -26,7 +27,7 @@ public class GetAttendanceCorrectionTypesQueryHandler : IRequestHandler<GetAtten
         GetAttendanceCorrectionTypesQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.AttendanceCorrectionTypes.AsQueryable();
+        var query = RequestSubTypeScope.Scoped(_context.AttendanceCorrectionTypes);
 
         if (request.IsActive.HasValue)
             query = query.Where(x => x.IsActive == request.IsActive.Value);
@@ -74,7 +75,7 @@ public class GetAttendanceCorrectionTypeByIdQueryHandler : IRequestHandler<GetAt
         GetAttendanceCorrectionTypeByIdQuery request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.AttendanceCorrectionTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.AttendanceCorrectionTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Attendance correction type not found.");
 

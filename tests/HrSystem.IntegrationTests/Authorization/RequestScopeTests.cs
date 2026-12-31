@@ -153,10 +153,15 @@ public sealed class RequestScopeTests
         {
             var employee = await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == employeeId);
             var requestTypeId = await db.RequestTypes.IgnoreQueryFilters().Where(t => t.Code == "Feedback").Select(t => t.Id).FirstAsync();
-            var feedbackTypeId = await db.FeedbackTypes.IgnoreQueryFilters().Select(t => t.Id).FirstOrDefaultAsync();
+            // D-02: a feedback type of the employee's own organization.
+            var feedbackTypeId = await db.FeedbackTypes.IgnoreQueryFilters()
+                .Where(t => t.TenantId == employee.TenantId).Select(t => t.Id).FirstOrDefaultAsync();
             if (feedbackTypeId == Guid.Empty)
             {
-                var type = new FeedbackType { Id = Guid.NewGuid(), NameEn = "General", NameAr = "General", IsAnonymousAllowed = true };
+                var type = new FeedbackType
+                {
+                    Id = Guid.NewGuid(), TenantId = employee.TenantId, NameEn = "General", NameAr = "General", IsAnonymousAllowed = true
+                };
                 db.FeedbackTypes.Add(type);
                 feedbackTypeId = type.Id;
             }

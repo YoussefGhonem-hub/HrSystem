@@ -6,7 +6,7 @@ namespace HrSystem.Domain.Entities.Requests;
 /// Master data for Personal request types (Family Emergency, Medical Appointment, Personal Matter, etc.)
 /// Used for dropdown selection when submitting personal requests.
 /// </summary>
-public class PersonalType : BaseAuditableMasterEntity
+public class PersonalType : BaseAuditableEntity, IOrganizationScoped, IRequestSubType
 {
     public string NameAr { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;

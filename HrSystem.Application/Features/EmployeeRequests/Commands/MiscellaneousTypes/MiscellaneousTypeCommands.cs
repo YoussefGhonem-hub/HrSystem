@@ -4,6 +4,8 @@ using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
+using HrSystem.Application.Features.EmployeeRequests.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.MiscellaneousTypes;
 
@@ -43,6 +45,11 @@ public class CreateMiscellaneousTypeCommandHandler : IRequestHandler<CreateMisce
             CreatedDate = DateTimeOffset.UtcNow
         };
 
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.MiscellaneousTypes, null, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
+
+        entity.TenantId = RequestSubTypeScope.TenantId;
         _context.MiscellaneousTypes.Add(entity);
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -90,9 +97,13 @@ public class UpdateMiscellaneousTypeCommandHandler : IRequestHandler<UpdateMisce
         UpdateMiscellaneousTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.MiscellaneousTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.MiscellaneousTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Miscellaneous type not found.");
+
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.MiscellaneousTypes, entity.Id, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
 
         entity.NameAr = request.NameAr;
         entity.NameEn = request.NameEn;
@@ -140,14 +151,13 @@ public class DeleteMiscellaneousTypeCommandHandler : IRequestHandler<DeleteMisce
         DeleteMiscellaneousTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.MiscellaneousTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.MiscellaneousTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Miscellaneous type not found.");
 
-        entity.IsActive = false;
-        entity.ModifiedDate = DateTimeOffset.UtcNow;
-
-        await _context.SaveChangesAsync(cancellationToken);
+        var deleted = await RequestSubTypeScope.DeleteAsync(_context, entity, cancellationToken);
+        if (deleted.IsError)
+            return deleted.Errors;
 
         return GenericResponse.SuccessResult("Miscellaneous type deleted successfully");
     }

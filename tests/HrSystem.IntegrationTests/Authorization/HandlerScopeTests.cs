@@ -90,7 +90,7 @@ public sealed class HandlerScopeTests
     {
         var shared = await _sql.WorldAsync();
         var hr = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, role);
-        var vacationTypeId = await VacationTypeIdAsync(shared);
+        var vacationTypeId = await VacationTypeIdAsync(shared, shared.World.A.OrganizationId);
         var client = await shared.Api.AsAsync(hr);
 
         var response = await client.PostAsJsonAsync($"api/LeaveBalances/{hr.EmployeeId}", new
@@ -171,8 +171,10 @@ public sealed class HandlerScopeTests
         WithDbAsync(shared, db => db.Employees.IgnoreQueryFilters().Where(e => e.Id == employeeId)
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.StatusId, statusId)));
 
-    private static Task<Guid> VacationTypeIdAsync(SharedWorld shared) =>
-        WithDbAsync(shared, db => db.VacationTypes.IgnoreQueryFilters().Where(v => !v.IsDeleted).Select(v => v.Id).FirstAsync());
+    // D-02: each organization has its own vacation types.
+    private static Task<Guid> VacationTypeIdAsync(SharedWorld shared, Guid organizationId) =>
+        WithDbAsync(shared, db => db.VacationTypes.IgnoreQueryFilters()
+            .Where(v => !v.IsDeleted && v.TenantId == organizationId).Select(v => v.Id).FirstAsync());
 
     private static Task<Guid> SeedPayslipAsync(SharedWorld shared, Guid employeeId) => WithDbAsync(shared, async db =>
     {

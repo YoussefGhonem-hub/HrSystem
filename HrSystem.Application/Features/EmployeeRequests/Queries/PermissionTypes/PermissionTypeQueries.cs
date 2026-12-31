@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.PermissionTypes;
 
@@ -26,7 +27,7 @@ public class GetPermissionTypesQueryHandler : IRequestHandler<GetPermissionTypes
         GetPermissionTypesQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.PermissionTypes.AsQueryable();
+        var query = RequestSubTypeScope.Scoped(_context.PermissionTypes);
 
         if (request.IsActive.HasValue)
             query = query.Where(x => x.IsActive == request.IsActive.Value);
@@ -74,7 +75,7 @@ public class GetPermissionTypeByIdQueryHandler : IRequestHandler<GetPermissionTy
         GetPermissionTypeByIdQuery request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.PermissionTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.PermissionTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Permission type not found.");
 

@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -66,7 +67,7 @@ public class GetVacationTypesLookupQueryHandler : IRequestHandler<GetVacationTyp
 		GetVacationTypesLookupQuery request,
 		CancellationToken cancellationToken)
 	{
-		var query = _context.VacationTypes.AsNoTracking();
+		var query = RequestSubTypeScope.Scoped(_context.VacationTypes).AsNoTracking();
 
 		if (!request.IncludeInactive)
 		{
@@ -107,7 +108,7 @@ public class GetTrainingTypesLookupQueryHandler : IRequestHandler<GetTrainingTyp
 		GetTrainingTypesLookupQuery request,
 		CancellationToken cancellationToken)
 	{
-		var query = _context.TrainingTypes.AsNoTracking();
+		var query = RequestSubTypeScope.Scoped(_context.TrainingTypes).AsNoTracking();
 
 		if (!request.IncludeInactive)
 		{
@@ -147,7 +148,7 @@ public class GetPersonalTypesLookupQueryHandler : IRequestHandler<GetPersonalTyp
 		GetPersonalTypesLookupQuery request,
 		CancellationToken cancellationToken)
 	{
-		var query = _context.PersonalTypes.AsNoTracking();
+		var query = RequestSubTypeScope.Scoped(_context.PersonalTypes).AsNoTracking();
 
 		if (!request.IncludeInactive)
 		{
@@ -187,7 +188,7 @@ public class GetPermissionTypesLookupQueryHandler : IRequestHandler<GetPermissio
 		GetPermissionTypesLookupQuery request,
 		CancellationToken cancellationToken)
 	{
-		var query = _context.PermissionTypes.AsNoTracking();
+		var query = RequestSubTypeScope.Scoped(_context.PermissionTypes).AsNoTracking();
 
 		if (!request.IncludeInactive)
 		{
@@ -227,7 +228,7 @@ public class GetOvertimeTypesLookupQueryHandler : IRequestHandler<GetOvertimeTyp
 		GetOvertimeTypesLookupQuery request,
 		CancellationToken cancellationToken)
 	{
-		var query = _context.OvertimeTypes.AsNoTracking();
+		var query = RequestSubTypeScope.Scoped(_context.OvertimeTypes).AsNoTracking();
 
 		if (!request.IncludeInactive)
 		{
@@ -268,7 +269,7 @@ public class GetMiscellaneousTypesLookupQueryHandler : IRequestHandler<GetMiscel
 		GetMiscellaneousTypesLookupQuery request,
 		CancellationToken cancellationToken)
 	{
-		var query = _context.MiscellaneousTypes.AsNoTracking();
+		var query = RequestSubTypeScope.Scoped(_context.MiscellaneousTypes).AsNoTracking();
 
 		if (!request.IncludeInactive)
 		{
@@ -308,7 +309,7 @@ public class GetFeedbackTypesLookupQueryHandler : IRequestHandler<GetFeedbackTyp
 		GetFeedbackTypesLookupQuery request,
 		CancellationToken cancellationToken)
 	{
-		var query = _context.FeedbackTypes.AsNoTracking();
+		var query = RequestSubTypeScope.Scoped(_context.FeedbackTypes).AsNoTracking();
 
 		if (!request.IncludeInactive)
 		{
@@ -349,7 +350,7 @@ public class GetAttendanceCorrectionTypesLookupQueryHandler : IRequestHandler<Ge
 		GetAttendanceCorrectionTypesLookupQuery request,
 		CancellationToken cancellationToken)
 	{
-		var query = _context.AttendanceCorrectionTypes.AsNoTracking();
+		var query = RequestSubTypeScope.Scoped(_context.AttendanceCorrectionTypes).AsNoTracking();
 
 		if (!request.IncludeInactive)
 		{

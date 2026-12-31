@@ -26,8 +26,9 @@ using Microsoft.AspNetCore.Mvc;
 namespace HrSystem.API.Controllers;
 
 /// <summary>
-/// Controller for managing request type master data (VacationType, OvertimeType, TrainingType, etc.)
-/// SuperAdmin only operations for CRUD on dropdown options.
+/// Request type master data. The sub-types (vacation, overtime, training and the others) belong to each organization
+/// (D-02): its admin manages them, the SuperAdmin manages the templates (no organization selected) or a selected
+/// organization's rows. The 8 system request types (master) are managed by the SuperAdmin only.
 /// </summary>
 [Route("api/[controller]")]
 [Authorize]
@@ -67,7 +68,7 @@ public class RequestTypesController : APIBaseController
     /// Create a new vacation type
     /// </summary>
     [HttpPost("vacation")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreateVacationType([FromBody] CreateVacationTypeDto dto)
     {
         var command = new CreateVacationTypeCommand(
@@ -84,7 +85,7 @@ public class RequestTypesController : APIBaseController
     /// Update an existing vacation type
     /// </summary>
     [HttpPut("vacation/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateVacationType(Guid id, [FromBody] UpdateVacationTypeDto dto)
     {
         if (id != dto.Id) return BadRequest("ID mismatch");
@@ -101,7 +102,7 @@ public class RequestTypesController : APIBaseController
     /// Delete (soft) a vacation type
     /// </summary>
     [HttpDelete("vacation/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeleteVacationType(Guid id)
     {
         var result = await _mediator.Send(new DeleteVacationTypeCommand(id));
@@ -136,7 +137,7 @@ public class RequestTypesController : APIBaseController
     /// Create a new overtime type
     /// </summary>
     [HttpPost("overtime")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreateOvertimeType([FromBody] CreateOvertimeTypeDto dto)
     {
         var command = new CreateOvertimeTypeCommand(
@@ -153,7 +154,7 @@ public class RequestTypesController : APIBaseController
     /// Update an existing overtime type
     /// </summary>
     [HttpPut("overtime/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateOvertimeType(Guid id, [FromBody] UpdateOvertimeTypeDto dto)
     {
         if (id != dto.Id) return BadRequest("ID mismatch");
@@ -170,7 +171,7 @@ public class RequestTypesController : APIBaseController
     /// Delete (soft) an overtime type
     /// </summary>
     [HttpDelete("overtime/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeleteOvertimeType(Guid id)
     {
         var result = await _mediator.Send(new DeleteOvertimeTypeCommand(id));
@@ -205,7 +206,7 @@ public class RequestTypesController : APIBaseController
     /// Create a new training type
     /// </summary>
     [HttpPost("training")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreateTrainingType([FromBody] CreateTrainingTypeDto dto)
     {
         var command = new CreateTrainingTypeCommand(
@@ -223,7 +224,7 @@ public class RequestTypesController : APIBaseController
     /// Update an existing training type
     /// </summary>
     [HttpPut("training/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateTrainingType(Guid id, [FromBody] UpdateTrainingTypeDto dto)
     {
         if (id != dto.Id) return BadRequest("ID mismatch");
@@ -241,7 +242,7 @@ public class RequestTypesController : APIBaseController
     /// Delete (soft) a training type
     /// </summary>
     [HttpDelete("training/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeleteTrainingType(Guid id)
     {
         var result = await _mediator.Send(new DeleteTrainingTypeCommand(id));
@@ -276,7 +277,7 @@ public class RequestTypesController : APIBaseController
     /// Create a new miscellaneous type
     /// </summary>
     [HttpPost("miscellaneous")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreateMiscellaneousType([FromBody] CreateMiscellaneousTypeDto dto)
     {
         var command = new CreateMiscellaneousTypeCommand(
@@ -294,7 +295,7 @@ public class RequestTypesController : APIBaseController
     /// Update an existing miscellaneous type
     /// </summary>
     [HttpPut("miscellaneous/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateMiscellaneousType(Guid id, [FromBody] UpdateMiscellaneousTypeDto dto)
     {
         if (id != dto.Id) return BadRequest("ID mismatch");
@@ -312,7 +313,7 @@ public class RequestTypesController : APIBaseController
     /// Delete (soft) a miscellaneous type
     /// </summary>
     [HttpDelete("miscellaneous/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeleteMiscellaneousType(Guid id)
     {
         var result = await _mediator.Send(new DeleteMiscellaneousTypeCommand(id));
@@ -347,7 +348,7 @@ public class RequestTypesController : APIBaseController
     /// Create a new personal type
     /// </summary>
     [HttpPost("personal")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreatePersonalType([FromBody] CreatePersonalTypeDto dto)
     {
         var command = new CreatePersonalTypeCommand(
@@ -365,7 +366,7 @@ public class RequestTypesController : APIBaseController
     /// Update an existing personal type
     /// </summary>
     [HttpPut("personal/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdatePersonalType(Guid id, [FromBody] UpdatePersonalTypeDto dto)
     {
         if (id != dto.Id) return BadRequest("ID mismatch");
@@ -383,7 +384,7 @@ public class RequestTypesController : APIBaseController
     /// Delete (soft) a personal type
     /// </summary>
     [HttpDelete("personal/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeletePersonalType(Guid id)
     {
         var result = await _mediator.Send(new DeletePersonalTypeCommand(id));
@@ -418,7 +419,7 @@ public class RequestTypesController : APIBaseController
     /// Create a new feedback type
     /// </summary>
     [HttpPost("feedback")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreateFeedbackType([FromBody] CreateFeedbackTypeDto dto)
     {
         var command = new CreateFeedbackTypeCommand(
@@ -436,7 +437,7 @@ public class RequestTypesController : APIBaseController
     /// Update an existing feedback type
     /// </summary>
     [HttpPut("feedback/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateFeedbackType(Guid id, [FromBody] UpdateFeedbackTypeDto dto)
     {
         if (id != dto.Id) return BadRequest("ID mismatch");
@@ -454,7 +455,7 @@ public class RequestTypesController : APIBaseController
     /// Delete (soft) a feedback type
     /// </summary>
     [HttpDelete("feedback/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeleteFeedbackType(Guid id)
     {
         var result = await _mediator.Send(new DeleteFeedbackTypeCommand(id));
@@ -489,7 +490,7 @@ public class RequestTypesController : APIBaseController
     /// Create a new permission type
     /// </summary>
     [HttpPost("permission")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreatePermissionType([FromBody] CreatePermissionTypeDto dto)
     {
         var command = new CreatePermissionTypeCommand(
@@ -507,7 +508,7 @@ public class RequestTypesController : APIBaseController
     /// Update an existing permission type
     /// </summary>
     [HttpPut("permission/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdatePermissionType(Guid id, [FromBody] UpdatePermissionTypeDto dto)
     {
         if (id != dto.Id) return BadRequest("ID mismatch");
@@ -525,7 +526,7 @@ public class RequestTypesController : APIBaseController
     /// Delete (soft) a permission type
     /// </summary>
     [HttpDelete("permission/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeletePermissionType(Guid id)
     {
         var result = await _mediator.Send(new DeletePermissionTypeCommand(id));
@@ -560,7 +561,7 @@ public class RequestTypesController : APIBaseController
     /// Create a new attendance correction type
     /// </summary>
     [HttpPost("attendance-correction")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> CreateAttendanceCorrectionType([FromBody] CreateAttendanceCorrectionTypeDto dto)
     {
         var command = new CreateAttendanceCorrectionTypeCommand(
@@ -578,7 +579,7 @@ public class RequestTypesController : APIBaseController
     /// Update an existing attendance correction type
     /// </summary>
     [HttpPut("attendance-correction/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> UpdateAttendanceCorrectionType(Guid id, [FromBody] UpdateAttendanceCorrectionTypeDto dto)
     {
         if (id != dto.Id) return BadRequest("ID mismatch");
@@ -596,7 +597,7 @@ public class RequestTypesController : APIBaseController
     /// Delete (soft) an attendance correction type
     /// </summary>
     [HttpDelete("attendance-correction/{id:guid}")]
-    [Authorize(Policy = Policies.PlatformAdmin)]
+    [Authorize(Policy = Policies.Admins)]
     public async Task<IActionResult> DeleteAttendanceCorrectionType(Guid id)
     {
         var result = await _mediator.Send(new DeleteAttendanceCorrectionTypeCommand(id));

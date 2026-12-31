@@ -96,7 +96,7 @@ public class ApproveRequestCommandHandler
         }
         else if (employeeRequest.Status == EmployeeRequestStatus.Pending && isHR && !RequiresManagerApproval(employeeRequest))
         {
-            // Request type does not require manager approval (e.g. Personal/Loan) → HR handles directly
+            // The request has no manager step (organization setting or sub-type, e.g. Loan) → HR handles directly
             level = ApprovalLevel.HR;
         }
         else if (employeeRequest.Status == EmployeeRequestStatus.Pending && isManager && !isHR && !isDirectManager)
@@ -496,17 +496,10 @@ public class ApproveRequestCommandHandler
     };
 
     /// <summary>
-    /// Checks whether the request's sub-type requires manager approval.
-    /// Returns false for Personal types with RequiresManagerApproval = false (e.g. Loan).
+    /// REQ-08 / D-02: whether the request has a manager step, as fixed at submit from the organization's request type
+    /// setting and the sub-type (a Loan, for example, goes straight to HR).
     /// </summary>
-    private static bool RequiresManagerApproval(EmployeeRequest employeeRequest)
-    {
-        if (employeeRequest.PersonalDetail?.PersonalType != null)
-            return employeeRequest.PersonalDetail.PersonalType.RequiresManagerApproval;
-
-        // Default: all other request types require manager approval
-        return true;
-    }
+    private static bool RequiresManagerApproval(EmployeeRequest employeeRequest) => employeeRequest.RequiresManagerApproval;
 
     private async Task<Error?> TryApplyAttendanceCorrectionAsync(
         EmployeeRequest employeeRequest,

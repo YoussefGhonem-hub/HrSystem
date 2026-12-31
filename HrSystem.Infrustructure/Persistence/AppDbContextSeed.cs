@@ -1204,8 +1204,8 @@ public static class AppDbContextSeed
 
         var vacationTypes = await context.VacationTypes
             .AsNoTracking()
-            .Where(v => v.IsActive)
-            .Select(v => new { v.Id, v.NameEn })
+            .Where(v => v.IsActive && v.TenantId != Guid.Empty)
+            .Select(v => new { v.Id, v.NameEn, v.TenantId })
             .ToListAsync();
 
         if (vacationTypes.Count == 0)
@@ -1236,7 +1236,8 @@ public static class AppDbContextSeed
 
         foreach (var employee in employees)
         {
-            foreach (var vacation in vacationTypes)
+            // D-02: an employee gets balances only for their own organization's vacation types.
+            foreach (var vacation in vacationTypes.Where(v => v.TenantId == employee.TenantId))
             {
                 var key = (employee.Id, vacation.Id);
                 if (existingSet.Contains(key))
@@ -1983,6 +1984,18 @@ public static class AppDbContextSeed
         return sanitized.ToUpperInvariant();
     }
 
+    /// <summary>D-02: the first sub-type of each organization, for demo requests of that organization's employees.</summary>
+    private static async Task<Dictionary<Guid, Guid>> FirstSubTypeIdByTenantAsync<T>(IQueryable<T> set)
+        where T : BaseAuditableEntity, IRequestSubType
+    {
+        var rows = await set.AsNoTracking()
+            .Where(t => t.TenantId != Guid.Empty && !t.IsDeleted)
+            .OrderBy(t => t.SortOrder)
+            .Select(t => new { t.TenantId, t.Id })
+            .ToListAsync();
+        return rows.GroupBy(t => t.TenantId).ToDictionary(g => g.Key, g => g.First().Id);
+    }
+
     private static async Task SeedEmployeeRequestsAsync(ApplicationDbContext context)
     {
         if (await context.EmployeeRequests.IgnoreQueryFilters().AnyAsync())
@@ -2024,15 +2037,15 @@ public static class AppDbContextSeed
             return;
         }
 
-        var vacationTypeId = await context.VacationTypes.AsNoTracking().Select(t => t.Id).FirstOrDefaultAsync();
-        var overtimeTypeId = await context.OvertimeTypes.AsNoTracking().Select(t => t.Id).FirstOrDefaultAsync();
-        var trainingTypeId = await context.TrainingTypes.AsNoTracking().Select(t => t.Id).FirstOrDefaultAsync();
-        var miscellaneousTypeId = await context.MiscellaneousTypes.AsNoTracking().Select(t => t.Id).FirstOrDefaultAsync();
-        var personalTypeId = await context.PersonalTypes.AsNoTracking().Select(t => t.Id).FirstOrDefaultAsync();
-        var feedbackTypeId = await context.FeedbackTypes.AsNoTracking().Select(t => t.Id).FirstOrDefaultAsync();
-        var permissionTypeId = await context.PermissionTypes.AsNoTracking().Select(t => t.Id).FirstOrDefaultAsync();
+        var vacationTypeIds = await FirstSubTypeIdByTenantAsync(context.VacationTypes);
+        var overtimeTypeIds = await FirstSubTypeIdByTenantAsync(context.OvertimeTypes);
+        var trainingTypeIds = await FirstSubTypeIdByTenantAsync(context.TrainingTypes);
+        var miscellaneousTypeIds = await FirstSubTypeIdByTenantAsync(context.MiscellaneousTypes);
+        var personalTypeIds = await FirstSubTypeIdByTenantAsync(context.PersonalTypes);
+        var feedbackTypeIds = await FirstSubTypeIdByTenantAsync(context.FeedbackTypes);
+        var permissionTypeIds = await FirstSubTypeIdByTenantAsync(context.PermissionTypes);
 
-        if (new[] { vacationTypeId, overtimeTypeId, trainingTypeId, miscellaneousTypeId, personalTypeId, feedbackTypeId, permissionTypeId }.Any(id => id == Guid.Empty))
+        if (new[] { vacationTypeIds, overtimeTypeIds, trainingTypeIds, miscellaneousTypeIds, personalTypeIds, feedbackTypeIds, permissionTypeIds }.Any(ids => ids.Count == 0))
         {
             Console.WriteLine("Skipping employee request seeding because request detail master data is incomplete.");
             return;
@@ -2103,7 +2116,7 @@ public static class AppDbContextSeed
         vacationDetails.Add(new VacationRequestDetail
         {
             EmployeeRequestId = vacationRequest.Id,
-            VacationTypeId = vacationTypeId,
+            VacationTypeId = vacationTypeIds.GetValueOrDefault(primaryEmployee.TenantId),
             TotalDays = 5,
             ManagerId = primaryManagerEmployeeId,
             ManagerApprovalDate = ToDate(-33),
@@ -2131,7 +2144,7 @@ public static class AppDbContextSeed
         overtimeDetails.Add(new OvertimeRequestDetail
         {
             EmployeeRequestId = overtimeRequest.Id,
-            OvertimeTypeId = overtimeTypeId,
+            OvertimeTypeId = overtimeTypeIds.GetValueOrDefault(primaryEmployee.TenantId),
             OvertimeDate = ToDate(-5),
             PlannedHours = TimeSpan.FromHours(4),
             ActualHours = null,
@@ -2163,7 +2176,7 @@ public static class AppDbContextSeed
         trainingDetails.Add(new TrainingRequestDetail
         {
             EmployeeRequestId = trainingRequest.Id,
-            TrainingTypeId = trainingTypeId,
+            TrainingTypeId = trainingTypeIds.GetValueOrDefault(primaryEmployee.TenantId),
             TrainingName = "Advanced Leadership Lab",
             TrainingProvider = "AUC Executive Education",
             TrainingLocation = "New Cairo Campus",
@@ -2202,7 +2215,7 @@ public static class AppDbContextSeed
         permissionDetails.Add(new PermissionRequestDetail
         {
             EmployeeRequestId = permissionRequest.Id,
-            PermissionTypeId = permissionTypeId,
+            PermissionTypeId = permissionTypeIds.GetValueOrDefault(primaryEmployee.TenantId),
             PermissionDate = ToDate(-2),
             FromTime = TimeSpan.FromHours(13),
             ToTime = TimeSpan.FromHours(16.5),
@@ -2233,7 +2246,7 @@ public static class AppDbContextSeed
         miscDetails.Add(new MiscellaneousRequestDetail
         {
             EmployeeRequestId = miscRequest.Id,
-            MiscellaneousTypeId = miscellaneousTypeId,
+            MiscellaneousTypeId = miscellaneousTypeIds.GetValueOrDefault(secondaryEmployee.TenantId),
             AdditionalNotes = "Embassy appointment booked for next Monday.",
             ReferenceNumber = $"TRV-{miscRequest.Id.ToString("N")[..6].ToUpperInvariant()}",
             Priority = "High",
@@ -2264,7 +2277,7 @@ public static class AppDbContextSeed
         personalDetails.Add(new PersonalRequestDetail
         {
             EmployeeRequestId = personalRequest.Id,
-            PersonalTypeId = personalTypeId,
+            PersonalTypeId = personalTypeIds.GetValueOrDefault(secondaryEmployee.TenantId),
             Reason = "Urgent travel for family medical procedure",
             IsUrgent = true,
             RequiresConfidentiality = true,
@@ -2290,7 +2303,7 @@ public static class AppDbContextSeed
         feedbackDetails.Add(new FeedbackRequestDetail
         {
             EmployeeRequestId = feedbackRequest.Id,
-            FeedbackTypeId = feedbackTypeId,
+            FeedbackTypeId = feedbackTypeIds.GetValueOrDefault(secondaryEmployee.TenantId),
             FeedbackContent = "Add centralized onboarding checklist in Teams with auto-reminders.",
             IsAnonymous = false,
             Rating = 4,
@@ -2381,7 +2394,7 @@ public static class AppDbContextSeed
                     subVacationDetails.Add(new VacationRequestDetail
                     {
                         EmployeeRequestId = pendingVacation.Id,
-                        VacationTypeId = vacationTypeId,
+                        VacationTypeId = vacationTypeIds.GetValueOrDefault(sub.TenantId),
                         TotalDays = 3,
                         ManagerId = sub.DirectManagerId!.Value,
                         CreatedDate = ToOffset(-2)
@@ -2406,7 +2419,7 @@ public static class AppDbContextSeed
                     subOvertimeDetails.Add(new OvertimeRequestDetail
                     {
                         EmployeeRequestId = pendingOvertime.Id,
-                        OvertimeTypeId = overtimeTypeId,
+                        OvertimeTypeId = overtimeTypeIds.GetValueOrDefault(sub.TenantId),
                         OvertimeDate = ToDate(2),
                         PlannedHours = TimeSpan.FromHours(6),
                         Multiplier = 1.5m,
@@ -2853,10 +2866,10 @@ public static class AppDbContextSeed
             return;
         }
 
-        var vacationTypeId = await context.VacationTypes.AsNoTracking().Select(t => t.Id).FirstOrDefaultAsync();
-        var overtimeTypeId = await context.OvertimeTypes.AsNoTracking().Select(t => t.Id).FirstOrDefaultAsync();
+        var vacationTypeIds = await FirstSubTypeIdByTenantAsync(context.VacationTypes);
+        var overtimeTypeIds = await FirstSubTypeIdByTenantAsync(context.OvertimeTypes);
 
-        if (vacationTypeId == Guid.Empty || overtimeTypeId == Guid.Empty)
+        if (vacationTypeIds.Count == 0 || overtimeTypeIds.Count == 0)
         {
             Console.WriteLine("[EnsureDeptManagerData] VacationType/OvertimeType not seeded – skipping request creation.");
             return;
@@ -2915,7 +2928,7 @@ public static class AppDbContextSeed
                 newVacationDetails.Add(new VacationRequestDetail
                 {
                     EmployeeRequestId = vacReq.Id,
-                    VacationTypeId = vacationTypeId,
+                    VacationTypeId = vacationTypeIds.GetValueOrDefault(sub.TenantId),
                     TotalDays = 5,
                     ManagerId = mgr.Id,
                     EmergencyContactName = "Emergency Contact",
@@ -2943,7 +2956,7 @@ public static class AppDbContextSeed
                 newOvertimeDetails.Add(new OvertimeRequestDetail
                 {
                     EmployeeRequestId = otReq.Id,
-                    OvertimeTypeId = overtimeTypeId,
+                    OvertimeTypeId = overtimeTypeIds.GetValueOrDefault(sub.TenantId),
                     OvertimeDate = now.DateTime.AddDays(3),
                     PlannedHours = TimeSpan.FromHours(3),
                     Multiplier = 1.5m,
@@ -3728,7 +3741,7 @@ public static class AppDbContextSeed
         await context.SaveChangesAsync();
 
         // Seed VacationTypes
-        if (!await context.VacationTypes.AnyAsync())
+        if (!await context.VacationTypes.AnyAsync(t => t.TenantId == Guid.Empty))
         {
             var vacationTypes = new List<VacationType>
             {
@@ -3783,7 +3796,7 @@ public static class AppDbContextSeed
         }
 
         // Seed OvertimeTypes
-        if (!await context.OvertimeTypes.AnyAsync())
+        if (!await context.OvertimeTypes.AnyAsync(t => t.TenantId == Guid.Empty))
         {
             var overtimeTypes = new List<OvertimeType>
             {
@@ -3796,7 +3809,7 @@ public static class AppDbContextSeed
         }
 
         // Seed TrainingTypes
-        if (!await context.TrainingTypes.AnyAsync())
+        if (!await context.TrainingTypes.AnyAsync(t => t.TenantId == Guid.Empty))
         {
             var trainingTypes = new List<TrainingType>
             {
@@ -3810,7 +3823,7 @@ public static class AppDbContextSeed
         }
 
         // Seed MiscellaneousTypes
-        if (!await context.MiscellaneousTypes.AnyAsync())
+        if (!await context.MiscellaneousTypes.AnyAsync(t => t.TenantId == Guid.Empty))
         {
             var miscTypes = new List<MiscellaneousType>
             {
@@ -3824,7 +3837,7 @@ public static class AppDbContextSeed
         }
 
         // Seed PersonalTypes
-        if (!await context.PersonalTypes.AnyAsync())
+        if (!await context.PersonalTypes.AnyAsync(t => t.TenantId == Guid.Empty))
         {
             var personalTypes = new List<PersonalType>
             {
@@ -3838,7 +3851,7 @@ public static class AppDbContextSeed
         }
 
         // Seed FeedbackTypes
-        if (!await context.FeedbackTypes.AnyAsync())
+        if (!await context.FeedbackTypes.AnyAsync(t => t.TenantId == Guid.Empty))
         {
             var feedbackTypes = new List<FeedbackType>
             {
@@ -3852,7 +3865,7 @@ public static class AppDbContextSeed
         }
 
         // Seed PermissionTypes
-        if (!await context.PermissionTypes.AnyAsync())
+        if (!await context.PermissionTypes.AnyAsync(t => t.TenantId == Guid.Empty))
         {
             var permissionTypes = new List<PermissionType>
             {
@@ -3866,7 +3879,7 @@ public static class AppDbContextSeed
         }
 
         // Seed AttendanceCorrectionTypes
-        if (!await context.AttendanceCorrectionTypes.AnyAsync())
+        if (!await context.AttendanceCorrectionTypes.AnyAsync(t => t.TenantId == Guid.Empty))
         {
             var attendanceCorrectionTypes = new List<AttendanceCorrectionType>
             {
@@ -3878,6 +3891,15 @@ public static class AppDbContextSeed
 
             await context.AttendanceCorrectionTypes.AddRangeAsync(attendanceCorrectionTypes);
             Console.WriteLine($"Seeded {attendanceCorrectionTypes.Count} attendance correction types");
+        }
+
+        await context.SaveChangesAsync();
+
+        // D-02: the rows above are the platform templates (no organization). Every organization works on its own copy.
+        var organizationIds = await context.Organizations.IgnoreQueryFilters().Select(o => o.Id).ToListAsync();
+        foreach (var organizationId in organizationIds)
+        {
+            await RequestSubTypeProvisioning.AddForOrganizationAsync(context, organizationId, CancellationToken.None);
         }
 
         await context.SaveChangesAsync();

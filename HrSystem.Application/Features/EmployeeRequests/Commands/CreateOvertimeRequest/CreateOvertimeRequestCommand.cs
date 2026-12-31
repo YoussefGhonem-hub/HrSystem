@@ -55,28 +55,14 @@ public class CreateOvertimeRequestCommandHandler
         if (employee == null)
             return Error.NotFound(description: "Employee not found.");
 
-        var requestType = await _context.RequestTypes
-            .AsNoTracking()
-            .FirstOrDefaultAsync(rt => rt.Code == "OverTime", cancellationToken);
+        // D-02: the organization's setting for this request type, then the branch's.
+        var submission = await RequestSubmissionPolicy.ResolveAsync(_context, "OverTime", "Overtime", employee, cancellationToken);
+        if (submission.IsError)
+            return submission.Errors;
 
-        if (requestType == null)
-            return Error.NotFound(description: "Overtime request type not configured.");
-
-        var branchId = employee.BranchId; // SEC-12: never a branch chosen by the client.
-        if (!branchId.HasValue)
-            return Error.Validation(description: "BranchId is required.");
-
-        var branchSetting = await _context.BranchRequestSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                s => s.BranchId == branchId && s.RequestTypeId == requestType.Id,
-                cancellationToken);
-
-        if (branchSetting == null || !branchSetting.AllowEmployeesToSubmit)
-            return Error.Forbidden(description: "Overtime requests are not allowed for this branch.");
-
-        if (requestType.RequireAttachment && (request.Attachment == null || request.Attachment.Length == 0))
-            return Error.Validation(description: "An attachment is required.");
+        var requestType = submission.Value.RequestType;
+        var branchSetting = submission.Value.BranchSetting;
+        var branchId = employee.BranchId;
 
         if (branchSetting.MaxOpenRequests.HasValue)
         {
@@ -96,10 +82,18 @@ public class CreateOvertimeRequestCommandHandler
         if (overtimeType == null)
             return Error.Validation(description: "Invalid overtime type.");
 
+        if (!overtimeType.IsActive)
+            return Error.Validation("RequestSubType.Inactive", "This overtime type is no longer available.");
+
+        if (RequestSubmissionPolicy.NeedsAttachment(submission.Value, overtimeType) && (request.Attachment == null || request.Attachment.Length == 0))
+            return Error.Validation(description: "An attachment is required.");
+
+        var requiresManagerApproval = RequestSubmissionPolicy.NeedsManager(submission.Value, overtimeType);
+
         var initialStatus = await EmployeeRequestWorkflowHelper.ResolveInitialStatusAsync(
             _context,
             employee.DirectManagerId,
-            overtimeType.RequiresManagerApproval,
+            requiresManagerApproval,
             cancellationToken);
 
         // Get employee's salary to use their configured overtime multiplier
@@ -125,6 +119,7 @@ public class CreateOvertimeRequestCommandHandler
         {
             RequestTypeId = requestType.Id,
             Status = initialStatus,
+            RequiresManagerApproval = requiresManagerApproval,
             EmployeeId = request.EmployeeId,
             Title = request.Title.Trim(),
             Description = request.Description?.Trim(),

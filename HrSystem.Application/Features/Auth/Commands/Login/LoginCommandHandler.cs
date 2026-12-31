@@ -10,6 +10,7 @@ using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Linq;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 
 namespace HrSystem.Application.Features.Auth.Commands.Login;
 
@@ -72,107 +73,10 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
         user.LastLogin = loginTime;
         await _userManager.UpdateAsync(user);
 
-        var branchRequestAccess = new List<BranchRequestAvailabilityDto>();
-        if (branchId.HasValue)
-        {
-            var branchSettings = await _context.BranchRequestSettings
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .Include(s => s.RequestTypeRef)
-                .Where(s => s.BranchId == branchId.Value && !s.IsDeleted && s.IsVisibleToEmployees)
-                .OrderBy(s => s.RequestTypeRef != null ? s.RequestTypeRef.SortOrder : 0)
-                .ToListAsync(cancellationToken);
-
-            if (branchSettings.Count > 0)
-            {
-                var requestTypeCodes = branchSettings
-                    .Where(s => s.RequestTypeRef != null)
-                    .Select(s => s.RequestTypeRef!.Code)
-                    .Distinct()
-                    .ToList();
-
-                // Load type-specific options
-                var vacationTypes = requestTypeCodes.Contains("Vacation")
-                    ? await _context.VacationTypes.IgnoreQueryFilters().AsNoTracking().Where(t => t.IsActive && !t.IsDeleted).OrderBy(t => t.SortOrder)
-                        .Select(t => new VacationTypeDto
-                        {
-                            Id = t.Id, NameEn = t.NameEn, NameAr = t.NameAr, Description = t.Description,
-                            IsPaid = t.IsPaid, RequiresManagerApproval = t.RequiresManagerApproval, SortOrder = t.SortOrder
-                        }).ToListAsync(cancellationToken)
-                    : null;
-
-                var trainingTypes = requestTypeCodes.Contains("Training")
-                    ? await _context.TrainingTypes.IgnoreQueryFilters().AsNoTracking().Where(t => t.IsActive && !t.IsDeleted).OrderBy(t => t.SortOrder)
-                        .Select(t => new TrainingTypeDto
-                        {
-                            Id = t.Id, NameEn = t.NameEn, NameAr = t.NameAr, Description = t.Description,
-                            RequiresManagerApproval = t.RequiresManagerApproval, SortOrder = t.SortOrder
-                        }).ToListAsync(cancellationToken)
-                    : null;
-
-                var miscellaneousTypes = requestTypeCodes.Contains("Miscellaneous")
-                    ? await _context.MiscellaneousTypes.IgnoreQueryFilters().AsNoTracking().Where(t => t.IsActive && !t.IsDeleted).OrderBy(t => t.SortOrder)
-                        .Select(t => new MiscellaneousTypeDto
-                        {
-                            Id = t.Id, NameEn = t.NameEn, NameAr = t.NameAr, Description = t.Description,
-                            RequiresManagerApproval = t.RequiresManagerApproval, SortOrder = t.SortOrder
-                        }).ToListAsync(cancellationToken)
-                    : null;
-
-                var personalTypes = requestTypeCodes.Contains("Personal")
-                    ? await _context.PersonalTypes.IgnoreQueryFilters().AsNoTracking().Where(t => t.IsActive && !t.IsDeleted).OrderBy(t => t.SortOrder)
-                        .Select(t => new PersonalTypeDto
-                        {
-                            Id = t.Id, NameEn = t.NameEn, NameAr = t.NameAr, Description = t.Description,
-                            RequiresManagerApproval = t.RequiresManagerApproval, SortOrder = t.SortOrder
-                        }).ToListAsync(cancellationToken)
-                    : null;
-
-                var feedbackTypes = requestTypeCodes.Contains("Feedback")
-                    ? await _context.FeedbackTypes.IgnoreQueryFilters().AsNoTracking().Where(t => t.IsActive && !t.IsDeleted).OrderBy(t => t.SortOrder)
-                        .Select(t => new FeedbackTypeDto
-                        {
-                            Id = t.Id, NameEn = t.NameEn, NameAr = t.NameAr, Description = t.Description,
-                            IsAnonymousAllowed = t.IsAnonymousAllowed, RequiresManagerApproval = t.RequiresManagerApproval, SortOrder = t.SortOrder
-                        }).ToListAsync(cancellationToken)
-                    : null;
-
-                var attendanceCorrectionTypes = requestTypeCodes.Contains("AttendanceCorrection")
-                    ? await _context.AttendanceCorrectionTypes.IgnoreQueryFilters().AsNoTracking().Where(t => t.IsActive && !t.IsDeleted).OrderBy(t => t.SortOrder)
-                        .Select(t => new AttendanceCorrectionTypeDto
-                        {
-                            Id = t.Id,
-                            NameEn = t.NameEn,
-                            NameAr = t.NameAr,
-                            Description = t.Description,
-                            RequiresManagerApproval = t.RequiresManagerApproval,
-                            SortOrder = t.SortOrder
-                        }).ToListAsync(cancellationToken)
-                    : null;
-
-                branchRequestAccess = branchSettings
-                    .Where(setting => setting.RequestTypeRef != null)
-                    .Select(setting => new BranchRequestAvailabilityDto
-                    {
-                        RequestTypeId = setting.RequestTypeId,
-                        RequestTypeCode = setting.RequestTypeRef!.Code,
-                        DisplayName = setting.RequestTypeRef.NameEn,
-                        DisplayNameAr = setting.RequestTypeRef.NameAr,
-                        IsVisibleToEmployees = setting.IsVisibleToEmployees,
-                        AllowEmployeesToSubmit = setting.AllowEmployeesToSubmit,
-                        RequireAttachment = setting.RequestTypeRef.RequireAttachment,
-                        MaxOpenRequests = setting.MaxOpenRequests,
-                        CustomInstructions = setting.CustomInstructions,
-                        VacationTypes = setting.RequestTypeRef.Code == "Vacation" ? vacationTypes : null,
-                        TrainingTypes = setting.RequestTypeRef.Code == "Training" ? trainingTypes : null,
-                        MiscellaneousTypes = setting.RequestTypeRef.Code == "Miscellaneous" ? miscellaneousTypes : null,
-                        PersonalTypes = setting.RequestTypeRef.Code == "Personal" ? personalTypes : null,
-                        FeedbackTypes = setting.RequestTypeRef.Code == "Feedback" ? feedbackTypes : null,
-                        AttendanceCorrectionTypes = setting.RequestTypeRef.Code == "AttendanceCorrection" ? attendanceCorrectionTypes : null
-                    })
-                    .ToList();
-            }
-        }
+        // D-02: the request types the organization enabled, with its own sub-types.
+        var branchRequestAccess = branchId.HasValue
+            ? await BranchRequestAvailabilityBuilder.BuildAsync(_context, branchId.Value, includeHidden: false, cancellationToken)
+            : new List<BranchRequestAvailabilityDto>();
 
         // ── Load organization settings ────────────────────────
         OrganizationSettingDto? organizationSetting = null;

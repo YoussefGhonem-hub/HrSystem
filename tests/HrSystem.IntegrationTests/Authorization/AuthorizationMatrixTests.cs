@@ -127,9 +127,15 @@ public sealed class AuthorizationMatrixTests
         (@"^GET api/Payroll/pay-periods$", Policies.HrStaff),
         (@" api/Payroll", Policies.HrManagers),
 
-        // Request types: the system definitions are SuperAdmin's; everyone reads them.
+        // Request types: everyone reads them. The 8 system types are SuperAdmin's; the sub-types belong to each
+        // organization and its admin manages them (D-02), the SuperAdmin manages the templates.
         (@"^GET api/RequestTypes", Policies.AnyUser),
-        (@" api/RequestTypes", Policies.PlatformAdmin),
+        (@" api/RequestTypes/master", Policies.PlatformAdmin),
+        (@" api/RequestTypes", Policies.Admins),
+
+        // D-02: an organization's request type settings: HR reads, admins change.
+        (@"^GET api/request-settings/", Policies.HrStaff),
+        (@" api/request-settings/", Policies.Admins),
 
         // Users: me/* for everyone (SEC-19); accounts, reset password, activation, roles HRM (D-10).
         (@"^(GET|POST) api/Users/me/", Policies.AnyUser),

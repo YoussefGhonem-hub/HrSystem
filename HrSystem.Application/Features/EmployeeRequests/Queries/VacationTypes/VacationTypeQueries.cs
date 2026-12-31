@@ -4,6 +4,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using HrSystem.Application.Features.EmployeeRequests.Common;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Queries.VacationTypes;
 
@@ -26,7 +27,7 @@ public class GetVacationTypesQueryHandler : IRequestHandler<GetVacationTypesQuer
         GetVacationTypesQuery request,
         CancellationToken cancellationToken)
     {
-        var query = _context.VacationTypes.AsQueryable();
+        var query = RequestSubTypeScope.Scoped(_context.VacationTypes);
 
         if (request.IsActive.HasValue)
             query = query.Where(x => x.IsActive == request.IsActive.Value);
@@ -76,7 +77,7 @@ public class GetVacationTypeByIdQueryHandler : IRequestHandler<GetVacationTypeBy
         GetVacationTypeByIdQuery request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.VacationTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.VacationTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Vacation type not found.");
 

@@ -4,6 +4,8 @@ using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
+using HrSystem.Application.Features.EmployeeRequests.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.AttendanceCorrectionTypes;
 
@@ -43,6 +45,11 @@ public class CreateAttendanceCorrectionTypeCommandHandler : IRequestHandler<Crea
             CreatedDate = DateTimeOffset.UtcNow
         };
 
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.AttendanceCorrectionTypes, null, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
+
+        entity.TenantId = RequestSubTypeScope.TenantId;
         _context.AttendanceCorrectionTypes.Add(entity);
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -90,9 +97,13 @@ public class UpdateAttendanceCorrectionTypeCommandHandler : IRequestHandler<Upda
         UpdateAttendanceCorrectionTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.AttendanceCorrectionTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.AttendanceCorrectionTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Attendance correction type not found.");
+
+        var nameConflict = await RequestSubTypeScope.NameConflictAsync(_context.AttendanceCorrectionTypes, entity.Id, request.NameEn, request.NameAr, cancellationToken);
+        if (nameConflict.HasValue)
+            return nameConflict.Value;
 
         entity.NameAr = request.NameAr;
         entity.NameEn = request.NameEn;
@@ -140,14 +151,13 @@ public class DeleteAttendanceCorrectionTypeCommandHandler : IRequestHandler<Dele
         DeleteAttendanceCorrectionTypeCommand request,
         CancellationToken cancellationToken)
     {
-        var entity = await _context.AttendanceCorrectionTypes.FindAsync(new object[] { request.Id }, cancellationToken);
+        var entity = await RequestSubTypeScope.Scoped(_context.AttendanceCorrectionTypes).FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Attendance correction type not found.");
 
-        entity.IsActive = false;
-        entity.ModifiedDate = DateTimeOffset.UtcNow;
-
-        await _context.SaveChangesAsync(cancellationToken);
+        var deleted = await RequestSubTypeScope.DeleteAsync(_context, entity, cancellationToken);
+        if (deleted.IsError)
+            return deleted.Errors;
 
         return GenericResponse.SuccessResult("Attendance correction type deleted successfully");
     }
