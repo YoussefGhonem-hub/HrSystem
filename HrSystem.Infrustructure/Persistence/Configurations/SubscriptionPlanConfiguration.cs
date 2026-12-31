@@ -15,8 +15,8 @@ public class SubscriptionPlanConfiguration : IEntityTypeConfiguration<Subscripti
         builder.Property(sp => sp.NameAr).IsRequired().HasMaxLength(200);
         builder.Property(sp => sp.NameEn).IsRequired().HasMaxLength(200);
         builder.Property(sp => sp.Code).IsRequired().HasMaxLength(50);
-        builder.Property(sp => sp.MonthlyPrice).HasColumnType("decimal(18,2)");
-        builder.Property(sp => sp.AnnualPrice).HasColumnType("decimal(18,2)");
+        builder.Property(sp => sp.PricePerEmployeeMonthly).HasColumnType("decimal(18,2)");
+        builder.Property(sp => sp.PricePerEmployeeAnnual).HasColumnType("decimal(18,2)");
         builder.Property(sp => sp.Currency).HasMaxLength(10);
     }
 }

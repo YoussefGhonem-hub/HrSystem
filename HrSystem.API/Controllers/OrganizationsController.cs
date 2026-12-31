@@ -1,7 +1,6 @@
 ﻿using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Organizations.Commands.CreateOrganizationFull;
-using HrSystem.Application.Features.Organizations.Commands.CreateOrganizationWithAdmin;
 using HrSystem.Application.Features.Organizations.Commands.CreateSubscriptionPlan;
 using HrSystem.Application.Features.Organizations.Commands.CollectOrganizationInvoice;
 using HrSystem.Application.Features.Organizations.Commands.UpdateBranchHolidays;
@@ -15,7 +14,6 @@ using HrSystem.Application.Features.Organizations.Commands.UpdateSubscriptionPla
 using HrSystem.Application.Features.Organizations.Queries.GetOrganizationDetails;
 using HrSystem.Application.Features.Organizations.Queries.GetOrganizationAdminDashboard;
 using HrSystem.Application.Features.Organizations.Queries.GetOrganizationFullDetails;
-using HrSystem.Application.Features.Organizations.Queries.GetOrganizationTrialStatus;
 using HrSystem.Application.Features.Organizations.Queries.GetOrganizationsList;
 using HrSystem.Application.Features.Organizations.Queries.GetInvoiceCollections;
 using HrSystem.Application.Features.Organizations.Queries.GetSuperAdminInvoices;
@@ -45,20 +43,9 @@ public class OrganizationsController : APIBaseController
 
     #region Organization CRUD
 
-    /// <summary>
-    /// Create a new organization with branches and an OrganizationAdmin user (basic)
-    /// </summary>
-    [HttpPost]
-    [Authorize(Policy = Policies.PlatformAdmin)]
-    public async Task<IActionResult> CreateOrganization([FromBody] CreateOrganizationWithAdminCommand command)
-    {
-        var result = await _mediator.Send(command);
-
-        return result.Match(
-            response => CreatedAtAction(nameof(GetOrganizationById), new { id = response.Data!.OrganizationId }, response),
-            errors => Problem(errors)
-        );
-    }
+    // ORG-01: the basic POST api/Organizations (CreateOrganizationWithAdmin) opened a transaction outside the
+    // retrying execution strategy, so it always failed with 500. Nothing used it; POST api/Organizations/full is
+    // the only way to create an organization.
 
     /// <summary>
     /// Create a complete organization with all components: branches, departments, job titles, schedules, holidays, and admin user
@@ -121,8 +108,8 @@ public class OrganizationsController : APIBaseController
             NameAr: request.NameAr,
             DescriptionEn: request.DescriptionEn,
             DescriptionAr: request.DescriptionAr,
-            MonthlyPrice: request.MonthlyPrice,
-            AnnualPrice: request.AnnualPrice,
+            PricePerEmployeeMonthly: request.PricePerEmployeeMonthly,
+            PricePerEmployeeAnnual: request.PricePerEmployeeAnnual,
             Currency: request.Currency,
             MaxEmployees: request.MaxEmployees,
             MaxStorageGB: request.MaxStorageGB,
@@ -130,7 +117,6 @@ public class OrganizationsController : APIBaseController
             AllowBiometricIntegration: request.AllowBiometricIntegration,
             AllowPayrollModule: request.AllowPayrollModule,
             AllowPerformanceModule: request.AllowPerformanceModule,
-            AllowRecruitmentModule: request.AllowRecruitmentModule,
             AllowCustomReports: request.AllowCustomReports,
             AllowAPIAccess: request.AllowAPIAccess,
             TrialDays: request.TrialDays,
@@ -159,8 +145,8 @@ public class OrganizationsController : APIBaseController
             NameAr: request.NameAr,
             DescriptionEn: request.DescriptionEn,
             DescriptionAr: request.DescriptionAr,
-            MonthlyPrice: request.MonthlyPrice,
-            AnnualPrice: request.AnnualPrice,
+            PricePerEmployeeMonthly: request.PricePerEmployeeMonthly,
+            PricePerEmployeeAnnual: request.PricePerEmployeeAnnual,
             Currency: request.Currency,
             MaxEmployees: request.MaxEmployees,
             MaxStorageGB: request.MaxStorageGB,
@@ -168,7 +154,6 @@ public class OrganizationsController : APIBaseController
             AllowBiometricIntegration: request.AllowBiometricIntegration,
             AllowPayrollModule: request.AllowPayrollModule,
             AllowPerformanceModule: request.AllowPerformanceModule,
-            AllowRecruitmentModule: request.AllowRecruitmentModule,
             AllowCustomReports: request.AllowCustomReports,
             AllowAPIAccess: request.AllowAPIAccess,
             TrialDays: request.TrialDays,
@@ -204,21 +189,8 @@ public class OrganizationsController : APIBaseController
         );
     }
 
-    /// <summary>
-    /// Public endpoint to check if organization trial period is finished.
-    /// Use this to decide whether to block app access after trial end.
-    /// </summary>
-    [HttpGet("{id:guid}/trial-status")]
-    [Authorize(Policy = Policies.AnyUser)]
-    public async Task<IActionResult> GetOrganizationTrialStatus(Guid id)
-    {
-        var result = await _mediator.Send(new GetOrganizationTrialStatusQuery(id));
-
-        return result.Match(
-            response => Ok(response),
-            errors => Problem(errors)
-        );
-    }
+    // SEC-18: GET {id}/trial-status was removed. Nothing called it, it ignored which organization the caller
+    // belongs to, and login plus the subscription filter (ORG-05) already enforce the trial.
 
     /// <summary>
     /// Get organization-admin dashboard data for the current organization.
@@ -530,7 +502,7 @@ public class OrganizationsController : APIBaseController
     }
 
     /// <summary>
-    /// Mark a specific invoice as collected (paid).
+    /// Records a payment against an invoice (ORG-03): the full remaining amount, or part of it with <c>amount</c>.
     /// </summary>
     [HttpPut("invoices/{invoiceId:guid}/collect")]
     [Authorize(Policy = Policies.PlatformAdmin)]
@@ -541,7 +513,8 @@ public class OrganizationsController : APIBaseController
             PaymentMethod: request?.PaymentMethod,
             PaymentReference: request?.PaymentReference,
             PaidDate: request?.PaidDate,
-            Notes: request?.Notes);
+            Notes: request?.Notes,
+            Amount: request?.Amount);
 
         var result = await _mediator.Send(command);
 
@@ -677,8 +650,8 @@ public record UpsertSubscriptionPlanRequest(
     string NameAr,
     string? DescriptionEn,
     string? DescriptionAr,
-    decimal MonthlyPrice,
-    decimal AnnualPrice,
+    decimal PricePerEmployeeMonthly,
+    decimal PricePerEmployeeAnnual,
     string Currency,
     int MaxEmployees,
     int MaxStorageGB,
@@ -686,7 +659,6 @@ public record UpsertSubscriptionPlanRequest(
     bool AllowBiometricIntegration,
     bool AllowPayrollModule,
     bool AllowPerformanceModule,
-    bool AllowRecruitmentModule,
     bool AllowCustomReports,
     bool AllowAPIAccess,
     int TrialDays,
@@ -704,7 +676,8 @@ public record CollectInvoiceRequest(
     string? PaymentMethod,
     string? PaymentReference,
     DateTime? PaidDate,
-    string? Notes
+    string? Notes,
+    decimal? Amount = null // ORG-03: a partial payment; null = the remaining amount
 );
 
 #endregion

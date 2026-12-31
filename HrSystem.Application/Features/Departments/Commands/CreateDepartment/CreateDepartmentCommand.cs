@@ -21,8 +21,15 @@ public record CreateDepartmentCommand(
 public class CreateDepartmentCommandHandler : IRequestHandler<CreateDepartmentCommand, ErrorOr<GenericResponse<DepartmentDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements _entitlements;
 
-    public CreateDepartmentCommandHandler(ApplicationDbContext context) => _context = context;
+    public CreateDepartmentCommandHandler(
+        ApplicationDbContext context,
+        HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements)
+    {
+        _context = context;
+        _entitlements = entitlements;
+    }
 
     public async Task<ErrorOr<GenericResponse<DepartmentDto>>> Handle(
         CreateDepartmentCommand request,
@@ -32,6 +39,14 @@ public class CreateDepartmentCommandHandler : IRequestHandler<CreateDepartmentCo
         if (request.BranchId.HasValue && !await _context.Branches.AnyAsync(b => b.Id == request.BranchId.Value, cancellationToken))
         {
             return Error.NotFound("Branch.NotFound", "Branch not found");
+        }
+
+        // ORG-06: MaxDepartments of the plan.
+        if (HrSystem.Shared.CurrentUser.CurrentUser.WriteOrganizationId is { } organizationId)
+        {
+            var slot = await _entitlements.EnsureDepartmentSlotAsync(organizationId, cancellationToken);
+            if (slot.IsError)
+                return slot.Errors;
         }
 
         var department = new Department

@@ -21,8 +21,8 @@ public class SeedDataDtos
         public string NameEn { get; set; } = string.Empty;
         public string? DescriptionAr { get; set; }
         public string? DescriptionEn { get; set; }
-        public decimal MonthlyPrice { get; set; }
-        public decimal AnnualPrice { get; set; }
+        public decimal PricePerEmployeeMonthly { get; set; }
+        public decimal PricePerEmployeeAnnual { get; set; }
         public string Currency { get; set; } = "EGP";
         public int MaxEmployees { get; set; }
         public int MaxStorageGB { get; set; }
@@ -30,7 +30,6 @@ public class SeedDataDtos
         public bool AllowBiometricIntegration { get; set; }
         public bool AllowPayrollModule { get; set; }
         public bool AllowPerformanceModule { get; set; }
-        public bool AllowRecruitmentModule { get; set; }
         public bool AllowCustomReports { get; set; }
         public bool AllowAPIAccess { get; set; }
         public int TrialDays { get; set; }

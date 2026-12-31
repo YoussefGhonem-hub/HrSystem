@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Authorization;
+﻿using HrSystem.Application.Features.Organizations.Common;
+using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
 using HrSystem.Application.Features.Payroll.Commands.CreateBankExportProfile;
@@ -33,6 +34,7 @@ namespace HrSystem.API.Controllers;
 
 [Route("api/[controller]")]
 [Authorize]
+[RequiresModule(PlanModule.Payroll)] // ORG-06
 public class PayrollController : APIBaseController
 {
     private readonly ISender _mediator;

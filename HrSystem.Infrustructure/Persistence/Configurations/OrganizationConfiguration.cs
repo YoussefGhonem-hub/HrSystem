@@ -21,6 +21,7 @@ public class OrganizationConfiguration : IEntityTypeConfiguration<Organization>
         builder.Property(o => o.PhoneNumber).HasMaxLength(20);
         builder.Property(o => o.SecondaryPhoneNumber).HasMaxLength(20);
         builder.Property(o => o.CurrentStorageGB).HasColumnType("decimal(18,2)");
+        builder.Property(o => o.BillingCycle).IsRequired().HasMaxLength(10).HasDefaultValue(BillingCycles.Monthly);
 
         builder.HasOne(o => o.SubscriptionPlan)
             .WithMany(sp => sp.Organizations)

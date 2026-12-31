@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Authorization;
+﻿using HrSystem.Application.Features.Organizations.Common;
+using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Performance.KPIs.Commands.CreateKPI;
 using HrSystem.Application.Features.Performance.KPIs.Commands.DeleteKPI;
@@ -13,6 +14,7 @@ namespace HrSystem.API.Controllers.Performance;
 
 [Route("api/[controller]")]
 [Authorize]
+[RequiresModule(PlanModule.Performance)] // ORG-06
 public class KPIsController : APIBaseController
 {
     private readonly ISender _mediator;

@@ -119,7 +119,6 @@ public sealed class RoleGateTests
     [InlineData("PUT", "api/Branches/{id}")]
     [InlineData("DELETE", "api/Branches/{id}")]
     [InlineData("GET", "api/RequestTypes/master")]
-    [InlineData("GET", "api/Organizations/{org}/trial-status")]
     public async Task Anonymous_Call_Returns_401(string method, string url)
     {
         // SEC-03: these routes had [AllowAnonymous] or no [Authorize].

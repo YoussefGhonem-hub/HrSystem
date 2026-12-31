@@ -13,8 +13,8 @@ public record CreateSubscriptionPlanCommand(
     string NameAr,
     string? DescriptionEn,
     string? DescriptionAr,
-    decimal MonthlyPrice,
-    decimal AnnualPrice,
+    decimal PricePerEmployeeMonthly,
+    decimal PricePerEmployeeAnnual,
     string Currency,
     int MaxEmployees,
     int MaxStorageGB,
@@ -22,7 +22,6 @@ public record CreateSubscriptionPlanCommand(
     bool AllowBiometricIntegration,
     bool AllowPayrollModule,
     bool AllowPerformanceModule,
-    bool AllowRecruitmentModule,
     bool AllowCustomReports,
     bool AllowAPIAccess,
     int TrialDays,
@@ -72,8 +71,8 @@ public class CreateSubscriptionPlanCommandHandler
             NameAr = request.NameAr.Trim(),
             DescriptionEn = NormalizeNullable(request.DescriptionEn),
             DescriptionAr = NormalizeNullable(request.DescriptionAr),
-            MonthlyPrice = decimal.Round(request.MonthlyPrice, 2, MidpointRounding.AwayFromZero),
-            AnnualPrice = decimal.Round(request.AnnualPrice, 2, MidpointRounding.AwayFromZero),
+            PricePerEmployeeMonthly = decimal.Round(request.PricePerEmployeeMonthly, 2, MidpointRounding.AwayFromZero),
+            PricePerEmployeeAnnual = decimal.Round(request.PricePerEmployeeAnnual, 2, MidpointRounding.AwayFromZero),
             Currency = request.Currency.Trim().ToUpperInvariant(),
             MaxEmployees = request.MaxEmployees,
             MaxStorageGB = request.MaxStorageGB,
@@ -81,7 +80,6 @@ public class CreateSubscriptionPlanCommandHandler
             AllowBiometricIntegration = request.AllowBiometricIntegration,
             AllowPayrollModule = request.AllowPayrollModule,
             AllowPerformanceModule = request.AllowPerformanceModule,
-            AllowRecruitmentModule = request.AllowRecruitmentModule,
             AllowCustomReports = request.AllowCustomReports,
             AllowAPIAccess = request.AllowAPIAccess,
             TrialDays = request.TrialDays,
@@ -110,7 +108,7 @@ public class CreateSubscriptionPlanCommandHandler
             return "Plan names in English and Arabic are required.";
         }
 
-        if (request.MonthlyPrice < 0 || request.AnnualPrice < 0)
+        if (request.PricePerEmployeeMonthly < 0 || request.PricePerEmployeeAnnual < 0)
         {
             return "Plan prices cannot be negative.";
         }

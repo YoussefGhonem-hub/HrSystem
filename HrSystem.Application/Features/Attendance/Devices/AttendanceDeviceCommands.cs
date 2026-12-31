@@ -131,7 +131,11 @@ public sealed record DevicePunchCommand(
     AttendancePunchType PunchType,
     DateTime? EventTime) : IRequest<ErrorOr<DevicePunchResult>>;
 
-public sealed class DevicePunchCommandHandler(ApplicationDbContext context, IClock clock, AttendancePunchRecorder recorder)
+public sealed class DevicePunchCommandHandler(
+    ApplicationDbContext context,
+    IClock clock,
+    AttendancePunchRecorder recorder,
+    HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements)
     : IRequestHandler<DevicePunchCommand, ErrorOr<DevicePunchResult>>
 {
     /// <summary>How far back a buffered punch may be.</summary>
@@ -148,6 +152,17 @@ public sealed class DevicePunchCommandHandler(ApplicationDbContext context, IClo
             .FirstOrDefaultAsync(d => d.ApiKeyHash == hash && !d.IsDeleted, cancellationToken);
         if (device is null || !device.IsActive || device.BranchId is null)
             return Error.Unauthorized("Device.InvalidKey", "The device key is not valid.");
+
+        // ORG-05 / ORG-06: a device has no user token, so the subscription middleware never sees it. The device's
+        // organization must still be active and paid up, and its plan must include biometric integration.
+        var entitlement = await entitlements.GetAsync(device.TenantId, cancellationToken);
+        if (entitlement is null)
+            return Error.Unauthorized("Device.InvalidKey", "The device key is not valid.");
+        if (entitlement.AccessError is { } accessError)
+            return accessError;
+        if (!entitlement.Allows(HrSystem.Application.Features.Organizations.Common.PlanModule.Biometric))
+            return HrSystem.Application.Features.Organizations.Common.EntitlementErrors.ModuleNotInPlan(
+                HrSystem.Application.Features.Organizations.Common.PlanModule.Biometric);
 
         if (!Enum.IsDefined(request.PunchType))
             return Error.Validation("Attendance.InvalidPunchType", "Punch type must be 1 (check-in) or 2 (check-out).");

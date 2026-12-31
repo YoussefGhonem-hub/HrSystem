@@ -32,11 +32,16 @@ public sealed class EmployeeStatusService : IEmployeeStatusService
 {
     private readonly ApplicationDbContext _context;
     private readonly IRefreshTokenService _refreshTokens;
+    private readonly HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements _entitlements;
 
-    public EmployeeStatusService(ApplicationDbContext context, IRefreshTokenService refreshTokens)
+    public EmployeeStatusService(
+        ApplicationDbContext context,
+        IRefreshTokenService refreshTokens,
+        HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements)
     {
         _context = context;
         _refreshTokens = refreshTokens;
+        _entitlements = entitlements;
     }
 
     public async Task<ErrorOr<Success>> ChangeStatusAsync(
@@ -47,6 +52,14 @@ public sealed class EmployeeStatusService : IEmployeeStatusService
 
         var from = (effectiveDate ?? DateTime.UtcNow).Date;
         var previousStatusId = employee.StatusId;
+
+        // ORG-04: bringing back an employee who left takes a seat of the plan again.
+        if (EmployeeStatusIds.IsTerminal(previousStatusId) && !EmployeeStatusIds.IsTerminal(newStatusId))
+        {
+            var seat = await _entitlements.EnsureEmployeeSeatAsync(employee.TenantId, ct);
+            if (seat.IsError)
+                return seat.Errors;
+        }
 
         var open = await _context.EmployeeStatusHistories
             .IgnoreQueryFilters()

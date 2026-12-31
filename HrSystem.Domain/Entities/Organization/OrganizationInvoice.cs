@@ -32,8 +32,15 @@ public class OrganizationInvoice : BaseEntity, IOrganizationScoped
     public DateTime PeriodStartDate { get; set; }
     public DateTime PeriodEndDate { get; set; }
 
+    /// <summary>ORG-03: Monthly, Annual or TrueUp (an annual plan's monthly charge for added employees).</summary>
+    public string Kind { get; set; } = InvoiceKinds.Monthly;
+    public string BillingCycle { get; set; } = BillingCycles.Monthly;
+    /// <summary>ORG-10: billable employees above the plan's MaxEmployees when the invoice was issued (0 = within the plan).</summary>
+    public int PlanLimitExceededBy { get; set; }
+
     // Navigation Properties
     public virtual Organization Organization { get; set; } = null!;
     public virtual InvoiceStatus Status { get; set; } = null!;
     public virtual ICollection<OrganizationInvoiceItem> Items { get; set; } = new List<OrganizationInvoiceItem>();
+    public virtual ICollection<InvoicePayment> Payments { get; set; } = new List<InvoicePayment>();
 }

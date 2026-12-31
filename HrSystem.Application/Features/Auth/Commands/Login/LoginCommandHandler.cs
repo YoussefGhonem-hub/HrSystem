@@ -19,15 +19,18 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ApplicationDbContext _context;
     private readonly IAuthSessionService _sessions;
+    private readonly HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements _entitlements;
 
     public LoginCommandHandler(
         UserManager<ApplicationUser> userManager,
         ApplicationDbContext context,
-        IAuthSessionService sessions)
+        IAuthSessionService sessions,
+        HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements)
     {
         _userManager = userManager;
         _context = context;
         _sessions = sessions;
+        _entitlements = entitlements;
     }
 
     public async Task<ErrorOr<GenericResponse<LoginResponse>>> Handle(
@@ -93,6 +96,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
 
             if (org is not null)
             {
+                var entitlement = await _entitlements.GetFreshAsync(org.Id, cancellationToken); // the current plan
                 organizationSetting = new OrganizationSettingDto
                 {
                     OrganizationId = org.Id,
@@ -116,8 +120,13 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, ErrorOr<Generic
                     IsTrialPeriod = org.IsTrialPeriod,
                     TrialEndDate = org.TrialEndDate,
                     SubscriptionEndDate = org.SubscriptionEndDate,
-                    MaxEmployees = org.MaxEmployees,
-                    CurrentEmployeeCount = org.CurrentEmployeeCount
+                    MaxEmployees = entitlement?.MaxEmployees ?? org.MaxEmployees,
+                    CurrentEmployeeCount = await _entitlements.CountSeatsAsync(org.Id, cancellationToken), // ORG-04: counted, not stored
+                    AllowPayrollModule = entitlement?.Payroll ?? true,
+                    AllowBiometricIntegration = entitlement?.Biometric ?? true,
+                    AllowPerformanceModule = entitlement?.Performance ?? true,
+                    AllowCustomReports = entitlement?.CustomReports ?? true,
+                    AllowAPIAccess = entitlement?.ApiAccess ?? true
                 };
             }
         }

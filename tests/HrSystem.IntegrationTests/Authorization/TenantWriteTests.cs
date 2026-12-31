@@ -85,7 +85,10 @@ public sealed class TenantWriteTests
             var plan = new SubscriptionPlan
             {
                 Id = Guid.NewGuid(), TenantId = Guid.Empty, NameEn = code, NameAr = code, Code = code,
-                MonthlyPrice = 10m, AnnualPrice = 100m, Currency = "EGP", MaxEmployees = 1000, IsActive = true
+                PricePerEmployeeMonthly = 10m, PricePerEmployeeAnnual = 100m, Currency = "EGP", MaxEmployees = 1000, IsActive = true,
+                // Tenant B is shared: keep every module open so the plan gates nothing for the other tests (ORG-06).
+                AllowPayrollModule = true, AllowBiometricIntegration = true, AllowPerformanceModule = true,
+                AllowCustomReports = true, AllowAPIAccess = true
             };
             db.SubscriptionPlans.Add(plan);
             var org = await db.Organizations.IgnoreQueryFilters().SingleAsync(o => o.Id == b.OrganizationId);

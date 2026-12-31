@@ -245,13 +245,32 @@ public class GetOrganizationAdminDashboardQueryHandler
     private async Task<HashSet<Guid>?> ResolveScopedEmployeeIds(CancellationToken cancellationToken)
     {
         var roles = CurrentUser.Roles.Select(RoleNames.Normalize).ToArray();
-        var isDepartmentManager = roles.Any(r => string.Equals(r, RoleNames.DepartmentManager, StringComparison.OrdinalIgnoreCase));
-        var hasElevatedDashboardAccess =
-            roles.Any(r => string.Equals(r, RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase)) ||
-            roles.Any(r => string.Equals(r, RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase)) ||
-            roles.Any(r => string.Equals(r, RoleNames.HRManager, StringComparison.OrdinalIgnoreCase));
+        bool Has(string role) => roles.Any(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
 
-        if (!isDepartmentManager || hasElevatedDashboardAccess)
+        // Organization-wide roles see the whole organization.
+        if (Has(RoleNames.SuperAdmin) || Has(RoleNames.OrganizationAdmin))
+        {
+            return null;
+        }
+
+        // ORG-09 (D-09): HR of a branch sees their own branch only.
+        if (Has(RoleNames.HRManager) || Has(RoleNames.HRSpecialist))
+        {
+            var branchId = CurrentUser.BranchId;
+            if (!branchId.HasValue || branchId.Value == Guid.Empty)
+            {
+                return new HashSet<Guid>();
+            }
+
+            var branchEmployees = await _context.Employees
+                .AsNoTracking()
+                .Where(e => e.BranchId == branchId.Value)
+                .Select(e => e.Id)
+                .ToListAsync(cancellationToken);
+            return branchEmployees.ToHashSet();
+        }
+
+        if (!Has(RoleNames.DepartmentManager))
         {
             return null;
         }

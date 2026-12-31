@@ -13,8 +13,8 @@ public record UpdateSubscriptionPlanCommand(
     string NameAr,
     string? DescriptionEn,
     string? DescriptionAr,
-    decimal MonthlyPrice,
-    decimal AnnualPrice,
+    decimal PricePerEmployeeMonthly,
+    decimal PricePerEmployeeAnnual,
     string Currency,
     int MaxEmployees,
     int MaxStorageGB,
@@ -22,7 +22,6 @@ public record UpdateSubscriptionPlanCommand(
     bool AllowBiometricIntegration,
     bool AllowPayrollModule,
     bool AllowPerformanceModule,
-    bool AllowRecruitmentModule,
     bool AllowCustomReports,
     bool AllowAPIAccess,
     int TrialDays,
@@ -34,10 +33,14 @@ public class UpdateSubscriptionPlanCommandHandler
     : IRequestHandler<UpdateSubscriptionPlanCommand, ErrorOr<GenericResponse<Guid>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements _entitlements;
 
-    public UpdateSubscriptionPlanCommandHandler(ApplicationDbContext context)
+    public UpdateSubscriptionPlanCommandHandler(
+        ApplicationDbContext context,
+        HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements)
     {
         _context = context;
+        _entitlements = entitlements;
     }
 
     public async Task<ErrorOr<GenericResponse<Guid>>> Handle(
@@ -81,8 +84,8 @@ public class UpdateSubscriptionPlanCommandHandler
         plan.NameAr = request.NameAr.Trim();
         plan.DescriptionEn = NormalizeNullable(request.DescriptionEn);
         plan.DescriptionAr = NormalizeNullable(request.DescriptionAr);
-        plan.MonthlyPrice = decimal.Round(request.MonthlyPrice, 2, MidpointRounding.AwayFromZero);
-        plan.AnnualPrice = decimal.Round(request.AnnualPrice, 2, MidpointRounding.AwayFromZero);
+        plan.PricePerEmployeeMonthly = decimal.Round(request.PricePerEmployeeMonthly, 2, MidpointRounding.AwayFromZero);
+        plan.PricePerEmployeeAnnual = decimal.Round(request.PricePerEmployeeAnnual, 2, MidpointRounding.AwayFromZero);
         plan.Currency = request.Currency.Trim().ToUpperInvariant();
         plan.MaxEmployees = request.MaxEmployees;
         plan.MaxStorageGB = request.MaxStorageGB;
@@ -90,7 +93,6 @@ public class UpdateSubscriptionPlanCommandHandler
         plan.AllowBiometricIntegration = request.AllowBiometricIntegration;
         plan.AllowPayrollModule = request.AllowPayrollModule;
         plan.AllowPerformanceModule = request.AllowPerformanceModule;
-        plan.AllowRecruitmentModule = request.AllowRecruitmentModule;
         plan.AllowCustomReports = request.AllowCustomReports;
         plan.AllowAPIAccess = request.AllowAPIAccess;
         plan.TrialDays = request.TrialDays;
@@ -99,6 +101,7 @@ public class UpdateSubscriptionPlanCommandHandler
         plan.ModifiedDate = DateTimeOffset.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);
+        _entitlements.InvalidateAll(); // ORG-06: every organization on this plan gets the new modules and limits
 
         return GenericResponse<Guid>.SuccessResult(
             plan.Id,
@@ -117,7 +120,7 @@ public class UpdateSubscriptionPlanCommandHandler
             return "Plan names in English and Arabic are required.";
         }
 
-        if (request.MonthlyPrice < 0 || request.AnnualPrice < 0)
+        if (request.PricePerEmployeeMonthly < 0 || request.PricePerEmployeeAnnual < 0)
         {
             return "Plan prices cannot be negative.";
         }

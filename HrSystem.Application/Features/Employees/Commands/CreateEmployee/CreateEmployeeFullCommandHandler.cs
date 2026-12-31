@@ -30,19 +30,22 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly IEmployeeStatusService _statusService;
+    private readonly HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements _entitlements;
 
     public CreateEmployeeFullCommandHandler(
         ApplicationDbContext context,
         IStorageService storageService,
         UserManager<ApplicationUser> userManager,
         RoleManager<ApplicationRole> roleManager,
-        IEmployeeStatusService statusService)
+        IEmployeeStatusService statusService,
+        HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements)
     {
         _context = context;
         _storageService = storageService;
         _userManager = userManager;
         _roleManager = roleManager;
         _statusService = statusService;
+        _entitlements = entitlements;
     }
 
     public async Task<ErrorOr<GenericResponse<EmployeeDto>>> Handle(
@@ -76,6 +79,14 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
             return Error.NotFound("JobTitle.NotFound", "Job title not found");
         if (job.DirectManagerId.HasValue && !await _context.Employees.AnyAsync(e => e.Id == job.DirectManagerId.Value, cancellationToken))
             return Error.NotFound("Employee.ManagerNotFound", "Direct manager not found");
+
+        // ORG-04: MaxEmployees of the plan (employees who left do not hold a seat).
+        if (CurrentUser.WriteOrganizationId is { } seatOrganizationId)
+        {
+            var seat = await _entitlements.EnsureEmployeeSeatAsync(seatOrganizationId, cancellationToken);
+            if (seat.IsError)
+                return seat.Errors;
+        }
 
         // EMP-13: Identity e-mails and user names are global (every organization), so check them here and
         // answer 409 before anything is written.

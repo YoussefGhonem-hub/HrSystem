@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.Organizations.Common;
 using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Payroll.EndOfService;
@@ -11,6 +12,7 @@ namespace HrSystem.API.Controllers;
 /// <summary>D-06: the organization's end-of-service policies. HR reads, the organization admin changes.</summary>
 [Route("api/end-of-service")]
 [Authorize]
+[RequiresModule(PlanModule.Payroll)] // ORG-06
 public class EndOfServiceController : APIBaseController
 {
     private readonly ISender _mediator;
@@ -54,6 +56,7 @@ public class EndOfServiceController : APIBaseController
 /// HR managers and the organization admin only: the settlement shows the salary, which HR staff do not see (D-08).</summary>
 [Route("api/final-settlements")]
 [Authorize]
+[RequiresModule(PlanModule.Payroll)] // ORG-06
 public class FinalSettlementsController : APIBaseController
 {
     private readonly ISender _mediator;

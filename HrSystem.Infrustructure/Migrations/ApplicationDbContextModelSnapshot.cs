@@ -2540,6 +2540,67 @@ namespace HrSystem.Infrustructure.Migrations
                     b.ToTable("Countries", "Organization");
                 });
 
+            modelBuilder.Entity("HrSystem.Domain.Entities.Organization.InvoicePayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ModifiedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("PaidDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.ToTable("InvoicePayments", "Organization");
+                });
+
             modelBuilder.Entity("HrSystem.Domain.Entities.Organization.InvoiceStatus", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2623,6 +2684,13 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.Property<string>("AddressEn")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BillingCycle")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("monthly");
 
                     b.Property<Guid?>("BranchId")
                         .HasColumnType("uniqueidentifier");
@@ -2771,6 +2839,13 @@ namespace HrSystem.Infrustructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("BillingCycle")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("monthly");
+
                     b.Property<Guid?>("BranchId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2799,6 +2874,13 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Monthly");
 
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uniqueidentifier");
@@ -2830,6 +2912,9 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<DateTime>("PeriodStartDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("PlanLimitExceededBy")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("RemainingAmount")
                         .HasColumnType("decimal(18,2)");
 
@@ -2853,9 +2938,11 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("InvoiceNumber")
                         .IsUnique();
 
-                    b.HasIndex("OrganizationId");
-
                     b.HasIndex("StatusId");
+
+                    b.HasIndex("OrganizationId", "PeriodStartDate", "PeriodEndDate")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("OrganizationInvoices", "Organization");
                 });
@@ -2905,6 +2992,16 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.Property<DateTimeOffset?>("ModifiedDate")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTime?>("PeriodEndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PeriodStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PlanCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<int>("Quantity")
                         .ValueGeneratedOnAdd()
@@ -3006,12 +3103,6 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<bool>("AllowPerformanceModule")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("AllowRecruitmentModule")
-                        .HasColumnType("bit");
-
-                    b.Property<decimal>("AnnualPrice")
-                        .HasColumnType("decimal(18,2)");
-
                     b.Property<Guid?>("BranchId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3067,9 +3158,6 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<DateTimeOffset?>("ModifiedDate")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<decimal>("MonthlyPrice")
-                        .HasColumnType("decimal(18,2)");
-
                     b.Property<string>("NameAr")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -3079,6 +3167,12 @@ namespace HrSystem.Infrustructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("PricePerEmployeeAnnual")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("PricePerEmployeeMonthly")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -7303,6 +7397,17 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Navigation("Branch");
                 });
 
+            modelBuilder.Entity("HrSystem.Domain.Entities.Organization.InvoicePayment", b =>
+                {
+                    b.HasOne("HrSystem.Domain.Entities.Organization.OrganizationInvoice", "Invoice")
+                        .WithMany("Payments")
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Invoice");
+                });
+
             modelBuilder.Entity("HrSystem.Domain.Entities.Organization.Organization", b =>
                 {
                     b.HasOne("HrSystem.Domain.Entities.Organization.SubscriptionPlan", "SubscriptionPlan")
@@ -8240,6 +8345,8 @@ namespace HrSystem.Infrustructure.Migrations
             modelBuilder.Entity("HrSystem.Domain.Entities.Organization.OrganizationInvoice", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Organization.SubscriptionPlan", b =>

@@ -103,10 +103,14 @@ public class UpdateOrganizationStructureCommandHandler
     : IRequestHandler<UpdateOrganizationStructureCommand, ErrorOr<GenericResponse<StructureUpdateDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements _entitlements;
 
-    public UpdateOrganizationStructureCommandHandler(ApplicationDbContext context)
+    public UpdateOrganizationStructureCommandHandler(
+        ApplicationDbContext context,
+        HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements)
     {
         _context = context;
+        _entitlements = entitlements;
     }
 
     public async Task<ErrorOr<GenericResponse<StructureUpdateDto>>> Handle(
@@ -228,6 +232,16 @@ public class UpdateOrganizationStructureCommandHandler
                 dept.DeletedBy = CurrentUser.Id;
                 dept.IsActive = false;
                 deptDeleted++;
+            }
+
+            // ORG-06: MaxDepartments of the plan. Only a save that adds departments is checked, so an organization
+            // already over the limit (plan downgraded) can still edit or remove what it has.
+            if (deptAdded > 0)
+            {
+                var total = existingDepts.Count(d => !d.IsDeleted) + newDepartments.Count;
+                var slot = await _entitlements.EnsureDepartmentTotalAsync(organization.Id, total, cancellationToken);
+                if (slot.IsError)
+                    return slot.Errors;
             }
 
             stats = stats with { DepartmentsAdded = deptAdded, DepartmentsUpdated = deptUpdated, DepartmentsDeleted = deptDeleted };

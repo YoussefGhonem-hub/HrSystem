@@ -115,14 +115,14 @@ public sealed class AuthorizationMatrixTests
         // Organizations and billing.
         (@"^GET api/Organizations$", Policies.PlatformAdmin),
         (@" api/Organizations/(subscription-plans|invoices|dashboard/super-admin-billing)", Policies.PlatformAdmin),
-        (@"^POST api/Organizations(/full)?$", Policies.PlatformAdmin),
+        (@"^POST api/Organizations/full$", Policies.PlatformAdmin),
         (@"^PUT api/Organizations/\{id:guid\}/subscription$", Policies.PlatformAdmin),
         (@"^GET api/Organizations/dashboard/org-admin$", Policies.HrStaffAndManagers),
         (@" api/Organizations/\{organizationId:guid\}/payroll-settings$", Policies.HrManagers),
         (@"^PUT api/Organizations/\{organizationId:guid\}/branches/\{branchId:guid\}/(holidays|work-schedules)$", Policies.HrManagers), // D-09
         (@"^PUT api/Organizations/\{id:guid\}/(branches|company-info|structure)$", Policies.Admins),
         (@"^GET api/Organizations/\{id:guid\}/full$", Policies.HrManagers), // D-09: branches limited to the caller's
-        (@"^GET api/Organizations/\{id:guid\}(/trial-status)?$", Policies.AnyUser),
+        (@"^GET api/Organizations/\{id:guid\}$", Policies.AnyUser),
 
         // Payroll: own payslips, salary and loans S; payslip PDF S or HR (checked in the handler); the rest HRM (D-08).
         (@"^GET api/Payroll/my-", Policies.AnyUser),

@@ -34,8 +34,8 @@ public record UpdateOrganizationSubscriptionDto
     public int BillableEmployees { get; init; }
     /// <summary>PricePerEmployee x BillableEmployees, computed like the invoice (SubscriptionPricing).</summary>
     public decimal CycleTotal { get; init; }
-    public decimal MonthlyPrice { get; init; }
-    public decimal AnnualPrice { get; init; }
+    public decimal PricePerEmployeeMonthly { get; init; }
+    public decimal PricePerEmployeeAnnual { get; init; }
     public string Currency { get; init; } = "EGP";
     public DateTime? SubscriptionStartDate { get; init; }
     public DateTime? SubscriptionEndDate { get; init; }
@@ -45,10 +45,17 @@ public class UpdateOrganizationSubscriptionCommandHandler
     : IRequestHandler<UpdateOrganizationSubscriptionCommand, ErrorOr<GenericResponse<UpdateOrganizationSubscriptionDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements _entitlements;
+    private readonly IBillingCalculator _billing;
 
-    public UpdateOrganizationSubscriptionCommandHandler(ApplicationDbContext context)
+    public UpdateOrganizationSubscriptionCommandHandler(
+        ApplicationDbContext context,
+        HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements,
+        IBillingCalculator billing)
     {
         _context = context;
+        _entitlements = entitlements;
+        _billing = billing;
     }
 
     public async Task<ErrorOr<GenericResponse<UpdateOrganizationSubscriptionDto>>> Handle(
@@ -85,11 +92,8 @@ public class UpdateOrganizationSubscriptionCommandHandler
                 description: "Subscription plan not found or inactive.");
         }
 
-        var activeEmployees = await _context.Employees
-            .IgnoreQueryFilters()
-            .CountAsync(
-                e => !e.IsDeleted && e.TenantId == organization.Id && e.StatusId != EmployeeStatusIds.Terminated,
-                cancellationToken);
+        // ORG-04: seats are everyone who has not left (Terminated, Resigned); the same count limits new hires.
+        var activeEmployees = await _entitlements.CountSeatsAsync(organization.Id, cancellationToken);
 
         if (activeEmployees > plan.MaxEmployees)
         {
@@ -102,14 +106,20 @@ public class UpdateOrganizationSubscriptionCommandHandler
         organization.SubscriptionPlanId = plan.Id;
         organization.SubscriptionStartDate = request.SubscriptionStartDate ?? organization.SubscriptionStartDate;
         organization.SubscriptionEndDate = request.SubscriptionEndDate;
+        organization.BillingCycle = normalizedBillingCycle; // ORG-03: the invoice job bills by it
         organization.CurrentEmployeeCount = activeEmployees;
         organization.MaxEmployees = plan.MaxEmployees;
         organization.Currency = string.IsNullOrWhiteSpace(organization.Currency) ? plan.Currency : organization.Currency;
         organization.ModifiedDate = DateTimeOffset.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);
+        _entitlements.Invalidate(organization.Id); // ORG-05/06: the new plan and end date apply at once
 
-        var currentCyclePrice = normalizedBillingCycle == "annual" ? plan.AnnualPrice : plan.MonthlyPrice;
+        // ORG-10 / ORG-11: the screen shows what this month's invoice would charge, computed by the invoice's calculator.
+        var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var quote = await _billing.QuoteAsync(
+            organization.Id, plan, normalizedBillingCycle, monthStart, monthStart.AddMonths(1).AddDays(-1), cancellationToken);
+        var currentCyclePrice = quote.PricePerEmployee;
         var remainingSeats = Math.Max(plan.MaxEmployees - activeEmployees, 0);
 
         var dto = new UpdateOrganizationSubscriptionDto
@@ -124,10 +134,10 @@ public class UpdateOrganizationSubscriptionCommandHandler
             IsWithinPlanLimit = true,
             CurrentCyclePrice = currentCyclePrice,
             PricePerEmployee = currentCyclePrice,
-            BillableEmployees = activeEmployees,
-            CycleTotal = SubscriptionPricing.Total(currentCyclePrice, activeEmployees),
-            MonthlyPrice = plan.MonthlyPrice,
-            AnnualPrice = plan.AnnualPrice,
+            BillableEmployees = quote.BillableHeadcount,
+            CycleTotal = quote.Total,
+            PricePerEmployeeMonthly = plan.PricePerEmployeeMonthly,
+            PricePerEmployeeAnnual = plan.PricePerEmployeeAnnual,
             Currency = string.IsNullOrWhiteSpace(plan.Currency) ? "EGP" : plan.Currency,
             SubscriptionStartDate = organization.SubscriptionStartDate,
             SubscriptionEndDate = organization.SubscriptionEndDate

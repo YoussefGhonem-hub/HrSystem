@@ -11,6 +11,12 @@ public class OrganizationInvoiceConfiguration : IEntityTypeConfiguration<Organiz
         builder.ToTable("OrganizationInvoices", "Organization");
 
         builder.HasIndex(oi => oi.InvoiceNumber).IsUnique();
+        // ORG-03: one invoice per organization and period (generation is idempotent even when run twice at once).
+        builder.HasIndex(oi => new { oi.OrganizationId, oi.PeriodStartDate, oi.PeriodEndDate })
+            .IsUnique()
+            .HasFilter("[IsDeleted] = 0");
+        builder.Property(oi => oi.Kind).IsRequired().HasMaxLength(20).HasDefaultValue(InvoiceKinds.Monthly);
+        builder.Property(oi => oi.BillingCycle).IsRequired().HasMaxLength(10).HasDefaultValue(BillingCycles.Monthly);
 
         builder.Property(oi => oi.InvoiceNumber).IsRequired().HasMaxLength(50);
         builder.Property(oi => oi.SubTotal).HasColumnType("decimal(18,2)");

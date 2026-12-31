@@ -30,12 +30,13 @@ public record OrganizationListDto
     public DateTime? TrialEndDate { get; init; }
     public DateTime SubscriptionStartDate { get; init; }
     public DateTime? SubscriptionEndDate { get; init; }
+    /// <summary>ORG-03: "monthly" or "annual".</summary>
+    public string BillingCycle { get; init; } = "monthly";
     public Guid? SubscriptionPlanId { get; init; }
     public string? SubscriptionPlanCode { get; init; }
     public string? SubscriptionPlanName { get; init; }
     public bool AllowPayrollModule { get; init; }
     public bool AllowPerformanceModule { get; init; }
-    public bool AllowRecruitmentModule { get; init; }
     public bool AllowCustomReports { get; init; }
     public bool AllowBiometricIntegration { get; init; }
     public bool AllowAPIAccess { get; init; }
@@ -91,12 +92,12 @@ public class GetOrganizationsListQueryHandler : IRequestHandler<GetOrganizations
                 TrialEndDate = o.TrialEndDate,
                 SubscriptionStartDate = o.SubscriptionStartDate,
                 SubscriptionEndDate = o.SubscriptionEndDate,
+                BillingCycle = o.BillingCycle,
                 SubscriptionPlanId = o.SubscriptionPlanId,
                 SubscriptionPlanCode = o.SubscriptionPlan != null ? o.SubscriptionPlan.Code : null,
                 SubscriptionPlanName = o.SubscriptionPlan != null ? o.SubscriptionPlan.NameEn : null,
                 AllowPayrollModule = o.SubscriptionPlan == null || o.SubscriptionPlan.AllowPayrollModule,
                 AllowPerformanceModule = o.SubscriptionPlan == null || o.SubscriptionPlan.AllowPerformanceModule,
-                AllowRecruitmentModule = o.SubscriptionPlan == null || o.SubscriptionPlan.AllowRecruitmentModule,
                 AllowCustomReports = o.SubscriptionPlan == null || o.SubscriptionPlan.AllowCustomReports,
                 AllowBiometricIntegration = o.SubscriptionPlan == null || o.SubscriptionPlan.AllowBiometricIntegration,
                 AllowAPIAccess = o.SubscriptionPlan == null || o.SubscriptionPlan.AllowAPIAccess

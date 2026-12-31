@@ -29,6 +29,9 @@ public static class ServicesRegistrationExtensions
         services.AddScoped<Features.EmployeeRequests.Common.RequestSubmitter>();
         services.AddSingleton<Common.Time.IClock, Common.Time.SystemClock>(); // ATT-01
         services.AddScoped<Features.Attendance.Common.AttendancePunchRecorder>();
+        services.AddMemoryCache();
+        services.AddScoped<Common.Billing.IBillingCalculator, Common.Billing.BillingCalculator>(); // ORG-10/11
+        services.AddScoped<Features.Organizations.Common.IOrganizationEntitlements, Features.Organizations.Common.OrganizationEntitlements>(); // ORG-04/05/06
 
         // REQ-01 / REQ-02: side effects of each request type in the single approval workflow.
         services.AddScoped<Features.EmployeeRequests.Common.Approval.IRequestTypeHandler, Features.EmployeeRequests.Common.Approval.VacationRequestHandler>();

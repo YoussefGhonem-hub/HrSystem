@@ -17,8 +17,8 @@ public record SubscriptionPlanListDto
     public string NameAr { get; init; } = string.Empty;
     public string? DescriptionEn { get; init; }
     public string? DescriptionAr { get; init; }
-    public decimal MonthlyPrice { get; init; }
-    public decimal AnnualPrice { get; init; }
+    public decimal PricePerEmployeeMonthly { get; init; }
+    public decimal PricePerEmployeeAnnual { get; init; }
     public string Currency { get; init; } = "EGP";
     public int MaxEmployees { get; init; }
     public int MaxStorageGB { get; init; }
@@ -26,7 +26,6 @@ public record SubscriptionPlanListDto
     public bool AllowBiometricIntegration { get; init; }
     public bool AllowPayrollModule { get; init; }
     public bool AllowPerformanceModule { get; init; }
-    public bool AllowRecruitmentModule { get; init; }
     public bool AllowCustomReports { get; init; }
     public bool AllowAPIAccess { get; init; }
     public int TrialDays { get; init; }
@@ -62,8 +61,8 @@ public class GetSubscriptionPlansQueryHandler
                 NameAr = p.NameAr,
                 DescriptionEn = p.DescriptionEn,
                 DescriptionAr = p.DescriptionAr,
-                MonthlyPrice = p.MonthlyPrice,
-                AnnualPrice = p.AnnualPrice,
+                PricePerEmployeeMonthly = p.PricePerEmployeeMonthly,
+                PricePerEmployeeAnnual = p.PricePerEmployeeAnnual,
                 Currency = p.Currency,
                 MaxEmployees = p.MaxEmployees,
                 MaxStorageGB = p.MaxStorageGB,
@@ -71,7 +70,6 @@ public class GetSubscriptionPlansQueryHandler
                 AllowBiometricIntegration = p.AllowBiometricIntegration,
                 AllowPayrollModule = p.AllowPayrollModule,
                 AllowPerformanceModule = p.AllowPerformanceModule,
-                AllowRecruitmentModule = p.AllowRecruitmentModule,
                 AllowCustomReports = p.AllowCustomReports,
                 AllowAPIAccess = p.AllowAPIAccess,
                 TrialDays = p.TrialDays,

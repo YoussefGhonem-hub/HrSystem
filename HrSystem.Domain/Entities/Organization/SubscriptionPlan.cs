@@ -18,8 +18,8 @@ public class SubscriptionPlan : BaseEntity
     public string? DescriptionEn { get; set; }
     
     // Pricing
-    public decimal MonthlyPrice { get; set; }
-    public decimal AnnualPrice { get; set; }
+    public decimal PricePerEmployeeMonthly { get; set; }
+    public decimal PricePerEmployeeAnnual { get; set; }
     public string Currency { get; set; } = "EGP";
     
     // Limits
@@ -29,7 +29,6 @@ public class SubscriptionPlan : BaseEntity
     public bool AllowBiometricIntegration { get; set; }
     public bool AllowPayrollModule { get; set; }
     public bool AllowPerformanceModule { get; set; }
-    public bool AllowRecruitmentModule { get; set; }
     public bool AllowCustomReports { get; set; }
     public bool AllowAPIAccess { get; set; }
     

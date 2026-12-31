@@ -1,4 +1,5 @@
-﻿using HrSystem.API.Authorization;
+﻿using HrSystem.Application.Features.Organizations.Common;
+using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Payroll.Loans.Commands.CreateLoan;
 using HrSystem.Application.Features.Payroll.Loans.Commands.DeleteLoan;
@@ -14,6 +15,7 @@ namespace HrSystem.API.Controllers;
 
 [Route("api/[controller]")]
 [Authorize]
+[RequiresModule(PlanModule.Payroll)] // ORG-06
 public class LoansController : APIBaseController
 {
     private readonly ISender _mediator;

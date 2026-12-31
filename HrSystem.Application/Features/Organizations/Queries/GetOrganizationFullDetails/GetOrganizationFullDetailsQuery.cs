@@ -90,7 +90,6 @@ public record CompanyInfoDto
     public string? SubscriptionPlanName { get; init; }
     public bool AllowPayrollModule { get; init; } = true;
     public bool AllowPerformanceModule { get; init; } = true;
-    public bool AllowRecruitmentModule { get; init; } = true;
     public bool AllowCustomReports { get; init; } = true;
     public bool AllowBiometricIntegration { get; init; } = true;
     public bool AllowAPIAccess { get; init; } = true;
@@ -420,7 +419,6 @@ public class GetOrganizationFullDetailsQueryHandler
                 SubscriptionPlanName = org.SubscriptionPlan?.NameEn,
                 AllowPayrollModule = org.SubscriptionPlan?.AllowPayrollModule ?? true,
                 AllowPerformanceModule = org.SubscriptionPlan?.AllowPerformanceModule ?? true,
-                AllowRecruitmentModule = org.SubscriptionPlan?.AllowRecruitmentModule ?? true,
                 AllowCustomReports = org.SubscriptionPlan?.AllowCustomReports ?? true,
                 AllowBiometricIntegration = org.SubscriptionPlan?.AllowBiometricIntegration ?? true,
                 AllowAPIAccess = org.SubscriptionPlan?.AllowAPIAccess ?? true,

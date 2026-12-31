@@ -120,4 +120,12 @@ public record OrganizationSettingDto
     public DateTime? SubscriptionEndDate { get; init; }
     public int MaxEmployees { get; init; }
     public int CurrentEmployeeCount { get; init; }
+
+    // ORG-06: the modules of the organization's plan, so web and mobile hide what the API refuses
+    // (an organization without a plan is on its trial and has every module).
+    public bool AllowPayrollModule { get; init; } = true;
+    public bool AllowBiometricIntegration { get; init; } = true;
+    public bool AllowPerformanceModule { get; init; } = true;
+    public bool AllowCustomReports { get; init; } = true;
+    public bool AllowAPIAccess { get; init; } = true;
 }

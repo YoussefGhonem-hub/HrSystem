@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.Organizations.Common;
 using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Attendance.Devices;
@@ -15,6 +16,7 @@ namespace HrSystem.API.Controllers;
 /// </summary>
 [Route("api/Attendance/devices")]
 [Authorize]
+[RequiresModule(PlanModule.Biometric)] // ORG-06
 public class AttendanceDevicesController(ISender mediator) : APIBaseController
 {
     public const string DeviceKeyHeader = "X-Device-Key";

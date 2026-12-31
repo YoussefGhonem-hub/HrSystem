@@ -17,6 +17,11 @@ public class OrganizationInvoiceItem : BaseEntity, IOrganizationScoped
     public decimal UnitPrice { get; set; }
     public decimal Amount { get; set; }
 
+    // ORG-10: what was billed, kept as issued, so a later price or plan change does not alter this invoice.
+    public string? PlanCode { get; set; }
+    public DateTime? PeriodStartDate { get; set; }
+    public DateTime? PeriodEndDate { get; set; }
+
     // Navigation Properties
     public virtual OrganizationInvoice Invoice { get; set; } = null!;
 }

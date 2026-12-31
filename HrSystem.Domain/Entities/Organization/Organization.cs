@@ -41,6 +41,8 @@ public class Organization : BaseEntity, IOrganizationScoped
     public bool IsActive { get; set; } = true;
     public bool IsTrialPeriod { get; set; }
     public DateTime? TrialEndDate { get; set; }
+    /// <summary>ORG-03: "monthly" or "annual"; the invoice job bills by it.</summary>
+    public string BillingCycle { get; set; } = BillingCycles.Monthly;
 
     // Limits
     public int MaxEmployees { get; set; } = 50;

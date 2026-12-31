@@ -27,6 +27,8 @@ public class OrganizationInvoiceItemConfiguration : IEntityTypeConfiguration<Org
         builder.Property(x => x.Amount)
             .HasColumnType("decimal(18,2)");
 
+        builder.Property(x => x.PlanCode).HasMaxLength(50);
+
         builder.HasOne(x => x.Invoice)
             .WithMany(i => i.Items)
             .HasForeignKey(x => x.InvoiceId)

@@ -51,26 +51,19 @@ public sealed class VerifiedFindingsTests
 
     // ── V-01 (ORG-01): onboarding a company fails with a retrying execution strategy ──────────
 
+    // P8: the broken basic route was removed; POST api/Organizations/full is the only way to onboard a company.
     [Fact]
-    [Trait(KnownFailure.Name, "true"), Trait(KnownFailure.Phase, "P8")]
-    public async Task CreateOrganization_Basic_Endpoint_Returns_201_Not_500()
+    public async Task Post_Organizations_Basic_Route_Removed()
     {
         var shared = await _sql.WorldAsync();
         var client = await shared.Api.AsAsync(shared.World.SuperAdmin);
-        var countryId = await QueryAsync(shared, db => db.Countries.IgnoreQueryFilters().Select(c => c.Id).FirstAsync());
 
-        var response = await client.PostAsJsonAsync("/api/Organizations", new
-        {
-            organization = new { nameAr = "شركة جديدة", nameEn = "New Co", code = "NEWCO1" },
-            branches = new[]
-            {
-                new { nameAr = "الرئيسي", nameEn = "HQ", code = "NEWCO1-01", countryId, isHeadquarter = true }
-            },
-            adminUser = new { email = "admin@newco1.test", fullName = "New Co Admin", password = TenantFixture.Password },
-            hrManagerUser = new { email = "hr@newco1.test", fullName = "New Co HR", password = TenantFixture.Password }
-        });
+        var response = await client.PostAsJsonAsync("/api/Organizations", new { organization = new { nameEn = "New Co" } });
+        response.StatusCode.Should().BeOneOf(HttpStatusCode.MethodNotAllowed, HttpStatusCode.NotFound);
 
-        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        // SEC-18: the unused trial-status route is gone too.
+        (await client.GetAsync($"/api/Organizations/{shared.World.A.OrganizationId}/trial-status")).StatusCode
+            .Should().Be(HttpStatusCode.NotFound);
     }
 
     // ── V-02 (ATT-18): self check-in and HR quick-check store the same moment differently ─────

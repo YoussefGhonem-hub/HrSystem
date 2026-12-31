@@ -26,7 +26,11 @@ public sealed class SubscriptionPricingTests
     public async Task Subscription_Screen_Total_Equals_Invoice_Total()
     {
         var shared = await _sql.WorldAsync();
-        var organizationId = shared.World.B.OrganizationId; // not the SuperAdmin's own tenant (A): shows MT-05
+        // Its own organization (not the SuperAdmin's tenant A: shows MT-05), so no other test changes its headcount.
+        var (organizationId, _) = await TenantFixture.AddOrganizationWithUserAsync(shared.Factory);
+        var branchId = await QueryAsync(shared, db => db.Branches.IgnoreQueryFilters()
+            .Where(b => b.OrganizationId == organizationId).Select(b => b.Id).SingleAsync());
+        await TenantFixture.AddEmployeesToBranchAsync(shared.Factory, organizationId, branchId, 3);
         var planId = await SeedPlanAsync(shared, organizationId, pricePerEmployee: 12.35m);
         var admin = await shared.Api.AsAsync(shared.World.SuperAdmin);
 
@@ -72,8 +76,11 @@ public sealed class SubscriptionPricingTests
             var plan = new SubscriptionPlan
             {
                 Id = Guid.NewGuid(), TenantId = organizationId, NameEn = "Per employee test", NameAr = "Per employee test",
-                Code = $"PEMP{Guid.NewGuid():N}"[..20], MonthlyPrice = pricePerEmployee, AnnualPrice = pricePerEmployee * 10,
-                Currency = "EGP", MaxEmployees = 100_000, IsActive = true
+                Code = $"PEMP{Guid.NewGuid():N}"[..20], PricePerEmployeeMonthly = pricePerEmployee, PricePerEmployeeAnnual = pricePerEmployee * 10,
+                Currency = "EGP", MaxEmployees = 100_000, IsActive = true,
+                // Tenant B is shared: keep every module open so the plan gates nothing for the other tests (ORG-06).
+                AllowPayrollModule = true, AllowBiometricIntegration = true, AllowPerformanceModule = true,
+                AllowCustomReports = true, AllowAPIAccess = true
             };
             db.SubscriptionPlans.Add(plan);
             await db.SaveChangesAsync();

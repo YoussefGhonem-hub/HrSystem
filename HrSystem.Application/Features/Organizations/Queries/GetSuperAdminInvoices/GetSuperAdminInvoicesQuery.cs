@@ -17,6 +17,14 @@ public record SuperAdminInvoiceItemDto
     public decimal Amount { get; init; }
 }
 
+public record SuperAdminInvoicePaymentDto
+{
+    public decimal Amount { get; init; }
+    public DateTime PaidDate { get; init; }
+    public string? PaymentMethod { get; init; }
+    public string? PaymentReference { get; init; }
+}
+
 public record SuperAdminInvoiceDto
 {
     public Guid Id { get; init; }
@@ -34,8 +42,17 @@ public record SuperAdminInvoiceDto
     public decimal PaidAmount { get; init; }
     public decimal RemainingAmount { get; init; }
     public string Status { get; init; } = string.Empty;
+    /// <summary>Status code (PENDING, PARTIALLY_PAID, PAID, OVERDUE, CANCELLED) for the UI to translate.</summary>
+    public string StatusCode { get; init; } = string.Empty;
+    /// <summary>ORG-03: past its due date with an amount left (the job that stores OVERDUE comes in P12).</summary>
+    public bool IsOverdue { get; init; }
+    /// <summary>Monthly, Annual or TrueUp.</summary>
+    public string Kind { get; init; } = "Monthly";
+    /// <summary>ORG-10: billable employees above the plan limit when issued (the upgrade alert).</summary>
+    public int PlanLimitExceededBy { get; init; }
     public string? Notes { get; init; }
     public List<SuperAdminInvoiceItemDto> Items { get; init; } = new();
+    public List<SuperAdminInvoicePaymentDto> Payments { get; init; } = new();
 }
 
 public class GetSuperAdminInvoicesQueryHandler
@@ -52,6 +69,7 @@ public class GetSuperAdminInvoicesQueryHandler
         GetSuperAdminInvoicesQuery request,
         CancellationToken cancellationToken)
     {
+        var today = DateTime.UtcNow.Date;
         var invoices = await _context.OrganizationInvoices
             .IgnoreQueryFilters()
             .AsNoTracking()
@@ -80,7 +98,22 @@ public class GetSuperAdminInvoicesQueryHandler
                 PaidAmount = i.PaidAmount,
                 RemainingAmount = i.RemainingAmount,
                 Status = string.IsNullOrWhiteSpace(i.Status.NameEn) ? i.Status.Code : i.Status.NameEn,
+                StatusCode = i.Status.Code,
+                IsOverdue = i.RemainingAmount > 0 && i.DueDate < today && i.Status.Code != "CANCELLED",
+                Kind = i.Kind,
+                PlanLimitExceededBy = i.PlanLimitExceededBy,
                 Notes = i.Notes,
+                Payments = i.Payments
+                    .Where(x => !x.IsDeleted)
+                    .OrderBy(x => x.PaidDate)
+                    .Select(x => new SuperAdminInvoicePaymentDto
+                    {
+                        Amount = x.Amount,
+                        PaidDate = x.PaidDate,
+                        PaymentMethod = x.PaymentMethod,
+                        PaymentReference = x.PaymentReference
+                    })
+                    .ToList(),
                 Items = i.Items
                     .OrderBy(x => x.CreatedDate)
                     .Select(x => new SuperAdminInvoiceItemDto

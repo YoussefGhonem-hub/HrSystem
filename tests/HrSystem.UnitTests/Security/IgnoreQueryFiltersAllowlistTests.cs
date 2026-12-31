@@ -31,6 +31,8 @@ public sealed class IgnoreQueryFiltersAllowlistTests
         ["HrSystem.Application/Features/EmployeeRequests/Common/BranchRequestAvailabilityBuilder.cs"] = "one branch the caller may see (login: their own); every read filtered by that branch's TenantId (D-02)",
         ["HrSystem.Application/Features/Employees/Common/DirectManagerGuard.cs"] = "follows only the manager links above an employee already loaded in scope (EMP-11)",
         ["HrSystem.Application/Features/Employees/Common/EmployeeRoleAssignment.cs"] = "all branch-role rows of one account the caller already loaded in scope (EMP-18)",
+        ["HrSystem.Application/Common/Billing/BillingCalculator.cs"] = "PlatformAdmin billing: status history and employees filtered by the billed organization's TenantId",
+        ["HrSystem.Application/Features/Organizations/Common/OrganizationEntitlements.cs"] = "one organization by id (the caller's own, or a device's): plan, status and counts filtered by that TenantId (ORG-04/05/06)",
         ["HrSystem.Application/Features/Employees/Common/EmployeeStatusService.cs"] = "history rows, user and tokens of an employee the caller already loaded in scope",
         ["HrSystem.Infrustructure/Identity/RefreshTokenService.cs"] = "refresh tokens are global rows keyed by token hash or user id; anonymous refresh and revoke-all for one user",
         ["HrSystem.API/Middleware/SelectedOrganizationContextMiddleware.cs"] = "checks the selected organization exists (SuperAdmin only)",

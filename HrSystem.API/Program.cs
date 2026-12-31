@@ -173,6 +173,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<HrSystem.API.Middleware.MustChangePasswordMiddleware>();
 app.UseMiddleware<SelectedOrganizationContextMiddleware>();
+app.UseMiddleware<HrSystem.API.Middleware.SubscriptionStatusMiddleware>(); // ORG-05
 app.UseAuthorization();
 
 app.MapControllers();
