@@ -10,6 +10,9 @@ public class PayrollOverviewDto
     public decimal GrossSalary { get; set; }
     public decimal TotalDeductions { get; set; }
     public decimal NetSalary { get; set; }
+
+    /// <summary>Payslips summed into this row (more than one with weekly or bi-weekly cycles).</summary>
+    public int PayslipCount { get; set; }
     public string Status { get; set; } = string.Empty;
     public DateTime? PaymentDate { get; set; }
 }

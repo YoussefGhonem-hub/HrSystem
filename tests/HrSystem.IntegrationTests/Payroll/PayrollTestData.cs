@@ -98,6 +98,23 @@ internal static class PayrollTestData
         return 0;
     });
 
+    /// <summary>An Employee account linked to the payroll employee, for the employee's own salary views.</summary>
+    internal static async Task<TestUser> EmployeeUserAsync(SharedWorld shared, PayrollOrg org)
+    {
+        await using var scope = shared.Factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<HrSystem.Domain.Entities.Account.ApplicationUser>>();
+        var username = $"payroll.{org.EmployeeId:N}@test.local";
+        var user = new HrSystem.Domain.Entities.Account.ApplicationUser
+        {
+            Id = Guid.NewGuid(), UserName = username, Email = username, EmailConfirmed = true, FullName = username,
+            IsActive = true, OrganizationId = org.OrganizationId, EmployeeId = org.EmployeeId, BranchId = org.BranchId
+        };
+        (await users.CreateAsync(user, TenantFixture.Password)).Succeeded.Should().BeTrue();
+        await users.AddToRoleAsync(user, RoleNames.Employee);
+        await UpdateEmployeeAsync(shared, org, e => e.UserId = user.Id);
+        return new TestUser(RoleNames.Employee, username, TenantFixture.Password, user.Id, org.EmployeeId, org.OrganizationId, org.BranchId);
+    }
+
     internal static Task UpdateEmployeeAsync(SharedWorld shared, PayrollOrg org, Action<Employee> change) => Query(shared, async db =>
     {
         change(await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == org.EmployeeId));

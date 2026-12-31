@@ -113,7 +113,8 @@ builder.Services.AddCors(options =>
     {
         policy.AllowAnyOrigin()
               .AllowAnyMethod()
-              .AllowAnyHeader();
+              .AllowAnyHeader()
+              .WithExposedHeaders("Content-Disposition", "X-Bank-Export-Excluded", "X-Bank-Export-Warnings");
     });
 });
 

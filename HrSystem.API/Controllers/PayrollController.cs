@@ -13,7 +13,6 @@ using HrSystem.Application.Features.Payroll.Queries.GetMyPayslips;
 using HrSystem.Application.Features.Payroll.Queries.GetMyPayslipDetails;
 using HrSystem.Application.Features.Payroll.Queries.GetPayslipDetails;
 using HrSystem.Application.Features.Payroll.Queries.GeneratePayslipPdf;
-using HrSystem.Application.Features.Payroll.Queries.GetMySalarySummary;
 using HrSystem.Application.Features.Payroll.Queries.GetMyNetSalaryStatus;
 using HrSystem.Application.Features.Payroll.Queries.GetMySalaryBreakdown;
 using HrSystem.Application.Features.Payroll.Queries.ExportBankFile;
@@ -164,28 +163,14 @@ public class PayrollController : APIBaseController
     }
 
     /// <summary>
-    /// Get only net salary and current month paid status for the logged-in user
+    /// DEAD-13 (deprecated): net salary and paid status only. Same numbers as my-salary-breakdown, which the
+    /// web and mobile apps now use; kept for older app builds and removed once none call it.
     /// </summary>
     [HttpGet("my-net-salary")]
     [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetMyNetSalaryStatus([FromQuery] int? year = null, [FromQuery] int? month = null)
     {
         var result = await _mediator.Send(new GetMyNetSalaryStatusQuery(year, month));
-
-        return result.Match(
-            response => Ok(response),
-            errors => Problem(errors)
-        );
-    }
-
-    /// <summary>
-    /// Get gross and net salary for the currently logged-in user
-    /// </summary>
-    [HttpGet("my-salary")]
-    [Authorize(Policy = Policies.AnyUser)]
-    public async Task<IActionResult> GetMySalary([FromQuery] int? year = null, [FromQuery] int? month = null)
-    {
-        var result = await _mediator.Send(new GetMySalarySummaryQuery(year, month));
 
         return result.Match(
             response => Ok(response),
@@ -496,6 +481,12 @@ public class PayrollController : APIBaseController
             {
                 if (response.Data == null)
                     return Ok(response);
+                // PAY-23: payslips left out of the file (cash, no account, net <= 0) are reported in headers.
+                Response.Headers["X-Bank-Export-Excluded"] = response.Data.Excluded.Count.ToString();
+                if (response.Data.Excluded.Count > 0)
+                    Response.Headers["X-Bank-Export-Warnings"] = Convert.ToBase64String(
+                        System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(
+                            response.Data.Excluded, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))));
                 return File(response.Data.FileContent, response.Data.ContentType, response.Data.FileName);
             },
             errors => Problem(errors)
@@ -582,7 +573,8 @@ public class PayrollController : APIBaseController
 
     /// <summary>
     /// Upload an Excel template for a bank export profile.
-    /// When exporting, data will be filled into this template instead of generating from scratch.
+    /// SEC-24: the template is kept for reference only. The export always builds the file from scratch, so formulas
+    /// or extra sheets in an uploaded template never reach the file finance sends to the bank.
     /// </summary>
     [HttpPost("bank-export-profiles/{id:guid}/template")]
     [Authorize(Policy = Policies.HrManagers)]

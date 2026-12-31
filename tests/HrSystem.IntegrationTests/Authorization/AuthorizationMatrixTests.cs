@@ -130,6 +130,11 @@ public sealed class AuthorizationMatrixTests
         (@"^GET api/Payroll/pay-periods$", Policies.HrStaff),
         (@" api/Payroll", Policies.HrManagers),
 
+        // MT-03 / PAY-01: tax and social insurance tables are shared by every organization: HR managers read,
+        // only the platform admin writes.
+        (@"^GET api/TaxTables$", Policies.HrManagers),
+        (@" api/TaxTables/", Policies.PlatformAdmin),
+
         // Request types: everyone reads them. The 8 system types are SuperAdmin's; the sub-types belong to each
         // organization and its admin manages them (D-02), the SuperAdmin manages the templates.
         (@"^GET api/RequestTypes", Policies.AnyUser),

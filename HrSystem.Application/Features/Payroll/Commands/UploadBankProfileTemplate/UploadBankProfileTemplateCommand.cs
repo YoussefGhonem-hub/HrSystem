@@ -45,8 +45,9 @@ public class UploadBankProfileTemplateCommandHandler
             return Error.Validation(description: "Template file is required.");
 
         var extension = Path.GetExtension(request.TemplateFile.FileName).ToLowerInvariant();
-        if (extension != ".xlsx" && extension != ".xls")
-            return Error.Validation(description: "Only Excel files (.xlsx, .xls) are allowed.");
+        // PAY-10: ClosedXML reads .xlsx only; a .xls upload would be accepted and then fail at export time.
+        if (extension != ".xlsx")
+            return Error.Validation("BankProfile.XlsxOnly", "Only .xlsx Excel files are allowed (.xls cannot be read).");
 
         // Delete old template if exists
         if (!string.IsNullOrEmpty(profile.TemplateFileKey))

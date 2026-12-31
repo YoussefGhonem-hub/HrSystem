@@ -1,14 +1,15 @@
 using ErrorOr;
+using HrSystem.Application.Common.Time;
+using HrSystem.Application.Features.Payroll.Common;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
-using HrSystem.Shared.CurrentUser;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.Payroll.Queries.GetMyNetSalaryStatus;
 
 /// <summary>
-/// Returns only the net salary and paid status for the current (or requested) month.
+/// DEAD-13: kept only for app builds that still call <c>my-net-salary</c>. It is a projection of
+/// <see cref="MySalaryPreview"/>, so it always equals <c>my-salary-breakdown</c>. Remove once no client calls it.
 /// </summary>
 public record GetMyNetSalaryStatusQuery(int? Year = null, int? Month = null)
     : IRequest<ErrorOr<GenericResponse<MyNetSalaryStatusDto>>>;
@@ -16,110 +17,25 @@ public record GetMyNetSalaryStatusQuery(int? Year = null, int? Month = null)
 public class GetMyNetSalaryStatusQueryHandler : IRequestHandler<GetMyNetSalaryStatusQuery, ErrorOr<GenericResponse<MyNetSalaryStatusDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
 
-    public GetMyNetSalaryStatusQueryHandler(ApplicationDbContext context)
+    public GetMyNetSalaryStatusQueryHandler(ApplicationDbContext context, IClock clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<ErrorOr<GenericResponse<MyNetSalaryStatusDto>>> Handle(
         GetMyNetSalaryStatusQuery request,
         CancellationToken cancellationToken)
     {
-        var now = DateTime.UtcNow;
-        var year = request.Year ?? now.Year;
-        var month = request.Month ?? now.Month;
+        var result = await MySalaryPreview.BuildAsync(_context, _clock, request.Year, request.Month, cancellationToken);
+        if (result.IsError)
+            return result.Errors;
 
-        Guid? employeeId = CurrentUser.EmployeeId;
-
-        if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
-        {
-            var userId = CurrentUser.Id;
-            if (userId.HasValue)
-            {
-                employeeId = await _context.Employees
-                    .Where(e => e.UserId == userId)
-                    .Select(e => e.Id)
-                    .FirstOrDefaultAsync(cancellationToken);
-            }
-        }
-
-        if (!employeeId.HasValue || employeeId.Value == Guid.Empty)
-        {
-            return Error.Forbidden("Payroll.Unauthorized", "Current user is not linked to an employee");
-        }
-
-        // Try to get the payslip for the requested/current month
-        var payslip = await _context.Payslips
-            .Include(p => p.PayrollCycle)
-            .Where(p => p.EmployeeId == employeeId.Value &&
-                        p.PayrollCycle.Year == year &&
-                        p.PayrollCycle.Month == month)
-            .OrderByDescending(p => p.GeneratedDate)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (payslip != null)
-        {
-            var dto = new MyNetSalaryStatusDto
-            {
-                Year = year,
-                Month = month,
-                NetSalary = payslip.NetSalary,
-                IsPaid = payslip.IsPaid
-            };
-
-            return new GenericResponse<MyNetSalaryStatusDto>
-            {
-                Success = true,
-                Message = "Net salary status retrieved successfully",
-                Data = dto
-            };
-        }
-
-        // Fallback: use configured current salary (approximate net = basic + allowances - deductions)
-        var salary = await _context.Salaries
-            .Include(s => s.Allowances)
-            .Include(s => s.Deductions)
-            .Where(s => s.EmployeeId == employeeId.Value && s.IsCurrent)
-            .OrderByDescending(s => s.EffectiveDate)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (salary == null)
-        {
-            return Error.NotFound("Payroll.NoSalary", "No salary configuration found for the current user");
-        }
-
-        decimal allowanceTotal = 0m;
-        foreach (var a in salary.Allowances)
-        {
-            allowanceTotal += a.IsPercentage && a.PercentageValue.HasValue
-                ? salary.BasicSalary * (a.PercentageValue.Value / 100m)
-                : a.Amount;
-        }
-
-        decimal deductionTotal = 0m;
-        foreach (var d in salary.Deductions)
-        {
-            deductionTotal += d.IsPercentage && d.PercentageValue.HasValue
-                ? salary.BasicSalary * (d.PercentageValue.Value / 100m)
-                : d.Amount;
-        }
-
-        var approximateNet = (salary.BasicSalary + allowanceTotal) - deductionTotal;
-
-        var fallbackDto = new MyNetSalaryStatusDto
-        {
-            Year = year,
-            Month = month,
-            NetSalary = Math.Round(approximateNet, 2),
-            IsPaid = false
-        };
-
-        return new GenericResponse<MyNetSalaryStatusDto>
-        {
-            Success = true,
-            Message = "Net salary approximated from current configuration (no payslip found)",
-            Data = fallbackDto
-        };
+        var b = result.Value;
+        return GenericResponse<MyNetSalaryStatusDto>.SuccessResult(
+            new MyNetSalaryStatusDto { Year = b.Year, Month = b.Month, NetSalary = b.NetSalary, IsPaid = b.IsPaid },
+            "Net salary status retrieved successfully");
     }
 }

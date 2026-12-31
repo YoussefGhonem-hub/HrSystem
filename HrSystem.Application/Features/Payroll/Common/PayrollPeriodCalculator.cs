@@ -208,10 +208,17 @@ public static class PayrollPeriodCalculator
         return anchor.Date.AddDays(steps * lengthDays);
     }
 
+    /// <summary>
+    /// PAY-04: older settings without an anchor count from one fixed Monday, not from 1 January of each year
+    /// (which left the last days of every year in no period).
+    /// </summary>
+    public static readonly DateTime FallbackAnchor = new(2024, 1, 1);
+
     private static DateTime ResolveAnchor(OrganizationPayrollSettings? settings, int fallbackYear)
     {
+        _ = fallbackYear;
         return settings?.AnchorDate.HasValue == true
             ? settings.AnchorDate.Value.ToDateTime(TimeOnly.MinValue)
-            : new DateTime(fallbackYear, 1, 1);
+            : FallbackAnchor;
     }
 }

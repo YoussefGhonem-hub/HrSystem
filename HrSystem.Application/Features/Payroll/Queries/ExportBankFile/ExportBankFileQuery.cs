@@ -6,7 +6,6 @@ using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using Storage.AWS3.Services;
 
 namespace HrSystem.Application.Features.Payroll.Queries.ExportBankFile;
 
@@ -24,18 +23,40 @@ public class BankFileExportDto
     public int TotalRecords { get; set; }
     public decimal TotalAmount { get; set; }
     public string CycleName { get; set; } = string.Empty;
+
+    /// <summary>PAY-23: unpaid payslips of the period that are not in the file, and why.</summary>
+    public List<BankFileExclusionDto> Excluded { get; set; } = new();
 }
 
+public class BankFileExclusionDto
+{
+    public Guid PayslipId { get; set; }
+    public string EmployeeCode { get; set; } = string.Empty;
+    public string EmployeeName { get; set; } = string.Empty;
+    public decimal NetSalary { get; set; }
+
+    /// <summary>Cash | NoAccount | NonPositiveNet</summary>
+    public string Reason { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Bank salary file. SEC-24 / PAY-24: always built from scratch with ClosedXML. An uploaded template is never
+/// opened here, so no formula, link or extra sheet from it can end up in the file finance sends to the bank.
+/// PAY-23: only bank payments with an account and a positive net are written; the rest come back as exclusions.
+/// The bank details come from the payslip snapshot (taken at generation), not from the employee's current salary.
+/// </summary>
 public class ExportBankFileQueryHandler
     : IRequestHandler<ExportBankFileQuery, ErrorOr<GenericResponse<BankFileExportDto>>>
 {
-    private readonly ApplicationDbContext _context;
-    private readonly IStorageService _storageService;
+    public const string ReasonCash = "Cash";
+    public const string ReasonNoAccount = "NoAccount";
+    public const string ReasonNonPositiveNet = "NonPositiveNet";
 
-    public ExportBankFileQueryHandler(ApplicationDbContext context, IStorageService storageService)
+    private readonly ApplicationDbContext _context;
+
+    public ExportBankFileQueryHandler(ApplicationDbContext context)
     {
         _context = context;
-        _storageService = storageService;
     }
 
     public async Task<ErrorOr<GenericResponse<BankFileExportDto>>> Handle(
@@ -47,8 +68,7 @@ public class ExportBankFileQueryHandler
         if (request.Year < 2000 || request.Year > 2100)
             return Error.Validation(description: "Invalid year.");
 
-        // Get bank export profile
-        Domain.Entities.Payroll.BankExportProfile? profile = null;
+        Domain.Entities.Payroll.BankExportProfile? profile;
         if (request.ProfileId.HasValue)
         {
             profile = await _context.BankExportProfiles
@@ -57,7 +77,9 @@ public class ExportBankFileQueryHandler
         else
         {
             profile = await _context.BankExportProfiles
-                .FirstOrDefaultAsync(b => !b.IsDeleted && b.IsDefault, cancellationToken);
+                .Where(b => !b.IsDeleted && b.IsDefault)
+                .OrderBy(b => b.CreatedDate)
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
         if (profile == null)
@@ -80,7 +102,6 @@ public class ExportBankFileQueryHandler
         var cycleName = cycles.Count == 1
             ? cycles[0].CycleName
             : new DateTime(request.Year, request.Month, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
-        var cycle = new { CycleName = cycleName };
 
         var query = _context.Payslips
             .Include(p => p.Employee)
@@ -92,165 +113,114 @@ public class ExportBankFileQueryHandler
         if (branchId.HasValue)
             query = query.Where(p => p.BranchId == branchId.Value); // PAY-26: where the payslip was earned
 
-        var payslips = await query.ToListAsync(cancellationToken);
+        var payslips = await query
+            .Include(p => p.PayrollCycle)
+            .OrderBy(p => p.Employee.EmployeeCode)
+            .ThenBy(p => p.PayrollCycle.PeriodStartDate)
+            .ToListAsync(cancellationToken);
 
         if (payslips.Count == 0)
             return Error.NotFound(description: "No unpaid payslips found for this period.");
 
-        // Build employee rows
-        var employeeRows = new List<EmployeePaymentRow>();
+        var rows = new List<EmployeePaymentRow>();
+        var excluded = new List<BankFileExclusionDto>();
         foreach (var p in payslips)
         {
-            var salary = p.Employee.Salaries
-                .Where(s => s.IsCurrent && !s.IsDeleted)
-                .OrderByDescending(s => s.EffectiveDate)
-                .FirstOrDefault();
+            var bank = BankDetailsFor(p);
+            var name = p.Employee.FullNameEn ?? p.Employee.FullNameAr ?? "";
 
-            employeeRows.Add(new EmployeePaymentRow
+            string? reason = null;
+            if (!IsBankPayment(bank.PaymentMethod))
+                reason = ReasonCash;
+            else if (string.IsNullOrWhiteSpace(bank.AccountNumber))
+                reason = ReasonNoAccount;
+            else if (p.NetSalary <= 0)
+                reason = ReasonNonPositiveNet;
+
+            if (reason != null)
             {
-                BicCode = salary?.BankSwiftCode ?? profile.BicCode ?? "",
-                AccountNumber = salary?.BankAccountNumber ?? "",
-                AccountName = p.Employee.FullNameEn ?? p.Employee.FullNameAr ?? "",
+                excluded.Add(new BankFileExclusionDto
+                {
+                    PayslipId = p.Id,
+                    EmployeeCode = p.Employee.EmployeeCode,
+                    EmployeeName = name,
+                    NetSalary = p.NetSalary,
+                    Reason = reason
+                });
+                continue;
+            }
+
+            rows.Add(new EmployeePaymentRow
+            {
+                BicCode = bank.SwiftCode ?? profile.BicCode ?? "",
+                AccountNumber = bank.AccountNumber!.Trim(),
+                AccountName = name,
                 CreditAmount = p.NetSalary
             });
         }
 
-        var totalAmount = employeeRows.Sum(r => r.CreditAmount);
-        var fileDate = new DateTime(request.Year, request.Month, DateTime.DaysInMonth(request.Year, request.Month)).ToString("dd/MM/yyyy");
+        if (rows.Count == 0)
+            return Error.Validation("BankFile.NothingToExport",
+                $"None of the {payslips.Count} unpaid payslips can be paid by bank (cash, no account, or net is not positive).");
 
-        byte[] fileContent;
-        string fileName;
-
-        // If profile has a template, fill data into template; otherwise generate from scratch
-        if (!string.IsNullOrEmpty(profile.TemplateFileKey))
-        {
-            fileContent = await FillTemplateExcel(profile, employeeRows, fileDate, totalAmount, cancellationToken);
-            var templateExt = Path.GetExtension(profile.TemplateFileName ?? ".xlsx");
-            fileName = $"CIB_Payroll_{cycle.CycleName.Replace(" ", "_")}_{DateTime.UtcNow:yyyyMMddHHmmss}{templateExt}";
-        }
-        else
-        {
-            fileContent = GenerateCibExcel(profile, employeeRows, fileDate, totalAmount);
-            fileName = $"CIB_Payroll_{cycle.CycleName.Replace(" ", "_")}_{DateTime.UtcNow:yyyyMMddHHmmss}.xlsx";
-        }
+        var totalAmount = rows.Sum(r => r.CreditAmount);
+        var fileDate = new DateTime(request.Year, request.Month, DateTime.DaysInMonth(request.Year, request.Month))
+            .ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
 
         var dto = new BankFileExportDto
         {
-            FileName = fileName,
-            FileContent = fileContent,
-            TotalRecords = employeeRows.Count,
+            FileName = $"{SafeFileToken(profile.BankName, "BANK")}_Payroll_{SafeFileToken(cycleName, "Period")}_{DateTime.UtcNow:yyyyMMddHHmmss}.xlsx",
+            FileContent = BuildWorkbook(profile, rows, fileDate, totalAmount),
+            TotalRecords = rows.Count,
             TotalAmount = totalAmount,
-            CycleName = cycle.CycleName
+            CycleName = cycleName,
+            Excluded = excluded
         };
 
-        return GenericResponse<BankFileExportDto>.SuccessResult(dto, "Bank file generated successfully.");
+        var message = excluded.Count == 0
+            ? "Bank file generated successfully."
+            : $"Bank file generated with {rows.Count} payments; {excluded.Count} payslips were left out.";
+        return GenericResponse<BankFileExportDto>.SuccessResult(dto, message);
+    }
+
+    /// <summary>A missing method counts as bank (the field is optional); anything that is not a bank method is cash.</summary>
+    public static bool IsBankPayment(string? paymentMethod) =>
+        string.IsNullOrWhiteSpace(paymentMethod)
+        || paymentMethod.Contains("bank", StringComparison.OrdinalIgnoreCase)
+        || paymentMethod.Contains("transfer", StringComparison.OrdinalIgnoreCase);
+
+    private static (string? PaymentMethod, string? AccountNumber, string? SwiftCode) BankDetailsFor(
+        Domain.Entities.Payroll.Payslip p)
+    {
+        var hasSnapshot = p.PaymentMethod != null || p.BankAccountNumber != null || p.BankIban != null;
+        if (hasSnapshot)
+            return (p.PaymentMethod, NonEmpty(p.BankAccountNumber) ?? NonEmpty(p.BankIban), NonEmpty(p.BankSwiftCode));
+
+        // Payslips generated before the P7 snapshot existed: fall back to the salary that was current then.
+        var salary = p.Employee.Salaries
+            .Where(s => !s.IsDeleted && s.EffectiveDate.Date <= p.PayrollCycle.PeriodEndDate.Date)
+            .OrderByDescending(s => s.EffectiveDate)
+            .FirstOrDefault()
+            ?? p.Employee.Salaries.Where(s => s.IsCurrent && !s.IsDeleted).FirstOrDefault();
+        return (salary?.PaymentMethod,
+            NonEmpty(salary?.BankAccountNumber) ?? NonEmpty(salary?.BankIban),
+            NonEmpty(salary?.BankSwiftCode));
+    }
+
+    private static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    private static string SafeFileToken(string? value, string fallback)
+    {
+        var token = new string((value ?? "").Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == ' ').ToArray())
+            .Trim().Replace(' ', '_');
+        return token.Length == 0 ? fallback : token;
     }
 
     /// <summary>
-    /// Download the bank template from S3 and fill employee payment data into it.
-    /// Template format (CIB-style):
-    ///   Row 1: Headers
-    ///   Row 2: Company debit row (dates, narrative, currency, account, debit amount)
-    ///   Rows 3..N: Employee credit rows (BIC, account, name, credit amount)
-    ///   Last used row: Summary with COUNTA/SUM formulas
+    /// CIB-style layout: row 1 headers, row 2 the company debit, then one credit row per employee and a summary row.
+    /// Every cell is a plain value (no formulas), and every text cell is written as text.
     /// </summary>
-    private async Task<byte[]> FillTemplateExcel(
-        Domain.Entities.Payroll.BankExportProfile profile,
-        List<EmployeePaymentRow> employees,
-        string fileDate,
-        decimal totalAmount,
-        CancellationToken cancellationToken)
-    {
-        var downloaded = await _storageService.DownloadFile(profile.TemplateFileKey!, cancellationToken);
-        using var templateStream = new MemoryStream(downloaded.Contents);
-        using var workbook = new XLWorkbook(templateStream);
-
-        var ws = workbook.Worksheets.First();
-
-        // --- Detect template structure ---
-        // Row 1 = headers, Row 2 = company row
-        // Find last row with data to detect summary row
-        var lastRowUsed = ws.LastRowUsed()?.RowNumber() ?? 2;
-
-        // Row 2: Fill company debit info
-        ws.Cell(2, 1).Value = fileDate;                          // File_Date (A2)
-        ws.Cell(2, 2).Value = fileDate;                          // Value_Date (B2)
-        ws.Cell(2, 3).Value = profile.Narrative;                 // Narrative (C2)
-        ws.Cell(2, 4).Value = profile.Currency.ToLower();        // Currency (D2)
-        // E2: Creditor_BIC_Code - leave empty for company row
-        ws.Cell(2, 6).Value = profile.CompanyAccountNumber;      // Account_Number (F2)
-        ws.Cell(2, 7).Value = profile.CompanyAccountName;        // Account_Name (G2)
-        ws.Cell(2, 8).Value = totalAmount;                       // Debit_Amount (H2)
-        // I2: Credit_Amount - leave empty for debit row
-
-        // --- Fill employee rows starting from Row 3 ---
-        // First, clear any existing employee data rows (between row 3 and summary row)
-        int summaryRow = lastRowUsed; // The last row is the summary row
-        int templateEmployeeRows = summaryRow - 3; // Number of placeholder rows in template
-
-        // Clear old employee data (rows 3 to summaryRow-1)
-        for (int r = 3; r < summaryRow; r++)
-        {
-            // Only clear data cells, preserve formatting
-            ws.Cell(r, 1).Value = "";   // File_Date
-            ws.Cell(r, 2).Value = "";   // Value_Date
-            ws.Cell(r, 3).Value = "";   // Narrative
-            ws.Cell(r, 4).Value = "";   // Currency
-            // Don't clear BIC if template has it pre-filled - we'll overwrite only if we have data
-            ws.Cell(r, 6).Value = "";   // Account_Number
-            ws.Cell(r, 7).Value = "";   // Account_Name
-            ws.Cell(r, 8).Value = "";   // Debit_Amount
-            ws.Cell(r, 9).Value = "";   // Credit_Amount
-        }
-
-        // If we need more rows than the template has, insert them
-        if (employees.Count > templateEmployeeRows)
-        {
-            int rowsToInsert = employees.Count - templateEmployeeRows;
-            // Insert before summary row to push it down
-            ws.Row(summaryRow).InsertRowsAbove(rowsToInsert);
-            summaryRow += rowsToInsert;
-        }
-        // If we have fewer employees than template rows, delete excess
-        else if (employees.Count < templateEmployeeRows)
-        {
-            int rowsToDelete = templateEmployeeRows - employees.Count;
-            int deleteStart = 3 + employees.Count;
-            ws.Rows(deleteStart, deleteStart + rowsToDelete - 1).Delete();
-            summaryRow -= rowsToDelete;
-        }
-
-        // Fill employee data
-        for (int i = 0; i < employees.Count; i++)
-        {
-            int row = i + 3;
-            var emp = employees[i];
-
-            // Columns A-D empty for credit rows
-            ws.Cell(row, 5).Value = emp.BicCode;                 // Creditor_BIC_Code (E)
-            ws.Cell(row, 6).Value = emp.AccountNumber;           // Account_Number (F)
-            ws.Cell(row, 7).Value = emp.AccountName;             // Account_Name (G)
-            // Column H (Debit_Amount) empty for credit rows
-            ws.Cell(row, 9).Value = emp.CreditAmount;            // Credit_Amount (I)
-        }
-
-        // Update summary row formulas
-        int firstEmpRow = 3;
-        int lastEmpRow = 2 + employees.Count;
-
-        // Column G: Employee count (COUNTA)
-        ws.Cell(summaryRow, 7).FormulaA1 = $"COUNTA(G{firstEmpRow}:G{lastEmpRow})";
-        // Column H: Total debit (same as row 2 debit)
-        ws.Cell(summaryRow, 8).Value = totalAmount;
-        // Column I: Sum of credits
-        ws.Cell(summaryRow, 9).FormulaA1 = $"SUM(I{firstEmpRow}:I{lastEmpRow})";
-
-        using var outputStream = new MemoryStream();
-        workbook.SaveAs(outputStream);
-        return outputStream.ToArray();
-    }
-
-    private static byte[] GenerateCibExcel(
+    private static byte[] BuildWorkbook(
         Domain.Entities.Payroll.BankExportProfile profile,
         List<EmployeePaymentRow> employees,
         string fileDate,
@@ -259,7 +229,6 @@ public class ExportBankFileQueryHandler
         using var workbook = new XLWorkbook();
         var ws = workbook.Worksheets.Add("Payroll");
 
-        // === Row 1: Headers ===
         var headers = new[] { "File_Date", "Value_Date", "Narrative", "Currency", "Creditor_BIC_Code", "Account_Number", "Account_Name", "Debit_Amount", "Credit_Amount" };
         for (int i = 0; i < headers.Length; i++)
         {
@@ -271,58 +240,39 @@ public class ExportBankFileQueryHandler
             cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         }
 
-        // === Row 2: Company Debit Row ===
-        ws.Cell(2, 1).Value = fileDate;
-        ws.Cell(2, 2).Value = fileDate;
-        ws.Cell(2, 3).Value = profile.Narrative;
-        ws.Cell(2, 4).Value = profile.Currency.ToLower();
-        ws.Cell(2, 6).Value = profile.CompanyAccountNumber;
-        ws.Cell(2, 6).Style.NumberFormat.Format = "@";
-        ws.Cell(2, 7).Value = profile.CompanyAccountName;
-        ws.Cell(2, 8).Value = totalAmount;
-        ws.Cell(2, 8).Style.NumberFormat.Format = "#,##0.00";
-
+        Text(ws.Cell(2, 1), fileDate);
+        Text(ws.Cell(2, 2), fileDate);
+        Text(ws.Cell(2, 3), profile.Narrative);
+        Text(ws.Cell(2, 4), profile.Currency.ToLowerInvariant());
+        Text(ws.Cell(2, 6), profile.CompanyAccountNumber);
+        Text(ws.Cell(2, 7), profile.CompanyAccountName);
+        Money(ws.Cell(2, 8), totalAmount);
         ws.Range(2, 1, 2, 9).Style.Fill.BackgroundColor = XLColor.FromHtml("#D9E2F3");
         ws.Range(2, 1, 2, 9).Style.Font.Bold = true;
 
-        // === Rows 3+: Employee Credit Rows ===
         for (int i = 0; i < employees.Count; i++)
         {
             int row = i + 3;
             var emp = employees[i];
-            ws.Cell(row, 5).Value = emp.BicCode;
-            ws.Cell(row, 6).Value = emp.AccountNumber;
-            ws.Cell(row, 6).Style.NumberFormat.Format = "@";
-            ws.Cell(row, 7).Value = emp.AccountName;
-            ws.Cell(row, 9).Value = emp.CreditAmount;
-            ws.Cell(row, 9).Style.NumberFormat.Format = "#,##0.00";
+            Text(ws.Cell(row, 5), emp.BicCode);
+            Text(ws.Cell(row, 6), emp.AccountNumber);
+            Text(ws.Cell(row, 7), emp.AccountName);
+            Money(ws.Cell(row, 9), emp.CreditAmount);
 
             if (i % 2 == 1)
                 ws.Range(row, 1, row, 9).Style.Fill.BackgroundColor = XLColor.FromHtml("#F2F2F2");
         }
 
-        // === Summary Row ===
         int summaryRow = employees.Count + 3;
         ws.Cell(summaryRow, 7).Value = employees.Count;
-        ws.Cell(summaryRow, 7).Style.Font.Bold = true;
-        ws.Cell(summaryRow, 8).Value = totalAmount;
-        ws.Cell(summaryRow, 8).Style.NumberFormat.Format = "#,##0.00";
-        ws.Cell(summaryRow, 8).Style.Font.Bold = true;
-        ws.Cell(summaryRow, 9).FormulaA1 = $"SUM(I3:I{employees.Count + 2})";
-        ws.Cell(summaryRow, 9).Style.NumberFormat.Format = "#,##0.00";
-        ws.Cell(summaryRow, 9).Style.Font.Bold = true;
+        Money(ws.Cell(summaryRow, 8), totalAmount);
+        Money(ws.Cell(summaryRow, 9), employees.Sum(e => e.CreditAmount));
+        ws.Range(summaryRow, 1, summaryRow, 9).Style.Font.Bold = true;
         ws.Range(summaryRow, 1, summaryRow, 9).Style.Border.TopBorder = XLBorderStyleValues.Thin;
 
-        // Column widths
-        ws.Column(1).Width = 14;
-        ws.Column(2).Width = 14;
-        ws.Column(3).Width = 14;
-        ws.Column(4).Width = 10;
-        ws.Column(5).Width = 18;
-        ws.Column(6).Width = 20;
-        ws.Column(7).Width = 25;
-        ws.Column(8).Width = 16;
-        ws.Column(9).Width = 16;
+        var widths = new double[] { 14, 14, 14, 10, 18, 20, 25, 16, 16 };
+        for (int c = 0; c < widths.Length; c++)
+            ws.Column(c + 1).Width = widths[c];
 
         var dataRange = ws.Range(1, 1, summaryRow, 9);
         dataRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
@@ -331,6 +281,18 @@ public class ExportBankFileQueryHandler
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();
+    }
+
+    private static void Text(IXLCell cell, string? value)
+    {
+        cell.Style.NumberFormat.Format = "@";
+        cell.SetValue(value ?? "");
+    }
+
+    private static void Money(IXLCell cell, decimal value)
+    {
+        cell.Value = value;
+        cell.Style.NumberFormat.Format = "#,##0.00";
     }
 
     private class EmployeePaymentRow

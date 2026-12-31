@@ -33,9 +33,11 @@ public class GetPayslipsListQueryHandler : IRequestHandler<GetPayslipsListQuery,
 
     public async Task<ErrorOr<GenericResponse<PagedResult<PayslipListItemDto>>>> Handle(GetPayslipsListQuery request, CancellationToken cancellationToken)
     {
-        var isPrivileged = CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true
-            || CurrentUser.Roles?.Contains(RoleNames.HRManager) == true
-            || CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true;
+        // PAY-13: the same roles as the HrManagers policy on the endpoint. SuperAdmin was missing, and an HR
+        // specialist must not see other people's salaries (D-08).
+        var isPrivileged = CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true
+            || CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true
+            || CurrentUser.Roles?.Contains(RoleNames.HRManager) == true;
 
         Guid? effectiveEmployeeId = request.EmployeeId;
 
@@ -72,7 +74,7 @@ public class GetPayslipsListQueryHandler : IRequestHandler<GetPayslipsListQuery,
 
         if (branchId.HasValue && isPrivileged)
         {
-            query = query.Where(p => p.Employee.BranchId == branchId.Value);
+            query = query.Where(p => p.BranchId == branchId.Value); // PAY-26: where the payslip was earned
         }
 
         if (effectiveEmployeeId.HasValue)

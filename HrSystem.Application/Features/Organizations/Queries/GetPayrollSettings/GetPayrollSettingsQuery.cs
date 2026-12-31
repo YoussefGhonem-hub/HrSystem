@@ -22,6 +22,8 @@ public record PayrollSettingsDto
     public int? CustomCutoffEndDay { get; init; }
     public DateOnly? AnchorDate { get; init; }
     public string? Notes { get; init; }
+    /// <summary>PAY-03: false when the company does not track attendance (no absence deduction).</summary>
+    public bool DeductAbsence { get; init; } = true;
     /// <summary>Preview of the next 6 pay periods based on current settings.</summary>
     public List<PayPeriodPreviewDto> PeriodPreviews { get; init; } = new();
 }
@@ -82,6 +84,7 @@ public class GetPayrollSettingsQueryHandler
                 CustomCutoffEndDay = settings.CustomCutoffEndDay,
                 AnchorDate = settings.AnchorDate,
                 Notes = settings.Notes,
+                DeductAbsence = settings.DeductAbsence,
                 PeriodPreviews = BuildPreviews(
                     settings.CycleType,
                     settings.CustomCutoffStartDay,
