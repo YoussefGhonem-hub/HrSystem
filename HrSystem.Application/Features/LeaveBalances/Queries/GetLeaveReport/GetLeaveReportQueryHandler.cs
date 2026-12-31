@@ -161,16 +161,19 @@ public class GetLeaveReportQueryHandler
             })
             .ToListAsync(cancellationToken);
 
+        // P5 reconciliation: days "used" are the days of approved (or completed) vacations only, the same days the
+        // balance deducted. Pending, rejected and cancelled requests are counted, but their days are not used.
+        static bool Taken(EmployeeRequestStatus status) =>
+            status == EmployeeRequestStatus.Approved || status == EmployeeRequestStatus.Completed;
+
         var total = rows.Count;
-        var approved = rows.Count(r =>
-            r.Status == EmployeeRequestStatus.Approved ||
-            r.Status == EmployeeRequestStatus.Completed);
+        var approved = rows.Count(r => Taken(r.Status));
         var pending = rows.Count(r =>
             r.Status == EmployeeRequestStatus.Pending ||
             r.Status == EmployeeRequestStatus.ManagerApproved);
         var rejected = rows.Count(r => r.Status == EmployeeRequestStatus.Rejected);
-        var totalDays = rows.Sum(r => r.TotalDays);
-        var avgDays = total > 0 ? Math.Round(totalDays / total, 2) : 0;
+        var totalDays = rows.Where(r => Taken(r.Status)).Sum(r => r.TotalDays);
+        var avgDays = approved > 0 ? Math.Round(totalDays / approved, 2) : 0;
 
         var breakdown = rows
             .GroupBy(r => r.VacationTypeId)
@@ -180,7 +183,7 @@ public class GetLeaveReportQueryHandler
                 VacationTypeNameEn = g.First().VacationTypeNameEn,
                 VacationTypeNameAr = g.First().VacationTypeNameAr,
                 RequestCount = g.Count(),
-                TotalDays = g.Sum(x => x.TotalDays)
+                TotalDays = g.Where(x => Taken(x.Status)).Sum(x => x.TotalDays)
             })
             .OrderByDescending(b => b.TotalDays)
             .ToList();

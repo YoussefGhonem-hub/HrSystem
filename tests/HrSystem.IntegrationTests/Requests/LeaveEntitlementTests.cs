@@ -209,6 +209,58 @@ public sealed class LeaveEntitlementTests
         await duplicate.Should().ThrowAsync<DbUpdateException>();
     }
 
+    /// <summary>
+    /// P5 acceptance: the leave report, the balance and the ledger agree. Days used = days of approved vacations
+    /// = deductions − credits = the balance's UsedDays. Pending, rejected and cancelled requests use no days.
+    /// </summary>
+    [Fact]
+    public async Task Leave_Report_Equals_The_Sum_Of_The_Transactions()
+    {
+        var shared = await _sql.WorldAsync();
+        var owner = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        var hr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
+        var typeId = await AddVacationTypeAsync(shared, isPaid: true, maxDaysPerYear: 21);
+        await SetAllocationAsync(hr, owner.EmployeeId!.Value, typeId, 21m);
+        var monday = Monday(Year, 9);
+        var employeeId = owner.EmployeeId!.Value;
+
+        async Task<Guid> Submit(string title, DateTime from, DateTime to)
+        {
+            var response = await SubmitAsync(shared, owner, typeId, title, from, to);
+            response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+            return await RequestIdAsync(shared, employeeId, title);
+        }
+        async Task Decide(Guid id, bool approve) =>
+            (await hr.PostAsJsonAsync($"api/EmployeeRequests/{id}/approval", new { isApproved = approve }))
+                .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await Decide(await Submit("Approved three", monday, monday.AddDays(2)), true);          // 3 used
+        var cancelled = await Submit("Approved then cancelled", monday.AddDays(7), monday.AddDays(8));
+        await Decide(cancelled, true);
+        (await hr.PostAsJsonAsync($"api/EmployeeRequests/{cancelled}/cancel", new { reason = "Plans changed" }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);                                             // 2 back
+        await Decide(await Submit("Rejected one", monday.AddDays(14), monday.AddDays(14)), false); // 0
+        await Submit("Still pending", monday.AddDays(21), monday.AddDays(21));                      // 0 (held only)
+
+        var ledger = await QueryAsync(shared, db => db.EmployeeLeaveTransactions.IgnoreQueryFilters()
+            .Where(t => t.EmployeeId == employeeId && t.VacationTypeId == typeId && !t.IsDeleted
+                        && (t.TransactionType == LeaveTransactionType.Deduction || t.TransactionType == LeaveTransactionType.Credit))
+            .Select(t => new { t.TransactionType, Days = Math.Abs(t.DaysChanged) })
+            .ToListAsync());
+        var net = ledger.Where(t => t.TransactionType == LeaveTransactionType.Deduction).Sum(t => t.Days)
+                  - ledger.Where(t => t.TransactionType == LeaveTransactionType.Credit).Sum(t => t.Days);
+        net.Should().Be(3m);
+        (await BalanceAsync(shared, employeeId, typeId, Year))!.Value.Used.Should().Be(net);
+
+        var report = await hr.GetAsync($"api/LeaveBalances/report?employeeId={employeeId}&year={Year}&vacationTypeId={typeId}");
+        report.StatusCode.Should().Be(HttpStatusCode.OK, await report.Content.ReadAsStringAsync());
+        var stats = (await report.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>())
+            .GetProperty("data").GetProperty("statistics");
+        stats.GetProperty("totalLeaveRequests").GetInt32().Should().Be(4);
+        stats.GetProperty("approvedRequests").GetInt32().Should().Be(1);
+        stats.GetProperty("totalDaysUsed").GetDecimal().Should().Be(net, "the report's days used are the ledger's net deduction");
+    }
+
     private static async Task<Guid> AddVacationTypeAsync(SharedWorld shared, bool isPaid, int? maxDaysPerYear)
     {
         var id = Guid.NewGuid();

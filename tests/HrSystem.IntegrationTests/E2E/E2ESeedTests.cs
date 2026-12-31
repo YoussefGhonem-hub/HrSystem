@@ -37,6 +37,7 @@ public sealed class E2ESeedTests
         TestUser mustChange;
         (TestUser User, string Code) terminate;
         (TestUser User, string Code) editTarget;
+        (TestUser User, string Name, TestUser Manager) managed;
         await using (var factory = new HrApiFactory(connectionString, "Testing", seedDemoFlag: false))
         {
             factory.Start();
@@ -55,6 +56,9 @@ public sealed class E2ESeedTests
             var structure = await TenantFixture.AddEmployeeWithoutAccountAsync(factory, world.A);
             terminate = await AddPlacedEmployeeAsync(factory, world.A, structure);
             editTarget = await AddPlacedEmployeeAsync(factory, world.A, structure);
+
+            // P5: an employee whose direct manager is A's department manager (branch 1), for manager → HR approvals.
+            managed = await AddManagedEmployeeAsync(factory, world.A);
         }
 
         SqlConnection.ClearAllPools();
@@ -78,7 +82,14 @@ public sealed class E2ESeedTests
                 users,
                 mustChange = new { username = mustChange.Username, password = mustChange.Password },
                 terminate = Placed(terminate),
-                editTarget = Placed(editTarget)
+                editTarget = Placed(editTarget),
+                managed = new
+                {
+                    username = managed.User.Username,
+                    password = managed.User.Password,
+                    employeeName = managed.Name,
+                    manager = new { username = managed.Manager.Username, password = managed.Manager.Password }
+                }
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
     }
@@ -90,6 +101,29 @@ public sealed class E2ESeedTests
         employeeId = e.User.EmployeeId,
         employeeCode = e.Code
     };
+
+    /// <summary>An Employee account in A / branch 1 reporting to the branch's department manager.</summary>
+    private static async Task<(TestUser User, string Name, TestUser Manager)> AddManagedEmployeeAsync(HrApiFactory factory, TestTenant tenant)
+    {
+        var manager = tenant.User(RoleNames.DepartmentManager);
+        var user = await TenantFixture.AddUserAsync(factory, tenant, RoleNames.Employee);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HrSystem.Infrustructure.Persistence.ApplicationDbContext>();
+        HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var employee = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Employees),
+                e => e.Id == user.EmployeeId);
+            employee.DirectManagerId = manager.EmployeeId;
+            await db.SaveChangesAsync();
+            return (user, $"{employee.FirstNameEn} {employee.LastNameEn}", manager);
+        }
+        finally
+        {
+            HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = false;
+        }
+    }
 
     /// <summary>An Employee account in A / branch 1 with a department and job title (the edit forms need them).</summary>
     private static async Task<(TestUser User, string Code)> AddPlacedEmployeeAsync(
