@@ -40,6 +40,8 @@ namespace HrSystem.API.Controllers.Shared
         {
             var statusCode = error.Type switch
             {
+                _ when (int)error.Type == StatusCodes.Status413PayloadTooLarge => StatusCodes.Status413PayloadTooLarge, // SEC-29
+                _ when (int)error.Type == StatusCodes.Status400BadRequest => StatusCodes.Status400BadRequest,
                 ErrorType.Conflict => StatusCodes.Status409Conflict,
                 ErrorType.Validation => StatusCodes.Status400BadRequest,
                 ErrorType.NotFound => StatusCodes.Status404NotFound,

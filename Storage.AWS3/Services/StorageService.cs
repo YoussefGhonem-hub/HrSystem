@@ -10,188 +10,135 @@ using System.Net;
 
 namespace Storage.AWS3.Services
 {
-    public class StorageService : IStorageService
+    /// <summary>The folder a new object goes into (STR-05 / MT-12: one folder per organization).</summary>
+    public interface IStorageKeyPrefix
     {
+        string? Current { get; }
+    }
+
+    /// <summary>
+    /// S3 storage. STR-05 / MT-12 (P9): one client for the process, the region and bucket from configuration
+    /// (<c>AWSConfiguration:Region</c>, <c>DefaultBucket</c>), the bucket checked once, and every new key under the
+    /// organization's folder (<c>{organizationId}/{guid}.ext</c>). Old keys without a folder keep working.
+    /// </summary>
+    public class StorageService : IStorageService, IDisposable
+    {
+        private const string DefaultRegion = "eu-north-1";
+
         private readonly AWS3Options _storageConfig;
         private readonly string _bucketName;
         private readonly IConfiguration _configuration;
-        public StorageService(IConfiguration configuration)
+        private readonly IStorageKeyPrefix? _prefix;
+        private readonly Lazy<AmazonS3Client> _client;
+        private readonly SemaphoreSlim _bucketLock = new(1, 1);
+        private volatile bool _bucketReady;
+
+        public StorageService(IConfiguration configuration, IStorageKeyPrefix? prefix = null)
         {
             _storageConfig = configuration.GetAWSConfigurationOptions();
             _bucketName = _storageConfig.DefaultBucket;
             _configuration = configuration;
+            _prefix = prefix;
+            _client = new Lazy<AmazonS3Client>(() =>
+            {
+                var credential = AWS3ConfigurationExtension.GetBasicAWSCredentials(_configuration)
+                    ?? throw new ArgumentException("AWS credentials not found.");
+                return new AmazonS3Client(credential, Region);
+            });
         }
+
+        private RegionEndpoint Region => RegionEndpoint.GetBySystemName(
+            string.IsNullOrWhiteSpace(_storageConfig.Region) ? DefaultRegion : _storageConfig.Region);
 
         public async Task<StoredFile> Upload(IFormFile? file, CancellationToken cancellationToken = default)
         {
             if (file is null)
                 return new StoredFile();
 
-            try
+            var client = await ClientAsync(cancellationToken);
+            var key = BuildKey(file.FileName);
+            await using var stream = file.OpenReadStream();
+
+            var uploadRequest = new PutObjectRequest
             {
-                // Load AWS config
-                var options = AWS3OptionsExtension.GetAWSConfigurationOptions(_configuration);
-                var region = RegionEndpoint.EUNorth1;
-                var credential = AWS3ConfigurationExtension.GetBasicAWSCredentials(_configuration);
+                BucketName = _bucketName,
+                Key = key,
+                InputStream = stream,
+                ContentType = GetContentType(file.FileName) // SEC-29: from the extension, never the client's header
+            };
 
-                // Validate credentials
-                if (credential == null)
-                    throw new ArgumentException("AWS credentials not found.");
+            await client.PutObjectAsync(uploadRequest, cancellationToken);
 
-                var key = Guid.NewGuid();
-                var stream = file.OpenReadStream();
-                var bucketName = options.DefaultBucket;
-                var fileNameStorage = GetFileName(key, file.FileName);
-
-                var uploadRequest = new PutObjectRequest
-                {
-                    BucketName = bucketName,
-                    Key = fileNameStorage,
-                    InputStream = stream,
-                    ContentType = GetContentType(file.FileName)
-                };
-
-                uploadRequest.Metadata.Add("Content-Type", uploadRequest.ContentType);
-
-                var client = new AmazonS3Client(credential, region);
-                await EnsureBucketExistsAsync(client, bucketName, region, cancellationToken);
-
-                // Upload to S3
-                await client.PutObjectAsync(uploadRequest, cancellationToken);
-
-                return new StoredFile
-                {
-                    FileName = file.FileName,
-                    Key = fileNameStorage,
-                    Extension = Path.GetExtension(file.FileName),
-                    FileSize = file.Length,
-                    Url = GetUploadedFileUrl(fileNameStorage)
-
-                };
-            }
-            catch (AmazonS3Exception awsEx)
+            return new StoredFile
             {
-                // Log AWS-specific errors
-                Console.WriteLine($"AWS S3 Error: {awsEx.Message}");
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Upload Error: {ex.Message}");
-                throw;
-            }
+                FileName = file.FileName,
+                Key = key,
+                Extension = Path.GetExtension(file.FileName),
+                FileSize = file.Length,
+                Url = GetUploadedFileUrl(key)
+            };
         }
 
         public async Task<List<StoredFile>?> UploadFiles(List<IFormFile>? files, CancellationToken cancellationToken = default)
         {
             if (files == null || files.Count == 0)
-            {
                 return new List<StoredFile>();
-            }
 
             var uploadedFiles = new List<StoredFile>();
-
             foreach (var file in files)
-            {
-                var result = await Upload(file, cancellationToken);
-                uploadedFiles.Add(result);
-            }
-
+                uploadedFiles.Add(await Upload(file, cancellationToken));
             return uploadedFiles;
         }
+
+        /// <summary>Deletes by key or by a stored S3 URL; a URL of another host is left alone.</summary>
         public async Task<bool> Delete(string key, CancellationToken cancellationToken = default)
         {
-            var options = AWS3OptionsExtension.GetAWSConfigurationOptions(_configuration);
-            var region = RegionEndpoint.EUNorth1;
-            var credential = AWS3ConfigurationExtension.GetBasicAWSCredentials(_configuration);
-            var bucketName = options.DefaultBucket;
-
-            var client = new AmazonS3Client(credential, region);
-            await EnsureBucketExistsAsync(client, bucketName, region, cancellationToken);
-
-            var deleteRequest = new DeleteObjectRequest
-            {
-                BucketName = bucketName,
-                Key = key
-            };
+            var normalizedKey = NormalizeKeyOrUrl(key);
+            if (string.IsNullOrWhiteSpace(normalizedKey))
+                return false;
 
             try
             {
-                var response = await client.DeleteObjectAsync(deleteRequest, cancellationToken);
-                // Check the response for success
+                var client = await ClientAsync(cancellationToken);
+                var response = await client.DeleteObjectAsync(new DeleteObjectRequest { BucketName = _bucketName, Key = normalizedKey }, cancellationToken);
                 return response.HttpStatusCode == HttpStatusCode.NoContent;
             }
             catch (AmazonS3Exception)
             {
-                // Handle exceptions, such as object not found
-                // Log the error or perform other error handling as needed
                 return false;
             }
         }
+
         public async Task<string?> DownloadFileUrl(string? key, CancellationToken cancellationToken)
         {
-            try
+            if (string.IsNullOrWhiteSpace(key)) return null;
+
+            var normalizedKey = NormalizeKeyOrUrl(key);
+            if (string.IsNullOrWhiteSpace(normalizedKey))
+                return key;
+
+            var client = await ClientAsync(cancellationToken);
+            return client.GetPreSignedURL(new GetPreSignedUrlRequest
             {
-                if (string.IsNullOrWhiteSpace(key)) return null;
-
-                var normalizedKey = NormalizeKeyOrUrl(key);
-                if (string.IsNullOrWhiteSpace(normalizedKey))
-                {
-                    return key;
-                }
-
-                var options = AWS3OptionsExtension.GetAWSConfigurationOptions(_configuration);
-                var region = RegionEndpoint.EUNorth1;
-                var credential = AWS3ConfigurationExtension.GetBasicAWSCredentials(_configuration);
-                var bucketName = options.DefaultBucket;
-
-                var client = new AmazonS3Client(credential, region);
-                await EnsureBucketExistsAsync(client, bucketName, region, cancellationToken);
-
-                // Generate a pre-signed URL for the object with a specific key
-                var request = new GetPreSignedUrlRequest
-                {
-                    BucketName = bucketName,
-                    Key = normalizedKey,
-                    Expires = DateTime.Now.AddHours(1) // Adjust expiration as needed
-
-                };
-
-                var url = client.GetPreSignedURL(request);
-                return url;
-            }
-            catch (AmazonS3Exception)
-            {
-                throw;
-
-            }
-            catch (Exception)
-            {
-
-                throw;
-            }
-
+                BucketName = _bucketName,
+                Key = normalizedKey,
+                Expires = DateTime.UtcNow.AddHours(1)
+            });
         }
 
         private string? NormalizeKeyOrUrl(string value)
         {
             var raw = value.Trim();
             if (string.IsNullOrWhiteSpace(raw))
-            {
                 return null;
-            }
 
             // Already a storage key.
             if (!raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
                 !raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            {
                 return raw.TrimStart('/');
-            }
 
             if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri))
-            {
                 return raw;
-            }
 
             var host = uri.Host;
             var looksLikeS3Host = host.Contains("amazonaws.com", StringComparison.OrdinalIgnoreCase) ||
@@ -200,131 +147,117 @@ namespace Storage.AWS3.Services
 
             // Non-S3 URL should be returned untouched.
             if (!looksLikeS3Host)
-            {
                 return null;
-            }
 
-            var segments = uri.AbsolutePath
-                .Split('/', StringSplitOptions.RemoveEmptyEntries)
-                .ToList();
-
+            var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).ToList();
             if (segments.Count == 0)
-            {
                 return null;
-            }
 
             // Path-style URL: /{bucket}/{key}
-            if (segments.Count > 1 &&
-                string.Equals(segments[0], _bucketName, StringComparison.OrdinalIgnoreCase))
-            {
+            if (segments.Count > 1 && string.Equals(segments[0], _bucketName, StringComparison.OrdinalIgnoreCase))
                 segments.RemoveAt(0);
-            }
 
-            return string.Join('/', segments);
+            return string.Join('/', segments.Select(Uri.UnescapeDataString));
         }
+
         public async Task<DownloadedFile> DownloadFile(string key, CancellationToken cancellationToken)
         {
             try
             {
-                var options = AWS3OptionsExtension.GetAWSConfigurationOptions(_configuration);
-                var bucketName = options.DefaultBucket;
-                var region = RegionEndpoint.EUNorth1;
-                var credential = AWS3ConfigurationExtension.GetBasicAWSCredentials(_configuration);
-                
-                using (var s3Client = new AmazonS3Client(credential, region))
-                {
-                    // Download directly to memory without saving to disk
-                    var request = new GetObjectRequest
-                    {
-                        BucketName = bucketName,
-                        Key = key
-                    };
+                var client = await ClientAsync(cancellationToken);
+                using var response = await client.GetObjectAsync(new GetObjectRequest { BucketName = _bucketName, Key = key }, cancellationToken);
+                using var memoryStream = new MemoryStream();
+                await response.ResponseStream.CopyToAsync(memoryStream, cancellationToken);
 
-                    using (var response = await s3Client.GetObjectAsync(request, cancellationToken))
-                    using (var memoryStream = new MemoryStream())
-                    {
-                        await response.ResponseStream.CopyToAsync(memoryStream, cancellationToken);
-                        
-                        // Determine the content type
-                        string contentType = !string.IsNullOrEmpty(response.Headers.ContentType) 
-                            ? response.Headers.ContentType 
-                            : GetContentType(key);
+                var contentType = !string.IsNullOrEmpty(response.Headers.ContentType)
+                    ? response.Headers.ContentType
+                    : GetContentType(key);
 
-                        // Get filename from key
-                        var fileName = Path.GetFileName(key);
-
-                        return new DownloadedFile(memoryStream.ToArray(), contentType, fileName);
-                    }
-                }
+                return new DownloadedFile(memoryStream.ToArray(), contentType, Path.GetFileName(key));
             }
             catch (AmazonS3Exception ex)
             {
                 throw new Exception($"S3 Error downloading file '{key}': {ex.Message}", ex);
             }
-            catch (Exception ex)
-            {
-                throw new Exception($"Error downloading file '{key}': {ex.Message}", ex);
-            }
         }
-        public string GetUploadedFileUrl(string key)
-        {
-            var region = _storageConfig.Region;
-            var bucketName = _bucketName;
 
-            // If the bucket is public, construct the direct URL
-            return $"https://{bucketName}.s3.{region}.amazonaws.com/{key}";
+        public string GetUploadedFileUrl(string key) =>
+            $"https://{_bucketName}.s3.{Region.SystemName}.amazonaws.com/{key}";
+
+        public void Dispose()
+        {
+            if (_client.IsValueCreated)
+                _client.Value.Dispose();
+            _bucketLock.Dispose();
         }
+
         #region Helpers
-        private static string GetFileName(Guid blobId, string contentType)
+
+        /// <summary>STR-05: <c>{organization}/{guid}.ext</c>; the platform folder when there is no organization.</summary>
+        private string BuildKey(string? fileName) => BuildKey(_prefix?.Current, fileName);
+
+        public static string BuildKey(string? folder, string? fileName)
         {
-            var fileSplit = contentType.Split('.');
-            var fileExtension = fileSplit[^1];
-            var blobFileName = blobId.ToString();
-            if (fileSplit.Length > 1) blobFileName += "." + fileExtension;
-            return blobFileName;
+            var extension = Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
+            return $"{SafeFolder(folder)}/{Guid.NewGuid():N}{extension}";
         }
 
-        private static string GetContentType(string? filePath)
+        private static string SafeFolder(string? value)
         {
-
-            // Determine content type based on file extension
-            string extension = Path.GetExtension(filePath ?? string.Empty).ToLowerInvariant();
-
-            switch (extension)
-            {
-                case ".jpg":
-                case ".jpeg":
-                    return "image/jpeg";
-                case ".png":
-                    return "image/png";
-                case ".pdf":
-                    return "application/pdf";
-                // Add more cases for other file types as needed
-                default:
-                    return "application/octet-stream"; // Default content type for unknown types
-            }
+            var cleaned = new string((value ?? string.Empty).Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray());
+            return string.IsNullOrEmpty(cleaned) ? "platform" : cleaned;
         }
-        private async Task EnsureBucketExistsAsync(IAmazonS3 client, string bucketName, RegionEndpoint region, CancellationToken cancellationToken = default)
+
+        private async Task<AmazonS3Client> ClientAsync(CancellationToken cancellationToken)
         {
-            var exists = await AmazonS3Util.DoesS3BucketExistV2Async(client, bucketName);
-            if (!exists)
+            var client = _client.Value;
+            if (_bucketReady)
+                return client;
+
+            await _bucketLock.WaitAsync(cancellationToken);
+            try
             {
-                Console.WriteLine($"Bucket '{bucketName}' does not exist. Creating...");
-
-                var createRequest = new PutBucketRequest
+                if (!_bucketReady)
                 {
-                    BucketName = bucketName,
-                    UseClientRegion = true
-                };
-
-                var response = await client.PutBucketAsync(createRequest, cancellationToken);
-
-                if (response.HttpStatusCode != HttpStatusCode.OK)
-                {
-                    throw new AmazonS3Exception($"Failed to create bucket '{bucketName}'. Status: {response.HttpStatusCode}");
+                    await EnsureBucketExistsAsync(client, _bucketName, cancellationToken);
+                    _bucketReady = true;
                 }
             }
+            finally
+            {
+                _bucketLock.Release();
+            }
+            return client;
         }
+
+        private static string GetContentType(string? filePath) =>
+            Path.GetExtension(filePath ?? string.Empty).ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png" => "image/png",
+                ".gif" => "image/gif",
+                ".webp" => "image/webp",
+                ".heic" => "image/heic",
+                ".heif" => "image/heif",
+                ".pdf" => "application/pdf",
+                ".doc" => "application/msword",
+                ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ".xls" => "application/vnd.ms-excel",
+                ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ".csv" => "text/csv",
+                _ => "application/octet-stream"
+            };
+
+        private static async Task EnsureBucketExistsAsync(IAmazonS3 client, string bucketName, CancellationToken cancellationToken)
+        {
+            if (await AmazonS3Util.DoesS3BucketExistV2Async(client, bucketName))
+                return;
+
+            var response = await client.PutBucketAsync(new PutBucketRequest { BucketName = bucketName, UseClientRegion = true }, cancellationToken);
+            if (response.HttpStatusCode != HttpStatusCode.OK)
+                throw new AmazonS3Exception($"Failed to create bucket '{bucketName}'. Status: {response.HttpStatusCode}");
+        }
+
         #endregion
     }
 }

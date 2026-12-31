@@ -69,6 +69,7 @@ public class UpdateEmployeeStatusAndProfileCommandHandler : IRequestHandler<Upda
             }
         }
 
+        var previousImage = employee.ProfilePictureUrl;
         if (request.ProfileImage is not null && request.ProfileImage.Length > 0)
         {
             var stored = await _storageService.Upload(request.ProfileImage, cancellationToken);
@@ -77,11 +78,12 @@ public class UpdateEmployeeStatusAndProfileCommandHandler : IRequestHandler<Upda
                 return Error.Failure("Employee.ProfileImageUploadFailed", "Failed to upload profile image");
             }
 
-            var fileUrl = await _storageService.DownloadFileUrl(stored.Key, cancellationToken);
-            employee.ProfilePictureUrl = string.IsNullOrWhiteSpace(fileUrl) ? stored.Key : fileUrl;
+            // STR-05: the stored URL like the other profile-image commands, not a pre-signed one (it expired in an hour).
+            employee.ProfilePictureUrl = string.IsNullOrWhiteSpace(stored.Url) ? stored.Key : stored.Url;
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        await HrSystem.Application.Common.Files.StorageCleanup.DeleteReplacedAsync(_storageService, previousImage, employee.ProfilePictureUrl, cancellationToken);
 
         var dto = await EmployeeCommandHelper.BuildEmployeeDtoAsync(_context, employee.Id, cancellationToken);
 

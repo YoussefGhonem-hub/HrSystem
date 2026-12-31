@@ -56,7 +56,7 @@ public sealed class DocumentRetentionTests
             { new StringContent(((int)EmployeeDocumentType.EmploymentContract).ToString()), "Documents[0].DocumentType" },
             { new StringContent("Contract"), "Documents[0].DocumentName" }
         };
-        var file = new ByteArrayContent("new contract"u8.ToArray());
+        var file = new ByteArrayContent("%PDF-1.4 new contract"u8.ToArray());
         file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
         form.Add(file, "Documents[0].File", "contract-v2.pdf");
 

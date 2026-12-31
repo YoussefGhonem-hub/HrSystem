@@ -104,13 +104,16 @@ public class UpdateOrganizationStructureCommandHandler
 {
     private readonly ApplicationDbContext _context;
     private readonly HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements _entitlements;
+    private readonly HrSystem.Application.Features.Organizations.Common.IStructureRules _rules;
 
     public UpdateOrganizationStructureCommandHandler(
         ApplicationDbContext context,
-        HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements)
+        HrSystem.Application.Features.Organizations.Common.IOrganizationEntitlements entitlements,
+        HrSystem.Application.Features.Organizations.Common.IStructureRules rules)
     {
         _context = context;
         _entitlements = entitlements;
+        _rules = rules;
     }
 
     public async Task<ErrorOr<GenericResponse<StructureUpdateDto>>> Handle(
@@ -128,7 +131,7 @@ public class UpdateOrganizationStructureCommandHandler
         var newDepartments = new List<Department>();
         var newJobTitles = new List<JobTitle>();
 
-        // Process Departments (PUT semantics: when provided, payload is the full desired state)
+        // DATA-11: only rows marked Delete are removed; a row left out of the payload stays as it is.
         if (request.Departments is not null)
         {
             var existingDepts = await _context.Departments
@@ -136,8 +139,8 @@ public class UpdateOrganizationStructureCommandHandler
                 .ToListAsync(cancellationToken);
 
             int deptAdded = 0, deptUpdated = 0, deptDeleted = 0;
-            var incomingDepartmentIds = request.Departments
-                .Where(d => d.Id.HasValue)
+            var deletedDepartmentIds = request.Departments
+                .Where(d => d.Action == StructureAction.Delete && d.Id.HasValue)
                 .Select(d => d.Id!.Value)
                 .ToHashSet();
 
@@ -211,6 +214,10 @@ public class UpdateOrganizationStructureCommandHandler
                         if (deptToDelete == null)
                             return Error.NotFound("Department.NotFound", $"Department with ID '{input.Id}' not found");
 
+                        var deptInUse = await _rules.CanDeleteDepartmentAsync(deptToDelete.Id, deptToDelete.NameEn, deletedDepartmentIds, cancellationToken);
+                        if (deptInUse is { } deptError)
+                            return deptError;
+
                         deptToDelete.IsDeleted = true;
                         deptToDelete.DeletedDate = DateTimeOffset.UtcNow;
                         deptToDelete.DeletedBy = CurrentUser.Id;
@@ -220,18 +227,14 @@ public class UpdateOrganizationStructureCommandHandler
                 }
             }
 
-            // Implicit delete: any existing department not included in payload is considered removed.
-            var implicitDeletedDepartments = existingDepts
-                .Where(d => !incomingDepartmentIds.Contains(d.Id))
-                .ToList();
-
-            foreach (var dept in implicitDeletedDepartments)
+            // STR-04: no department may end up under itself (A→B→A), and every parent must still exist.
+            var parentOf = existingDepts.Where(d => !d.IsDeleted)
+                .Concat(newDepartments)
+                .ToDictionary(d => d.Id, d => d.ParentDepartmentId);
+            foreach (var (departmentId, parentId) in parentOf)
             {
-                dept.IsDeleted = true;
-                dept.DeletedDate = DateTimeOffset.UtcNow;
-                dept.DeletedBy = CurrentUser.Id;
-                dept.IsActive = false;
-                deptDeleted++;
+                if (HrSystem.Application.Features.Organizations.Common.StructureRules.CheckParent(departmentId, parentId, parentOf) is { } cycle)
+                    return cycle;
             }
 
             // ORG-06: MaxDepartments of the plan. Only a save that adds departments is checked, so an organization
@@ -247,7 +250,7 @@ public class UpdateOrganizationStructureCommandHandler
             stats = stats with { DepartmentsAdded = deptAdded, DepartmentsUpdated = deptUpdated, DepartmentsDeleted = deptDeleted };
         }
 
-        // Process Job Titles (PUT semantics: when provided, payload is the full desired state)
+        // DATA-11: job titles too are removed only when marked Delete.
         if (request.JobTitles is not null)
         {
             var existingTitles = await _context.JobTitles
@@ -255,10 +258,6 @@ public class UpdateOrganizationStructureCommandHandler
                 .ToListAsync(cancellationToken);
 
             int titleAdded = 0, titleUpdated = 0, titleDeleted = 0;
-            var incomingJobTitleIds = request.JobTitles
-                .Where(j => j.Id.HasValue)
-                .Select(j => j.Id!.Value)
-                .ToHashSet();
 
             foreach (var input in request.JobTitles)
             {
@@ -329,6 +328,9 @@ public class UpdateOrganizationStructureCommandHandler
                             return Error.Validation("JobTitle.IdRequired", "Job title ID is required for deletion");
 
                         var titleToDelete = existingTitles.FirstOrDefault(j => j.Id == input.Id.Value);
+                        if (titleToDelete != null
+                            && await _rules.CanDeleteJobTitleAsync(titleToDelete.Id, titleToDelete.TitleEn, cancellationToken) is { } titleError)
+                            return titleError;
                         if (titleToDelete == null)
                             return Error.NotFound("JobTitle.NotFound", $"Job title with ID '{input.Id}' not found");
 
@@ -339,20 +341,6 @@ public class UpdateOrganizationStructureCommandHandler
                         titleDeleted++;
                         break;
                 }
-            }
-
-            // Implicit delete: any existing job title not included in payload is considered removed.
-            var implicitDeletedJobTitles = existingTitles
-                .Where(j => !incomingJobTitleIds.Contains(j.Id))
-                .ToList();
-
-            foreach (var jobTitle in implicitDeletedJobTitles)
-            {
-                jobTitle.IsDeleted = true;
-                jobTitle.DeletedDate = DateTimeOffset.UtcNow;
-                jobTitle.DeletedBy = CurrentUser.Id;
-                jobTitle.IsActive = false;
-                titleDeleted++;
             }
 
             stats = stats with { JobTitlesAdded = titleAdded, JobTitlesUpdated = titleUpdated, JobTitlesDeleted = titleDeleted };

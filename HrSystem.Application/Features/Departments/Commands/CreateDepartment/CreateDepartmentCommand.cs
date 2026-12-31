@@ -15,7 +15,9 @@ public record CreateDepartmentCommand(
     Guid? ManagerId,
     Guid? ParentDepartmentId,
     Guid? BranchId,
-    bool IsHrDepartment = false
+    bool IsHrDepartment = false,
+    string? Code = null, // 7.1: generated when empty
+    int? SortOrder = null
 ) : IRequest<ErrorOr<GenericResponse<DepartmentDto>>>;
 
 public class CreateDepartmentCommandHandler : IRequestHandler<CreateDepartmentCommand, ErrorOr<GenericResponse<DepartmentDto>>>
@@ -49,8 +51,17 @@ public class CreateDepartmentCommandHandler : IRequestHandler<CreateDepartmentCo
                 return slot.Errors;
         }
 
+        var codes = await _context.Departments.Where(d => !d.IsDeleted).Select(d => d.Code).ToListAsync(cancellationToken);
+        var code = string.IsNullOrWhiteSpace(request.Code)
+            ? HrSystem.Application.Features.Organizations.Common.StructureRules.NextCode("DEPT", codes)
+            : request.Code.Trim();
+        if (!string.IsNullOrWhiteSpace(request.Code) && codes.Any(c => string.Equals(c, code, StringComparison.OrdinalIgnoreCase)))
+            return Error.Conflict("Department.CodeExists", $"Department code '{code}' already exists");
+
         var department = new Department
         {
+            Code = code,
+            SortOrder = request.SortOrder ?? codes.Count + 1,
             NameAr = request.NameAr,
             NameEn = request.NameEn,
             Description = request.Description,

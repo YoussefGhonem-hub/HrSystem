@@ -22,6 +22,11 @@ public class GetEmployeeAssetsListQueryHandler : IRequestHandler<GetEmployeeAsse
             .Include(a => a.Employee)
             .AsQueryable();
 
+        // STR-05: a department manager sees the assets of the employees they may read (their department, their
+        // direct reports), not the whole branch. HR staff keep the branch or company.
+        var visibleEmployees = await HrSystem.Application.Common.Security.EmployeeScope.ApplyAsync(_context.Employees, _context, cancellationToken);
+        query = query.Where(a => visibleEmployees.Any(e => e.Id == a.EmployeeId));
+
         query = query.ApplyFilters(
             request.EmployeeId,
             request.AssetType,

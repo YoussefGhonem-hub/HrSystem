@@ -26,6 +26,17 @@ public class UpdateDepartmentCommandHandler : IRequestHandler<UpdateDepartmentCo
             return Error.NotFound(description: "Department not found");
         }
 
+        // STR-04: a full cycle check (A→B→A), not just "its own parent".
+        if (request.ParentDepartmentId != department.ParentDepartmentId)
+        {
+            var parentOf = await _context.Departments
+                .Where(d => d.TenantId == department.TenantId)
+                .ToDictionaryAsync(d => d.Id, d => d.ParentDepartmentId, cancellationToken);
+            parentOf[department.Id] = request.ParentDepartmentId;
+            if (HrSystem.Application.Features.Organizations.Common.StructureRules.CheckParent(department.Id, request.ParentDepartmentId, parentOf) is { } cycle)
+                return cycle;
+        }
+
         department.NameAr = request.NameAr;
         department.NameEn = request.NameEn;
         department.Description = request.Description;

@@ -50,4 +50,8 @@ public static class AuditModules
     public const string Attendance = "Attendance";
     public const string OrganizationSettings = "OrganizationSettings";
     public const string Payroll = "Payroll";
+    public const string Requests = "Requests";
+    public const string Assets = "Assets";
+    public const string Performance = "Performance";
+    public const string Users = "Users";
 }

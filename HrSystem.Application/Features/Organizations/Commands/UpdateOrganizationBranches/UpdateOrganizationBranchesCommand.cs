@@ -97,10 +97,14 @@ public class UpdateOrganizationBranchesCommandHandler
     : IRequestHandler<UpdateOrganizationBranchesCommand, ErrorOr<GenericResponse<BranchesUpdateDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly HrSystem.Application.Features.Organizations.Common.IStructureRules _rules;
 
-    public UpdateOrganizationBranchesCommandHandler(ApplicationDbContext context)
+    public UpdateOrganizationBranchesCommandHandler(
+        ApplicationDbContext context,
+        HrSystem.Application.Features.Organizations.Common.IStructureRules rules)
     {
         _context = context;
+        _rules = rules;
     }
 
     public async Task<ErrorOr<GenericResponse<BranchesUpdateDto>>> Handle(
@@ -229,7 +233,11 @@ public class UpdateOrganizationBranchesCommandHandler
                     if (branchToDelete == null)
                         return Error.NotFound("Branch.NotFound", $"Branch with ID '{input.Id}' not found");
 
-                    // Soft delete
+                    // STR-03: same rule as DELETE api/Branches/{id}.
+                    if (await _rules.CanDeleteBranchAsync(branchToDelete.Id, branchToDelete.NameEn, cancellationToken) is { } branchInUse)
+                        return branchInUse;
+
+                    branchToDelete.ClosingDate ??= DateTime.UtcNow;
                     branchToDelete.IsDeleted = true;
                     branchToDelete.DeletedDate = DateTimeOffset.UtcNow;
                     branchToDelete.DeletedBy = CurrentUser.Id;

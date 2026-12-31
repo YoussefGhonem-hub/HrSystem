@@ -145,7 +145,7 @@ public sealed class RequestScopeTests
         return (dm, owner);
     }
 
-    private static async Task<Guid> SeedFeedbackAsync(SharedWorld shared, Guid employeeId, bool anonymous)
+    internal static async Task<Guid> SeedFeedbackAsync(SharedWorld shared, Guid employeeId, bool anonymous)
     {
         var id = Guid.NewGuid();
         await WithDbAsync(shared, async db =>

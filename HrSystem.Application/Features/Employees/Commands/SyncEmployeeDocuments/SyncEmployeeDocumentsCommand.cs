@@ -181,7 +181,7 @@ public class SyncEmployeeDocumentsCommandHandler : IRequestHandler<SyncEmployeeD
                         existingDoc.FilePath = stored.Key;
                         existingDoc.FileUrl = fileUrl;
                         existingDoc.FileSize = item.File.Length;
-                        existingDoc.ContentType = item.File.ContentType;
+                        existingDoc.ContentType = HrSystem.Application.Common.Files.FileUploadRules.ContentTypeFor(item.File.FileName); // SEC-29: from the server
 
                         // SEC-23: never delete from storage. The old file stays, and a deleted copy of the row keeps its key.
                         if (!string.IsNullOrWhiteSpace(oldFilePath))
@@ -239,7 +239,7 @@ public class SyncEmployeeDocumentsCommandHandler : IRequestHandler<SyncEmployeeD
                     Description = item.Description,
                     ExpiryDate = item.ExpiryDate,
                     FileSize = item.File.Length,
-                    ContentType = item.File.ContentType,
+                    ContentType = HrSystem.Application.Common.Files.FileUploadRules.ContentTypeFor(item.File.FileName),
                     TenantId = employee.TenantId
                 };
 

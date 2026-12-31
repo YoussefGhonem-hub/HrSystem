@@ -9,15 +9,19 @@ namespace HrSystem.Application.Features.JobTitles.Commands.DeleteJobTitle;
 public class DeleteJobTitleCommandHandler : IRequestHandler<DeleteJobTitleCommand, ErrorOr<GenericResponse>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly HrSystem.Application.Features.Organizations.Common.IStructureRules _rules;
 
-    public DeleteJobTitleCommandHandler(ApplicationDbContext context) => _context = context;
+    public DeleteJobTitleCommandHandler(ApplicationDbContext context, HrSystem.Application.Features.Organizations.Common.IStructureRules rules)
+    {
+        _context = context;
+        _rules = rules;
+    }
 
     public async Task<ErrorOr<GenericResponse>> Handle(
         DeleteJobTitleCommand request,
         CancellationToken cancellationToken)
     {
         var jobTitle = await _context.JobTitles
-            .Include(j => j.Employees)
             .FirstOrDefaultAsync(j => j.Id == request.Id, cancellationToken);
 
         if (jobTitle == null)
@@ -25,11 +29,8 @@ public class DeleteJobTitleCommandHandler : IRequestHandler<DeleteJobTitleComman
             return Error.NotFound(description: "Job title not found");
         }
 
-        // Check if job title has employees
-        if (jobTitle.Employees.Any())
-        {
-            return Error.Conflict(description: "Cannot delete job title with assigned employees");
-        }
+        if (await _rules.CanDeleteJobTitleAsync(jobTitle.Id, jobTitle.TitleEn, cancellationToken) is { } inUse)
+            return inUse;
 
         _context.JobTitles.Remove(jobTitle);
         await _context.SaveChangesAsync(cancellationToken);

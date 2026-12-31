@@ -77,6 +77,7 @@ public class UpdateProfileImageCommandHandler : IRequestHandler<UpdateProfileIma
 
         var url = string.IsNullOrWhiteSpace(stored.Url) ? stored.Key : stored.Url;
 
+        var previousImage = employee.ProfilePictureUrl;
         employee.ProfilePictureUrl = url;
 
         if (employee.UserId.HasValue)
@@ -91,6 +92,7 @@ public class UpdateProfileImageCommandHandler : IRequestHandler<UpdateProfileIma
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        await HrSystem.Application.Common.Files.StorageCleanup.DeleteReplacedAsync(_storageService, previousImage, url, cancellationToken); // STR-05
 
         return new GenericResponse<UpdateProfileImageResponse>
         {

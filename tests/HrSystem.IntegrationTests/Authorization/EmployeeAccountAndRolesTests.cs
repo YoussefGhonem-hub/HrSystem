@@ -219,7 +219,7 @@ public sealed class EmployeeAccountAndRolesTests
         var fields = await EmployeeCreateAndUserTests.WizardFieldsAsync(shared);
         var form = EmployeeCreateAndUserTests.Form(fields);
         form.Add(new StringContent(((int)HrSystem.Domain.Enums.EmployeeDocumentType.CV).ToString()), "Documents.Types[0].DocumentType");
-        var file = new ByteArrayContent("cv"u8.ToArray());
+        var file = new ByteArrayContent("%PDF-1.4 cv"u8.ToArray());
         file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
         form.Add(file, "Documents.Types[0].Attachments", "cv.pdf");
         failOnce.Armed = true;
@@ -263,7 +263,7 @@ public sealed class EmployeeAccountAndRolesTests
         var fields = await EmployeeCreateAndUserTests.WizardFieldsAsync(shared);
         var form = EmployeeCreateAndUserTests.Form(fields);
         form.Add(new StringContent(((int)HrSystem.Domain.Enums.EmployeeDocumentType.CV).ToString()), "Documents.Types[0].DocumentType");
-        form.Add(new ByteArrayContent("cv"u8.ToArray()), "Documents.Types[0].Attachments", "cv.pdf");
+        form.Add(new ByteArrayContent("%PDF-1.4 cv"u8.ToArray()), "Documents.Types[0].Attachments", "cv.pdf");
         fail.Armed = true;
 
         var response = await client.PostAsync("api/Employees/full", form);

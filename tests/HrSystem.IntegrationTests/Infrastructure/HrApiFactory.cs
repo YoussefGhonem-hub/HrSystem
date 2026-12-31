@@ -66,6 +66,10 @@ public sealed class HrApiFactory : WebApplicationFactory<Program>
                     sql.CommandTimeout(300);
                     sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null);
                 }));
+
+            // P9: tests never call AWS. Uploads go to memory (a test may still swap in its own storage).
+            services.RemoveAll<Storage.AWS3.Services.IStorageService>();
+            services.AddSingleton<Storage.AWS3.Services.IStorageService, FakeStorageService>();
         });
     }
 

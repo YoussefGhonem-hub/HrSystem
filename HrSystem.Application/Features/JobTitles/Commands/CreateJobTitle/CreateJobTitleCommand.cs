@@ -15,7 +15,9 @@ public record CreateJobTitleCommand(
     string? Description,
     int Level,
     decimal MinSalary,
-    decimal MaxSalary
+    decimal MaxSalary,
+    string? Code = null, // 7.1: generated when empty
+    int? SortOrder = null
 ) : IRequest<ErrorOr<GenericResponse<JobTitleDto>>>;
 
 public class CreateJobTitleCommandHandler : IRequestHandler<CreateJobTitleCommand, ErrorOr<GenericResponse<JobTitleDto>>>
@@ -28,8 +30,17 @@ public class CreateJobTitleCommandHandler : IRequestHandler<CreateJobTitleComman
         CreateJobTitleCommand request,
         CancellationToken cancellationToken)
     {
+        var codes = await _context.JobTitles.Where(j => !j.IsDeleted).Select(j => j.Code).ToListAsync(cancellationToken);
+        var code = string.IsNullOrWhiteSpace(request.Code)
+            ? HrSystem.Application.Features.Organizations.Common.StructureRules.NextCode("JOB", codes)
+            : request.Code.Trim();
+        if (!string.IsNullOrWhiteSpace(request.Code) && codes.Any(c => string.Equals(c, code, StringComparison.OrdinalIgnoreCase)))
+            return Error.Conflict("JobTitle.CodeExists", $"Job title code '{code}' already exists");
+
         var jobTitle = new JobTitle
         {
+            Code = code,
+            SortOrder = request.SortOrder ?? codes.Count + 1,
             TitleAr = request.TitleAr,
             TitleEn = request.TitleEn,
             Description = request.Description,

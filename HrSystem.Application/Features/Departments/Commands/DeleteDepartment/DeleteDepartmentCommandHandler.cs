@@ -9,15 +9,19 @@ namespace HrSystem.Application.Features.Departments.Commands.DeleteDepartment;
 public class DeleteDepartmentCommandHandler : IRequestHandler<DeleteDepartmentCommand, ErrorOr<GenericResponse>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly HrSystem.Application.Features.Organizations.Common.IStructureRules _rules;
 
-    public DeleteDepartmentCommandHandler(ApplicationDbContext context) => _context = context;
+    public DeleteDepartmentCommandHandler(ApplicationDbContext context, HrSystem.Application.Features.Organizations.Common.IStructureRules rules)
+    {
+        _context = context;
+        _rules = rules;
+    }
 
     public async Task<ErrorOr<GenericResponse>> Handle(
         DeleteDepartmentCommand request,
         CancellationToken cancellationToken)
     {
         var department = await _context.Departments
-            .Include(d => d.Employees)
             .FirstOrDefaultAsync(d => d.Id == request.Id, cancellationToken);
 
         if (department == null)
@@ -25,11 +29,9 @@ public class DeleteDepartmentCommandHandler : IRequestHandler<DeleteDepartmentCo
             return Error.NotFound(description: "Department not found");
         }
 
-        // Check if department has employees
-        if (department.Employees.Any())
-        {
-            return Error.Conflict(description: "Cannot delete department with assigned employees");
-        }
+        // STR-04 / DATA-11: same rules as the structure save (employees, sub-departments, KPIs).
+        if (await _rules.CanDeleteDepartmentAsync(department.Id, department.NameEn, new HashSet<Guid>(), cancellationToken) is { } inUse)
+            return inUse;
 
         _context.Departments.Remove(department);
         await _context.SaveChangesAsync(cancellationToken);

@@ -71,7 +71,9 @@ public class DownloadEmployeeDocumentQueryHandler : IRequestHandler<DownloadEmpl
         // Return file with stored metadata
         return new DownloadedFile(
             downloadedFile.Contents,
-            !string.IsNullOrWhiteSpace(document.ContentType) ? document.ContentType : downloadedFile.ContentType,
+            // SEC-29: served with the type the server derives from the extension, never what a client once sent.
+            HrSystem.Application.Common.Files.FileUploadRules.ContentTypeFor(
+                !string.IsNullOrWhiteSpace(document.DocumentName) && Path.HasExtension(document.DocumentName) ? document.DocumentName : s3Key),
             !string.IsNullOrWhiteSpace(document.DocumentName) ? document.DocumentName : downloadedFile.FileName
         );
     }

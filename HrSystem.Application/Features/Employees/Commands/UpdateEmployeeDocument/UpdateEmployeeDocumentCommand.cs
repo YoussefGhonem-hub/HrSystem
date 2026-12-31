@@ -107,7 +107,7 @@ public class UpdateEmployeeDocumentCommandHandler : IRequestHandler<UpdateEmploy
             document.FilePath = stored.Key;
             document.FileUrl = fileUrl;
             document.FileSize = request.File.Length;
-            document.ContentType = request.File.ContentType;
+            document.ContentType = HrSystem.Application.Common.Files.FileUploadRules.ContentTypeFor(request.File.FileName); // SEC-29
 
             // SEC-23: never delete from storage. The old file stays, and a deleted copy of the row keeps its key.
             if (!string.IsNullOrWhiteSpace(oldFilePath))

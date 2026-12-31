@@ -17,6 +17,8 @@ public static class ServicesRegistrationExtensions
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(PageSizeLimitBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(FileUploadBehavior<,>)); // P9: SEC-29
+        services.AddSingleton<Storage.AWS3.Services.IStorageKeyPrefix, Common.Files.TenantStorageKeyPrefix>(); // P9: MT-12
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblies(Assembly.GetExecutingAssembly()));
         TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
         MappingConfig.Register(TypeAdapterConfig.GlobalSettings);
@@ -32,6 +34,7 @@ public static class ServicesRegistrationExtensions
         services.AddMemoryCache();
         services.AddScoped<Common.Billing.IBillingCalculator, Common.Billing.BillingCalculator>(); // ORG-10/11
         services.AddScoped<Features.Organizations.Common.IOrganizationEntitlements, Features.Organizations.Common.OrganizationEntitlements>(); // ORG-04/05/06
+        services.AddScoped<Features.Organizations.Common.IStructureRules, Features.Organizations.Common.StructureRules>(); // P9: DATA-11, STR-03/04
 
         // REQ-01 / REQ-02: side effects of each request type in the single approval workflow.
         services.AddScoped<Features.EmployeeRequests.Common.Approval.IRequestTypeHandler, Features.EmployeeRequests.Common.Approval.VacationRequestHandler>();

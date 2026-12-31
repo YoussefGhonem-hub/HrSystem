@@ -22,6 +22,7 @@ namespace HrSystem.Infrustructure.Persistence;
 ///   - OrganizationSettings:  Organization, OrganizationPayrollSettings, Branch,
 ///                            BranchWorkSchedule, BranchHoliday, BranchAttendanceSetting,
 ///                            BranchCheckInPoint, BranchRequestSetting, Department, JobTitle
+///   - Payroll (P7), Requests, Assets, Performance and Users/Roles (P9, STR-06)
 /// </summary>
 public static class AuditTrailCollector
 {
@@ -56,6 +57,40 @@ public static class AuditTrailCollector
         [typeof(HrSystem.Domain.Entities.Payroll.BankExportProfile)] = AuditModules.Payroll,
         [typeof(HrSystem.Domain.Entities.Payroll.EndOfServicePolicy)] = AuditModules.Payroll,
         [typeof(HrSystem.Domain.Entities.Payroll.FinalSettlement)] = AuditModules.Payroll,
+
+        // STR-06 (P9): request status changes and balances, assets, performance.
+        [typeof(EmployeeRequest)] = AuditModules.Requests,
+        [typeof(HrSystem.Domain.Entities.Leave.EmployeeLeaveBalance)] = AuditModules.Requests,
+        [typeof(HrSystem.Domain.Entities.Lifecycle.EmployeeAsset)] = AuditModules.Assets,
+        [typeof(HrSystem.Domain.Entities.Performance.Goal)] = AuditModules.Performance,
+        [typeof(HrSystem.Domain.Entities.Performance.GoalMilestone)] = AuditModules.Performance,
+        [typeof(HrSystem.Domain.Entities.Performance.KPI)] = AuditModules.Performance,
+        [typeof(HrSystem.Domain.Entities.Performance.KPIEvaluation)] = AuditModules.Performance,
+        [typeof(HrSystem.Domain.Entities.Performance.PerformanceReview)] = AuditModules.Performance,
+    };
+
+    /// <summary>
+    /// STR-06: personal and bank identifiers. The change is recorded, the value is not (shown as "***").
+    /// </summary>
+    private static readonly string[] MaskedPropertyFragments =
+    {
+        "NationalId", "Passport", "Iban", "AccountNumber", "BankAccount", "SwiftCode"
+    };
+
+    private const string MaskedValue = "***";
+
+    /// <summary>The account fields worth an audit row (no hashes, stamps, last login or counters).</summary>
+    private static readonly HashSet<string> AuditedUserProperties = new(StringComparer.Ordinal)
+    {
+        nameof(HrSystem.Domain.Entities.Account.ApplicationUser.Email),
+        nameof(HrSystem.Domain.Entities.Account.ApplicationUser.UserName),
+        nameof(HrSystem.Domain.Entities.Account.ApplicationUser.FullName),
+        nameof(HrSystem.Domain.Entities.Account.ApplicationUser.IsActive),
+        nameof(HrSystem.Domain.Entities.Account.ApplicationUser.MustChangePassword),
+        nameof(HrSystem.Domain.Entities.Account.ApplicationUser.BranchId),
+        nameof(HrSystem.Domain.Entities.Account.ApplicationUser.EmployeeId),
+        nameof(HrSystem.Domain.Entities.Account.ApplicationUser.LockoutEnd),
+        nameof(HrSystem.Domain.Entities.Account.ApplicationUser.PhoneNumber)
     };
 
     /// <summary>Bookkeeping columns that are never reported as user-visible changes.</summary>
@@ -86,7 +121,8 @@ public static class AuditTrailCollector
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
-    public static bool IsAudited(Type clrType) => AuditedTypes.ContainsKey(clrType);
+    public static bool IsAudited(Type clrType) => AuditedTypes.ContainsKey(clrType)
+        || clrType == typeof(HrSystem.Domain.Entities.Account.ApplicationUser);
 
     /// <summary>
     /// Must be called AFTER the soft-delete conversion (Deleted -> Modified + IsDeleted) and
@@ -98,8 +134,14 @@ public static class AuditTrailCollector
             .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
                         && AuditedTypes.ContainsKey(e.Metadata.ClrType))
             .ToList();
+        var userEntries = context.ChangeTracker.Entries<HrSystem.Domain.Entities.Account.ApplicationUser>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToList();
+        var roleEntries = context.ChangeTracker.Entries<Microsoft.AspNetCore.Identity.IdentityUserRole<Guid>>()
+            .Where(e => e.State is EntityState.Added or EntityState.Deleted)
+            .ToList();
 
-        if (entries.Count == 0)
+        if (entries.Count == 0 && userEntries.Count == 0 && roleEntries.Count == 0)
             return;
 
         var now = DateTimeOffset.UtcNow;
@@ -108,6 +150,7 @@ public static class AuditTrailCollector
         var ip = SafeIpAddress();
 
         var logs = new List<AuditLog>();
+        CollectAccounts(context, userEntries, roleEntries, logs, now, userId, userName, ip);
         var employeeLabels = PrefetchEmployeeLabels(context, entries);
 
         foreach (var entry in entries)
@@ -173,7 +216,8 @@ public static class AuditTrailCollector
                 changes = entry.Properties
                     .Where(p => p.IsModified
                                 && IsReportable(p.Metadata.Name)
-                                && !Equals(p.OriginalValue, p.CurrentValue))
+                                && !Equals(p.OriginalValue, p.CurrentValue)
+                                && !(p.Metadata.ClrType == typeof(string) && string.IsNullOrEmpty(p.OriginalValue as string) && string.IsNullOrEmpty(p.CurrentValue as string)))
                     .Select(p => new AuditFieldChange(
                         p.Metadata.Name,
                         Format(p.Metadata.Name, p.OriginalValue),
@@ -219,6 +263,9 @@ public static class AuditTrailCollector
         if (value == null)
             return null;
 
+        if (MaskedPropertyFragments.Any(f => propertyName.Contains(f, StringComparison.OrdinalIgnoreCase)))
+            return MaskedValue;
+
         var text = value switch
         {
             byte[] => "[binary]",
@@ -237,6 +284,119 @@ public static class AuditTrailCollector
     {
         if (text == null) return null;
         return text.Length <= max ? text : text[..max] + "…";
+    }
+
+    /// <summary>
+    /// STR-06: account changes (Identity entities are not <see cref="BaseEntity"/>): the listed fields of a user,
+    /// and every role added to or removed from a user.
+    /// </summary>
+    private static void CollectAccounts(
+        DbContext context,
+        List<EntityEntry<HrSystem.Domain.Entities.Account.ApplicationUser>> users,
+        List<EntityEntry<Microsoft.AspNetCore.Identity.IdentityUserRole<Guid>>> roles,
+        List<AuditLog> logs, DateTimeOffset now, Guid? userId, string? userName, string? ip)
+    {
+        foreach (var entry in users)
+        {
+            var user = entry.Entity;
+            string action;
+            List<AuditFieldChange> changes;
+            if (entry.State == EntityState.Added)
+            {
+                action = AuditActions.Created;
+                changes = entry.Properties
+                    .Where(p => AuditedUserProperties.Contains(p.Metadata.Name) && p.CurrentValue != null)
+                    .Select(p => new AuditFieldChange(p.Metadata.Name, null, Format(p.Metadata.Name, p.CurrentValue)))
+                    .ToList();
+            }
+            else if (entry.State == EntityState.Deleted)
+            {
+                action = AuditActions.Deleted;
+                changes = new List<AuditFieldChange>();
+            }
+            else
+            {
+                action = AuditActions.Updated;
+                changes = entry.Properties
+                    .Where(p => p.IsModified && AuditedUserProperties.Contains(p.Metadata.Name)
+                                && !Equals(p.OriginalValue, p.CurrentValue))
+                    .Select(p => new AuditFieldChange(p.Metadata.Name, Format(p.Metadata.Name, p.OriginalValue), Format(p.Metadata.Name, p.CurrentValue)))
+                    .ToList();
+                if (changes.Count == 0)
+                    continue; // a login (LastLogin), a token or a password stamp: no row
+            }
+
+            logs.Add(AccountLog(user.OrganizationId, user.BranchId, nameof(HrSystem.Domain.Entities.Account.ApplicationUser), user.Id,
+                user.UserName ?? user.Email, action, changes, now, userId, userName, ip));
+        }
+
+        if (roles.Count == 0)
+            return;
+
+        var roleNames = context.Set<HrSystem.Domain.Entities.Account.ApplicationRole>().Local
+            .ToDictionary(r => r.Id, r => r.Name);
+        foreach (var entry in roles)
+        {
+            var link = entry.Entity;
+            var account = context.Set<HrSystem.Domain.Entities.Account.ApplicationUser>().Local.FirstOrDefault(u => u.Id == link.UserId)
+                ?? SafeFindUser(context, link.UserId);
+            if (account == null)
+                continue;
+            if (!roleNames.TryGetValue(link.RoleId, out var roleName))
+                roleName = SafeRoleName(context, link.RoleId);
+
+            var added = entry.State == EntityState.Added;
+            logs.Add(AccountLog(account.OrganizationId, account.BranchId, "UserRole", link.UserId, account.UserName ?? account.Email,
+                added ? AuditActions.Created : AuditActions.Deleted,
+                new List<AuditFieldChange> { new("Role", added ? null : roleName, added ? roleName : null) },
+                now, userId, userName, ip));
+        }
+    }
+
+    private static AuditLog AccountLog(Guid tenantId, Guid? branchId, string entityName, Guid entityId, string? display,
+        string action, List<AuditFieldChange> changes, DateTimeOffset now, Guid? userId, string? userName, string? ip) => new()
+    {
+        TenantId = tenantId,
+        BranchId = branchId,
+        CreatedDate = now,
+        CreatedBy = userId,
+        Module = AuditModules.Users,
+        EntityName = entityName,
+        EntityId = entityId,
+        EntityDisplay = Truncate(display, 300),
+        Action = action,
+        ChangesJson = changes.Count > 0 ? JsonSerializer.Serialize(changes, JsonOptions) : null,
+        ChangedFieldsCount = changes.Count,
+        UserId = userId,
+        UserName = userName,
+        IpAddress = ip,
+        Timestamp = now
+    };
+
+    private static HrSystem.Domain.Entities.Account.ApplicationUser? SafeFindUser(DbContext context, Guid id)
+    {
+        try
+        {
+            return context.Set<HrSystem.Domain.Entities.Account.ApplicationUser>().IgnoreQueryFilters().AsNoTracking()
+                .FirstOrDefault(u => u.Id == id);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? SafeRoleName(DbContext context, Guid id)
+    {
+        try
+        {
+            return context.Set<HrSystem.Domain.Entities.Account.ApplicationRole>().AsNoTracking()
+                .Where(r => r.Id == id).Select(r => r.Name).FirstOrDefault();
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     /// <summary>Best-effort human readable label for the audited record.</summary>
@@ -275,6 +435,16 @@ public static class AuditTrailCollector
                 return $"Request settings (branch {rs.BranchId})";
             case OrganizationPayrollSettings ps:
                 return $"Payroll settings ({ps.CycleType})";
+            case EmployeeRequest r:
+                return $"{employeeLabels.GetValueOrDefault(r.EmployeeId) ?? r.EmployeeId.ToString()} ({ReadString(r, "RequestNumber") ?? r.Status.ToString()})";
+            case HrSystem.Domain.Entities.Leave.EmployeeLeaveBalance lb:
+                return $"{employeeLabels.GetValueOrDefault(lb.EmployeeId) ?? lb.EmployeeId.ToString()} leave balance";
+            case HrSystem.Domain.Entities.Lifecycle.EmployeeAsset asset:
+                return ReadString(asset, "AssetName") ?? ReadString(asset, "Name") ?? ReadString(asset, "NameEn") ?? asset.Id.ToString();
+            case HrSystem.Domain.Entities.Performance.Goal g:
+                return ReadString(g, "Title") ?? ReadString(g, "TitleEn") ?? g.Id.ToString();
+            case HrSystem.Domain.Entities.Performance.KPI k:
+                return ReadString(k, "NameEn") ?? ReadString(k, "Name") ?? k.Id.ToString();
             default:
                 return entity.Id.ToString();
         }
@@ -292,10 +462,15 @@ public static class AuditTrailCollector
             .ToDictionary(g => g.Key, g => $"{g.First().EmployeeCode} - {g.First().FullNameEn}");
 
         var missing = entries
-            .Select(e => e.Entity)
-            .OfType<Attendance>()
-            .Where(a => a.Employee == null && !labels.ContainsKey(a.EmployeeId))
-            .Select(a => a.EmployeeId)
+            .Select(e => e.Entity switch
+            {
+                Attendance a when a.Employee == null => a.EmployeeId,
+                EmployeeRequest r => r.EmployeeId,
+                HrSystem.Domain.Entities.Leave.EmployeeLeaveBalance lb => lb.EmployeeId,
+                _ => (Guid?)null
+            })
+            .Where(id => id.HasValue && !labels.ContainsKey(id.Value))
+            .Select(id => id!.Value)
             .Distinct()
             .ToList();
         if (missing.Count == 0)

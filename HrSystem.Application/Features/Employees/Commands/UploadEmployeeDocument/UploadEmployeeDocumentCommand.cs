@@ -79,7 +79,7 @@ public class UploadEmployeeDocumentCommandHandler : IRequestHandler<UploadEmploy
             Description = request.Description,
             ExpiryDate = request.ExpiryDate,
             FileSize = request.File.Length,
-            ContentType = request.File.ContentType,
+            ContentType = HrSystem.Application.Common.Files.FileUploadRules.ContentTypeFor(request.File.FileName), // SEC-29
             TenantId = employee.TenantId
         };
 

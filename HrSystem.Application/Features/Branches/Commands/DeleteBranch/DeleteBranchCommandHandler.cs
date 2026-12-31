@@ -9,8 +9,13 @@ namespace HrSystem.Application.Features.Branches.Commands.DeleteBranch;
 public class DeleteBranchCommandHandler : IRequestHandler<DeleteBranchCommand, ErrorOr<GenericResponse>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly HrSystem.Application.Features.Organizations.Common.IStructureRules _rules;
 
-    public DeleteBranchCommandHandler(ApplicationDbContext context) => _context = context;
+    public DeleteBranchCommandHandler(ApplicationDbContext context, HrSystem.Application.Features.Organizations.Common.IStructureRules rules)
+    {
+        _context = context;
+        _rules = rules;
+    }
 
     public async Task<ErrorOr<GenericResponse>> Handle(
         DeleteBranchCommand request,
@@ -24,9 +29,13 @@ public class DeleteBranchCommandHandler : IRequestHandler<DeleteBranchCommand, E
             return Error.NotFound(description: "Branch not found");
         }
 
-        // Soft delete by setting IsActive to false
+        // STR-03: a branch with active employees stays; otherwise it is closed and soft-deleted.
+        if (await _rules.CanDeleteBranchAsync(branch.Id, branch.NameEn, cancellationToken) is { } inUse)
+            return inUse;
+
         branch.IsActive = false;
         branch.ClosingDate = DateTime.UtcNow;
+        _context.Branches.Remove(branch); // soft delete (SaveChanges turns it into IsDeleted)
 
         await _context.SaveChangesAsync(cancellationToken);
 

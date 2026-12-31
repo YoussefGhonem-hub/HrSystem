@@ -18,7 +18,14 @@ public sealed class FakeStorageService : IStorageService
         return result;
     }
 
-    public Task<bool> Delete(string key, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    /// <summary>Keys deleted through this storage (STR-05 tests).</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Deleted { get; } = new();
+
+    public Task<bool> Delete(string key, CancellationToken cancellationToken = default)
+    {
+        Deleted.Enqueue(key);
+        return Task.FromResult(true);
+    }
 
     public Task<DownloadedFile> DownloadFile(string key, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();

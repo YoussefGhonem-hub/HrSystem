@@ -31,6 +31,7 @@ public class UpdateEmployeeAssetCommandHandler : IRequestHandler<UpdateEmployeeA
             return Error.NotFound(description: "Employee asset not found");
         }
 
+        var previousImage = asset.ImageUrl;
         if (request.Image != null && request.Image.Length > 0)
         {
             var stored = await _storageService.Upload(request.Image, cancellationToken);
@@ -54,6 +55,7 @@ public class UpdateEmployeeAssetCommandHandler : IRequestHandler<UpdateEmployeeA
         asset.ReturnNotes = request.ReturnNotes;
 
         await _context.SaveChangesAsync(cancellationToken);
+        await HrSystem.Application.Common.Files.StorageCleanup.DeleteReplacedAsync(_storageService, previousImage, asset.ImageUrl, cancellationToken); // STR-05
 
         var updatedAsset = await _context.EmployeeAssets
             .Include(a => a.Employee)
