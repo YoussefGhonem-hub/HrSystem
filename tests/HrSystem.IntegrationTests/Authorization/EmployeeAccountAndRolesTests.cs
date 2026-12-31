@@ -78,6 +78,23 @@ public sealed class EmployeeAccountAndRolesTests
     }
 
     [Fact]
+    public async Task Personal_Info_Save_Without_Email_Change_Keeps_Login()
+    {
+        var shared = await _sql.WorldAsync();
+        var user = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        var hr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
+        var currentEmail = await WithDbAsync(shared, db => db.Employees.IgnoreQueryFilters()
+            .Where(e => e.Id == user.EmployeeId).Select(e => e.Email).SingleAsync());
+
+        var response = await hr.PutAsJsonAsync($"api/Employees/{user.EmployeeId}/personal-info",
+            await PersonalInfoAsync(shared, user.EmployeeId!.Value, currentEmail));
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+
+        (await shared.Api.LoginAsync(user.Username, user.Password)).StatusCode.Should().Be(HttpStatusCode.OK,
+            "EMP-10: only an e-mail change moves the account");
+    }
+
+    [Fact]
     public async Task Employee_Email_Taken_By_Another_Organization_Account_Returns_409()
     {
         var shared = await _sql.WorldAsync();

@@ -35,7 +35,8 @@ public sealed class E2ESeedTests
         var connectionString = SqlServerFixture.ConnectionStringFor(server, Database);
         TenantWorld world;
         TestUser mustChange;
-        TestUser terminate;
+        (TestUser User, string Code) terminate;
+        (TestUser User, string Code) editTarget;
         await using (var factory = new HrApiFactory(connectionString, "Testing", seedDemoFlag: false))
         {
             factory.Start();
@@ -49,25 +50,11 @@ public sealed class E2ESeedTests
             account!.MustChangePassword = true;
             await userManager.UpdateAsync(account);
 
-            // P4: a department and job title in A / branch 1 (the employee wizard needs them), and an employee
-            // account for the terminate → login flow.
+            // P4: a department and job title in A / branch 1 (the employee wizard needs them), an employee account
+            // for the terminate → login flow and one whose tabs are edited.
             var structure = await TenantFixture.AddEmployeeWithoutAccountAsync(factory, world.A);
-            terminate = await TenantFixture.AddUserAsync(factory, world.A, RoleNames.Employee);
-            await using var db = scope.ServiceProvider.GetRequiredService<HrSystem.Infrustructure.Persistence.ApplicationDbContext>();
-            HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = true;
-            try
-            {
-                var employee = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
-                    Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Employees),
-                    e => e.Id == terminate.EmployeeId);
-                employee.DepartmentId = structure.DepartmentId;
-                employee.JobTitleId = structure.JobTitleId;
-                await db.SaveChangesAsync();
-            }
-            finally
-            {
-                HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = false;
-            }
+            terminate = await AddPlacedEmployeeAsync(factory, world.A, structure);
+            editTarget = await AddPlacedEmployeeAsync(factory, world.A, structure);
         }
 
         SqlConnection.ClearAllPools();
@@ -90,8 +77,41 @@ public sealed class E2ESeedTests
                 jwtKey = HrApiFactory.TestJwtKey,
                 users,
                 mustChange = new { username = mustChange.Username, password = mustChange.Password },
-                terminate = new { username = terminate.Username, password = terminate.Password }
+                terminate = Placed(terminate),
+                editTarget = Placed(editTarget)
             }, new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    private static object Placed((TestUser User, string Code) e) => new
+    {
+        username = e.User.Username,
+        password = e.User.Password,
+        employeeId = e.User.EmployeeId,
+        employeeCode = e.Code
+    };
+
+    /// <summary>An Employee account in A / branch 1 with a department and job title (the edit forms need them).</summary>
+    private static async Task<(TestUser User, string Code)> AddPlacedEmployeeAsync(
+        HrApiFactory factory, TestTenant tenant, TenantFixture.AccountlessEmployee structure)
+    {
+        var user = await TenantFixture.AddUserAsync(factory, tenant, RoleNames.Employee);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HrSystem.Infrustructure.Persistence.ApplicationDbContext>();
+        HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var employee = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Employees),
+                e => e.Id == user.EmployeeId);
+            employee.DepartmentId = structure.DepartmentId;
+            employee.JobTitleId = structure.JobTitleId;
+            await db.SaveChangesAsync();
+            return (user, employee.EmployeeCode);
+        }
+        finally
+        {
+            HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = false;
         }
     }
 }

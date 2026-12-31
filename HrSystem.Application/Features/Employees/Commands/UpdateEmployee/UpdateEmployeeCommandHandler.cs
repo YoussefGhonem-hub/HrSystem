@@ -67,12 +67,16 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         employee.LastNameEn = request.LastNameEn;
         employee.PassportNumber = request.PassportNumber;
         employee.MaritalStatusId = request.MaritalStatusId;
-        employee.Email = request.Email;
-        var accountEmail = await _accounts.FollowEmployeeEmailAsync(employee.UserId, request.Email, cancellationToken); // EMP-10
-        if (accountEmail.IsError)
+        // EMP-10: only an actual e-mail change moves the account (an account already out of step is left alone).
+        if (!string.Equals(employee.Email, request.Email, StringComparison.OrdinalIgnoreCase))
         {
-            return accountEmail.Errors;
+            var accountEmail = await _accounts.FollowEmployeeEmailAsync(employee.UserId, request.Email, cancellationToken);
+            if (accountEmail.IsError)
+            {
+                return accountEmail.Errors;
+            }
         }
+        employee.Email = request.Email;
         employee.PhoneNumber = request.PhoneNumber;
         employee.MobileNumber = request.MobileNumber;
         employee.AddressAr = request.AddressAr;
