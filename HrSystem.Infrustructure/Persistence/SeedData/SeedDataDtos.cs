@@ -140,6 +140,7 @@ public class SeedDataDtos
 
     public class SocialInsuranceRateSeedData
     {
+        public string CountryCode { get; set; } = "EG";
         public int Year { get; set; }
         public decimal EmployeeRate { get; set; }
         public decimal EmployerRate { get; set; }
@@ -151,13 +152,19 @@ public class SeedDataDtos
 
     public class TaxBracketSeedData
     {
+        public string CountryCode { get; set; } = "EG";
         public int Year { get; set; }
-        public decimal MinIncome { get; set; }
-        public decimal MaxIncome { get; set; }
-        public decimal TaxRate { get; set; }
-        public decimal FixedAmount { get; set; }
-        public bool IsActive { get; set; }
+        public decimal AnnualPersonalExemption { get; set; }
         public string? Description { get; set; }
+        public List<TaxBandSeedData> Bands { get; set; } = new();
+    }
+
+    public class TaxBandSeedData
+    {
+        public decimal MinIncome { get; set; }
+        public decimal? MaxIncome { get; set; }
+        public decimal TaxRate { get; set; }
+        public decimal? DropsAboveIncome { get; set; }
     }
 
     public class PublicHolidaySeedData

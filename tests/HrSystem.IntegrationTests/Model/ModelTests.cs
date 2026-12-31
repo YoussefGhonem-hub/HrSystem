@@ -24,7 +24,8 @@ public sealed class ModelTests
         "Gender", "MaritalStatus", "EmployeeStatus", "ContractType", "AttendanceStatus",
         "PayrollStatus", "ReviewType", "ReviewStatus", "InvoiceStatus", "Country",
         "SubscriptionPlan", // MT-04: the platform plan catalog
-        "TaxBracket", "SocialInsuranceRate", "GoalStatus", "GoalPriority" // MT-03
+        "TaxBracket", "SocialInsuranceRate", "GoalStatus", "GoalPriority", // MT-03
+        "TaxYearSetting" // P7: per country and year, like TaxBracket
     };
 
     /// <summary>Platform-level tables: unique across the whole system on purpose.</summary>

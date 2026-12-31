@@ -1,5 +1,5 @@
 using ErrorOr;
-using HrSystem.Application.Features.Attendance.Common;
+using HrSystem.Application.Common.Time;
 using HrSystem.Application.Features.Payroll.Common;
 using HrSystem.Domain.Entities.Organization;
 using HrSystem.Domain.Entities.Payroll;
@@ -58,10 +58,12 @@ public class GeneratePayslipsCommandHandler
     : IRequestHandler<GeneratePayslipsCommand, ErrorOr<GenericResponse<GeneratePayslipsResultDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
 
-    public GeneratePayslipsCommandHandler(ApplicationDbContext context)
+    public GeneratePayslipsCommandHandler(ApplicationDbContext context, IClock clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<ErrorOr<GenericResponse<GeneratePayslipsResultDto>>> Handle(
@@ -89,7 +91,7 @@ public class GeneratePayslipsCommandHandler
                 return Error.Validation(description: $"No pay period for {request.Month}/{request.Year} starts on {wanted:dd/MM/yyyy}.");
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = _clock.UtcNow.UtcDateTime.Date;
         var futurePeriods = periods.Where(p => p.StartDate.Date > today).ToList();
         var eligiblePeriods = periods.Where(p => p.StartDate.Date <= today).ToList();
 
@@ -122,11 +124,6 @@ public class GeneratePayslipsCommandHandler
                 payslipCounter = seq;
         }
 
-        var taxBrackets = await _context.TaxBrackets
-            .Where(t => t.IsActive && t.Year == request.Year)
-            .OrderBy(t => t.MinIncome)
-            .ToListAsync(cancellationToken);
-
         var isSuperOrOrgAdmin = CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true
             || CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true;
         var branchId = isSuperOrOrgAdmin ? (Guid?)null : CurrentUser.BranchId;
@@ -147,7 +144,7 @@ public class GeneratePayslipsCommandHandler
             };
 
             payslipCounter = await GenerateForPeriodAsync(
-                request, period, cycle, currentTenantId, branchId, taxBrackets,
+                request, period, cycle, currentTenantId, branchId,
                 payslipPrefix, payslipCounter, result, periodResult, cancellationToken);
 
             result.Periods.Add(periodResult);
@@ -228,6 +225,7 @@ public class GeneratePayslipsCommandHandler
 
     /// <summary>
     /// Generates (or updates) the payslips of one pay period. Returns the updated payslip counter.
+    /// The facts come from <see cref="PayrollRunContext"/>, the money from <see cref="PayrollCalculator"/>.
     /// </summary>
     private async Task<int> GenerateForPeriodAsync(
         GeneratePayslipsCommand request,
@@ -235,7 +233,6 @@ public class GeneratePayslipsCommandHandler
         PayrollCycle cycle,
         Guid tenantId,
         Guid? branchId,
-        List<TaxBracket> taxBrackets,
         string payslipPrefix,
         int payslipCounter,
         GeneratePayslipsResultDto result,
@@ -244,13 +241,12 @@ public class GeneratePayslipsCommandHandler
     {
         var periodStart = period.StartDate.Date;
         var periodEnd = period.EndDate.Date;
-        var periodTotalDays = period.TotalDays;
 
         var employeesQuery = _context.Employees
             .Include(e => e.Salaries).ThenInclude(s => s.Allowances)
             .Include(e => e.Salaries).ThenInclude(s => s.Deductions)
             .Where(e => !e.IsDeleted && e.TenantId == tenantId)
-            // Only generate payslips for employees whose employment overlaps the period.
+            // Only employees whose employment overlaps the period (PAY-15: the status is checked per employee).
             .Where(e => (!e.HiringDate.HasValue || e.HiringDate.Value.Date <= periodEnd)
                 && (!e.TerminationDate.HasValue || e.TerminationDate.Value.Date >= periodStart));
 
@@ -262,77 +258,7 @@ public class GeneratePayslipsCommandHandler
 
         var employees = await employeesQuery.ToListAsync(cancellationToken);
         result.TotalEmployees = Math.Max(result.TotalEmployees, employees.Count);
-
         var employeeIds = employees.Select(e => e.Id).ToList();
-        var branchIds = employees
-            .Where(e => e.BranchId.HasValue && e.BranchId.Value != Guid.Empty)
-            .Select(e => e.BranchId!.Value)
-            .Distinct()
-            .ToList();
-
-        var branchPolicies = await _context.BranchWorkSchedules
-            .Where(s => branchIds.Contains(s.BranchId!.Value) && s.IsActive && !s.IsDeleted)
-            .OrderByDescending(s => s.IsDefault)
-            .ThenBy(s => s.StartTime)
-            .ToListAsync(cancellationToken);
-
-        var branchPolicyByBranchId = branchPolicies
-            .GroupBy(s => s.BranchId!.Value)
-            .ToDictionary(g => g.Key, g => g.First());
-
-        var holidaysByBranch = await LoadHolidaysByBranchAsync(branchIds, periodStart, periodEnd, cancellationToken);
-
-        // PAY-17: what a day with a check-in and no check-out counts as, per branch.
-        var missingCheckoutPolicyByBranch = (await _context.BranchAttendanceSettings
-                .Where(s => s.BranchId.HasValue && branchIds.Contains(s.BranchId.Value) && !s.IsDeleted)
-                .Select(s => new { BranchId = s.BranchId!.Value, s.MissingCheckoutPolicy })
-                .ToListAsync(cancellationToken))
-            .GroupBy(s => s.BranchId)
-            .ToDictionary(g => g.Key, g => g.First().MissingCheckoutPolicy);
-
-        var attendanceRecords = await _context.Attendances
-            .Where(a => !a.IsDeleted
-                && !a.IsConfigurationRecord
-                && employeeIds.Contains(a.EmployeeId)
-                && a.Date >= periodStart
-                && a.Date <= periodEnd)
-            .ToListAsync(cancellationToken);
-
-        var attendanceByEmployeeId = attendanceRecords
-            .GroupBy(a => a.EmployeeId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        // Approved overtime requests whose overtime date falls inside the period
-        var approvedOvertimeRequests = await _context.EmployeeRequests
-            .Include(r => r.OvertimeDetail)
-            .Include(r => r.RequestTypeRef)
-            .Where(r => r.RequestTypeRef != null && r.RequestTypeRef.Code == "OverTime"
-                        && r.Status == EmployeeRequestStatus.Approved
-                        && r.OvertimeDetail != null
-                        && employeeIds.Contains(r.EmployeeId)
-                        && r.OvertimeDetail.OvertimeDate >= periodStart
-                        && r.OvertimeDetail.OvertimeDate <= periodEnd)
-            .ToListAsync(cancellationToken);
-
-        var overtimeByEmployee = approvedOvertimeRequests
-            .GroupBy(r => r.EmployeeId)
-            .ToDictionary(g => g.Key, g => g.Select(r => r.OvertimeDetail!).ToList());
-
-        // Active loans that have started by the end of this period (compare on dates to be time-of-day safe).
-        var loanCutoff = periodEnd.AddDays(1);
-        var activeLoans = await _context.Loans
-            .Where(l => !l.IsDeleted && l.IsActive
-                        && employeeIds.Contains(l.EmployeeId)
-                        && l.StartDate < loanCutoff
-                        && l.RemainingAmount > 0
-                        // Never deduct beyond the loan's last installment month
-                        // (explicit EndDate, else StartDate + (InstallmentMonths - 1)).
-                        && (l.EndDate ?? l.StartDate.AddMonths(l.InstallmentMonths > 0 ? l.InstallmentMonths - 1 : 0)) >= periodStart)
-            .ToListAsync(cancellationToken);
-
-        var loansByEmployee = activeLoans
-            .GroupBy(l => l.EmployeeId)
-            .ToDictionary(g => g.Key, g => g.ToList());
 
         // Load existing payslips of this cycle in one query (avoids N+1).
         var existingPayslipsByEmployee = await _context.Payslips
@@ -341,15 +267,21 @@ public class GeneratePayslipsCommandHandler
             .Where(p => p.PayrollCycleId == cycle.Id && !p.IsDeleted && employeeIds.Contains(p.EmployeeId))
             .ToDictionaryAsync(p => p.EmployeeId, cancellationToken);
 
+        var run = await PayrollRunContext.LoadAsync(
+            _context, _clock, tenantId, period, employees,
+            existingPayslipsByEmployee.Values.Where(p => !p.IsPaid).Select(p => p.Id).ToList(),
+            cancellationToken);
+
         foreach (var employee in employees)
         {
+            var who = $"{employee.FullNameEn} ({employee.EmployeeCode})";
             existingPayslipsByEmployee.TryGetValue(employee.Id, out var existingPayslip);
 
             if (existingPayslip != null && !request.UpdateExisting)
             {
                 result.PayslipsSkipped++;
                 periodResult.PayslipsSkipped++;
-                result.Warnings.Add($"Payslip already exists for {employee.FullNameEn} ({employee.EmployeeCode}) in {cycle.CycleName}.");
+                result.Warnings.Add($"Payslip already exists for {who} in {cycle.CycleName}.");
                 continue;
             }
 
@@ -357,465 +289,108 @@ public class GeneratePayslipsCommandHandler
             {
                 result.PayslipsSkipped++;
                 periodResult.PayslipsSkipped++;
-                result.Warnings.Add($"Payslip already paid for {employee.FullNameEn} ({employee.EmployeeCode}) in {cycle.CycleName}; skipping updates.");
+                result.Warnings.Add($"Payslip already paid for {who} in {cycle.CycleName}; skipping updates.");
                 continue;
             }
 
-            var currentSalary = employee.Salaries
-                .Where(s => s.IsCurrent && !s.IsDeleted)
-                .OrderByDescending(s => s.EffectiveDate)
-                .FirstOrDefault();
-
-            if (currentSalary == null)
+            var (built, skip) = run.Build(employee);
+            if (built is null)
             {
                 result.PayslipsSkipped++;
                 periodResult.PayslipsSkipped++;
-                result.Warnings.Add($"No salary configuration for {employee.FullNameEn} ({employee.EmployeeCode}).");
+                result.Warnings.Add($"No payslip for {who} in {cycle.CycleName}: {skip!.Reason}.");
                 continue;
             }
 
-            var employmentStart = employee.HiringDate.HasValue && employee.HiringDate.Value.Date > periodStart
-                ? employee.HiringDate.Value.Date
-                : periodStart;
-            var employmentEnd = employee.TerminationDate.HasValue && employee.TerminationDate.Value.Date < periodEnd
-                ? employee.TerminationDate.Value.Date
-                : periodEnd;
+            var calc = PayrollCalculator.Calculate(built.Input);
+            foreach (var warning in built.Warnings.Concat(calc.Warnings))
+                result.Warnings.Add($"{who}, {cycle.CycleName}: {warning}");
 
-            if (employmentEnd < employmentStart)
-            {
-                result.PayslipsSkipped++;
-                periodResult.PayslipsSkipped++;
-                result.Warnings.Add($"No payroll period overlap for {employee.FullNameEn} ({employee.EmployeeCode}).");
-                continue;
-            }
-
-            // ── Period basis ──
-            // A monthly salary is converted to the period amount (1 for monthly cycles, 12/26 bi-weekly, 12/52 weekly)
-            // and then prorated by the calendar days the employee was employed within the period.
-            var payableDays = (employmentEnd - employmentStart).Days + 1;
-            var prorationFactor = Math.Min(1m, Math.Round(payableDays / (decimal)periodTotalDays, 6));
-            var periodFactor = period.MonthlyAmountFactor * prorationFactor;
-
-            var branchPolicy = ResolveBranchPolicy(employee.BranchId, branchPolicyByBranchId);
-            var holidaySet = ResolveHolidaySet(employee.BranchId, holidaysByBranch);
-            var expectedWorkingDays = CountWorkingDaysRange(employmentStart, employmentEnd, branchPolicy, holidaySet);
-
-            var proratedBasicSalary = Math.Round(currentSalary.BasicSalary * periodFactor, 2);
-
-            // --- Allowances ---
-            decimal totalAllowances = 0m;
-            var payslipAllowances = new List<PayslipAllowance>();
-
-            foreach (var allowance in currentSalary.Allowances.Where(a => !a.IsDeleted))
-            {
-                var baseAmount = allowance.IsPercentage && allowance.PercentageValue.HasValue
-                    ? currentSalary.BasicSalary * (allowance.PercentageValue.Value / 100m)
-                    : allowance.Amount;
-                var amount = Math.Round(baseAmount * periodFactor, 2);
-                totalAllowances += amount;
-                payslipAllowances.Add(new PayslipAllowance
-                {
-                    AllowanceNameAr = allowance.NameAr,
-                    AllowanceNameEn = allowance.NameEn,
-                    Amount = amount
-                });
-            }
-
-            // --- Overtime from approved requests (hourly rate: monthly basic / 240h) ---
-            decimal overtimeAmount = 0m;
-            if (overtimeByEmployee.TryGetValue(employee.Id, out var overtimeDetails))
-            {
-                decimal hourlyRate = currentSalary.BasicSalary / 240m;
-                foreach (var ot in overtimeDetails)
-                {
-                    var hours = ot.ActualHours ?? ot.PlannedHours;
-                    overtimeAmount += Math.Round((decimal)hours.TotalHours * hourlyRate * ot.Multiplier, 2);
-                }
-            }
-
-            decimal grossSalary = proratedBasicSalary + totalAllowances + overtimeAmount;
-
-            // --- Deductions ---
-            decimal totalDeductions = 0m;
-            var payslipDeductions = new List<PayslipDeduction>();
-
-            // 1. Configured salary deductions
-            foreach (var deduction in currentSalary.Deductions.Where(d => !d.IsDeleted))
-            {
-                var baseAmount = deduction.IsPercentage && deduction.PercentageValue.HasValue
-                    ? currentSalary.BasicSalary * (deduction.PercentageValue.Value / 100m)
-                    : deduction.Amount;
-                var amount = Math.Round(baseAmount * periodFactor, 2);
-                totalDeductions += amount;
-                payslipDeductions.Add(new PayslipDeduction
-                {
-                    DeductionNameAr = deduction.NameAr,
-                    DeductionNameEn = deduction.NameEn,
-                    Amount = amount
-                });
-            }
-
-            // 2. Attendance-based absence (absent / half days against the branch work schedule).
-            //    Computed first because insurance and tax are based on what the employee actually earned.
-            decimal attendanceDeduction = 0m;
-            decimal fullDayAbsentDays = 0m;
-            decimal halfDayDays = 0m;
-
-            attendanceByEmployeeId.TryGetValue(employee.Id, out var employeeAttendance);
-            employeeAttendance ??= new List<Domain.Entities.Attendance.Attendance>();
-
-            var attendanceDates = new HashSet<DateTime>();
-            foreach (var attendance in employeeAttendance)
-            {
-                var dateOnly = attendance.Date.Date;
-                if (dateOnly < employmentStart || dateOnly > employmentEnd)
-                    continue;
-
-                // Only working-day records count toward attendance tracking.
-                if (!IsWorkingDay(dateOnly, branchPolicy) || holidaySet.Contains(dateOnly))
-                    continue;
-
-                // One row per day; a second row for the same day must not double count.
-                if (!attendanceDates.Add(dateOnly))
-                    continue;
-
-                if (attendance.StatusId == AttendanceStatusIds.Absent)
-                {
-                    fullDayAbsentDays += 1m;
-                    continue;
-                }
-
-                if (attendance.StatusId == AttendanceStatusIds.OnLeave
-                    || attendance.StatusId == AttendanceStatusIds.Holiday
-                    || attendance.StatusId == AttendanceStatusIds.Weekend)
-                {
-                    continue;
-                }
-
-                // PAY-17: a forgotten check-out is never a full absence; the branch decides present or half day.
-                if (attendance.CheckInTime.HasValue != attendance.CheckOutTime.HasValue)
-                {
-                    var policy = employee.BranchId.HasValue
-                                 && missingCheckoutPolicyByBranch.TryGetValue(employee.BranchId.Value, out var p)
-                        ? p
-                        : MissingCheckoutPolicy.Present;
-                    if (policy == MissingCheckoutPolicy.HalfDay)
-                        halfDayDays += 1m;
-                    continue;
-                }
-
-                var workedHours = CalculateWorkedHoursForPolicy(attendance, branchPolicy);
-                if (workedHours < branchPolicy.AbsentThresholdHours)
-                {
-                    fullDayAbsentDays += 1m;
-                }
-                else if (workedHours >= branchPolicy.MinimumHalfDayHours && workedHours < branchPolicy.MinimumFullDayHours)
-                {
-                    halfDayDays += 1m;
-                }
-            }
-
-            // Expected working days with no record at all are implicitly absent.
-            var missingAttendanceDays = Math.Max(0, expectedWorkingDays - attendanceDates.Count);
-            fullDayAbsentDays += missingAttendanceDays;
-
-            if (fullDayAbsentDays > 0 || halfDayDays > 0)
-            {
-                // Daily rate is based on the expected working days of the period, so a full-period absence
-                // deducts the whole (prorated) basic salary.
-                var dailySalary = expectedWorkingDays > 0
-                    ? proratedBasicSalary / expectedWorkingDays
-                    : 0m;
-                attendanceDeduction = Math.Round((fullDayAbsentDays * dailySalary) + (halfDayDays * dailySalary * 0.5m), 2);
-                attendanceDeduction = Math.Min(attendanceDeduction, proratedBasicSalary);
-            }
-
-            // Earnings after absence: the base for social insurance (basic) and income tax (gross).
-            var basicAfterAbsence = Math.Max(0m, proratedBasicSalary - attendanceDeduction);
-            var taxableGross = Math.Max(0m, grossSalary - attendanceDeduction);
-
-            // 3. Social insurance
-            decimal siEmployee = 0m;
-            decimal siEmployer = 0m;
-            if (currentSalary.IsSocialInsuranceEnabled)
-            {
-                if (currentSalary.SocialInsuranceEmployeeRate is > 0)
-                {
-                    siEmployee = Math.Round(basicAfterAbsence * (currentSalary.SocialInsuranceEmployeeRate.Value / 100m), 2);
-                    totalDeductions += siEmployee;
-                }
-                if (currentSalary.SocialInsuranceEmployerRate is > 0)
-                {
-                    siEmployer = Math.Round(basicAfterAbsence * (currentSalary.SocialInsuranceEmployerRate.Value / 100m), 2);
-                }
-            }
-
-            // 4. Income tax (progressive brackets on annualized taxable gross)
-            decimal incomeTax = 0m;
-            if (taxBrackets.Count > 0 && taxableGross > 0)
-            {
-                decimal annualGross = taxableGross * period.PeriodsPerYear;
-                decimal annualTax = CalculateProgressiveTax(annualGross, taxBrackets);
-                incomeTax = Math.Round(annualTax / period.PeriodsPerYear, 2);
-                totalDeductions += incomeTax;
-            }
-
-            // 5. Loan installments (balances are reduced only when the payslip is marked as paid)
-            decimal totalLoanDeduction = 0m;
-            if (loansByEmployee.TryGetValue(employee.Id, out var employeeLoans))
-            {
-                foreach (var loan in employeeLoans)
-                {
-                    var installment = Math.Round(loan.MonthlyDeduction * period.MonthlyAmountFactor, 2);
-                    var deductionAmount = Math.Min(installment, loan.RemainingAmount);
-                    if (deductionAmount <= 0)
-                        continue;
-
-                    totalLoanDeduction += deductionAmount;
-                    totalDeductions += deductionAmount;
-                    payslipDeductions.Add(new PayslipDeduction
-                    {
-                        DeductionNameAr = $"قسط قرض: {loan.LoanName}",
-                        DeductionNameEn = $"Loan: {loan.LoanName}",
-                        Amount = deductionAmount,
-                        LoanId = loan.Id
-                    });
-                }
-            }
-
-            // 6. Attendance deduction row (amount computed in step 2)
-            if (attendanceDeduction > 0)
-            {
-                totalDeductions += attendanceDeduction;
-                payslipDeductions.Add(new PayslipDeduction
-                {
-                    DeductionNameAr = "خصم حضور",
-                    DeductionNameEn = "Attendance Deduction",
-                    Amount = attendanceDeduction
-                });
-            }
-
-            decimal netSalary = grossSalary - totalDeductions;
-
-            var absentDaysInt = (int)Math.Ceiling(fullDayAbsentDays);
-            var actualWorkingDays = Math.Max(0, expectedWorkingDays - (int)Math.Ceiling(fullDayAbsentDays + halfDayDays));
-
-            if (existingPayslip != null)
-            {
-                existingPayslip.BasicSalary = proratedBasicSalary;
-                existingPayslip.TotalAllowances = totalAllowances;
-                existingPayslip.GrossSalary = grossSalary;
-                existingPayslip.OvertimeAmount = overtimeAmount;
-                existingPayslip.TotalDeductions = totalDeductions;
-                existingPayslip.IncomeTax = incomeTax;
-                existingPayslip.SocialInsuranceEmployee = siEmployee;
-                existingPayslip.SocialInsuranceEmployer = siEmployer;
-                existingPayslip.NetSalary = netSalary;
-                existingPayslip.TotalWorkingDays = expectedWorkingDays;
-                existingPayslip.ActualWorkingDays = actualWorkingDays;
-                existingPayslip.AbsentDays = absentDaysInt;
-                existingPayslip.GeneratedDate = DateTime.UtcNow;
-
-                _context.PayslipAllowances.RemoveRange(existingPayslip.PayslipAllowances.ToList());
-                _context.PayslipDeductions.RemoveRange(existingPayslip.PayslipDeductions.ToList());
-                existingPayslip.PayslipAllowances.Clear();
-                existingPayslip.PayslipDeductions.Clear();
-
-                foreach (var pa in payslipAllowances)
-                {
-                    pa.PayslipId = existingPayslip.Id;
-                    _context.PayslipAllowances.Add(pa);
-                }
-
-                foreach (var pd in payslipDeductions)
-                {
-                    pd.PayslipId = existingPayslip.Id;
-                    _context.PayslipDeductions.Add(pd);
-                }
-            }
-            else
+            var payslip = existingPayslip;
+            if (payslip is null)
             {
                 payslipCounter++;
-                var payslip = new Payslip
+                payslip = new Payslip
                 {
                     PayrollCycleId = cycle.Id,
                     EmployeeId = employee.Id,
                     PayslipNumber = $"{payslipPrefix}{payslipCounter:D4}",
-                    BasicSalary = proratedBasicSalary,
-                    TotalAllowances = totalAllowances,
-                    GrossSalary = grossSalary,
-                    OvertimeAmount = overtimeAmount,
-                    BonusAmount = 0,
-                    TotalDeductions = totalDeductions,
-                    IncomeTax = incomeTax,
-                    SocialInsuranceEmployee = siEmployee,
-                    SocialInsuranceEmployer = siEmployer,
-                    LeaveDeductions = 0,
-                    UnpaidLeaveDays = 0,
-                    NetSalary = netSalary,
-                    TotalWorkingDays = expectedWorkingDays,
-                    ActualWorkingDays = actualWorkingDays,
-                    AbsentDays = absentDaysInt,
-                    GeneratedDate = DateTime.UtcNow,
                     TenantId = employee.TenantId,
                     BranchId = employee.BranchId
                 };
-
-                foreach (var pa in payslipAllowances)
-                {
-                    pa.PayslipId = payslip.Id;
-                    payslip.PayslipAllowances.Add(pa);
-                }
-
-                foreach (var pd in payslipDeductions)
-                {
-                    pd.PayslipId = payslip.Id;
-                    payslip.PayslipDeductions.Add(pd);
-                }
-
                 _context.Payslips.Add(payslip);
+            }
+            else
+            {
+                _context.PayslipAllowances.RemoveRange(payslip.PayslipAllowances.ToList());
+                _context.PayslipDeductions.RemoveRange(payslip.PayslipDeductions.ToList());
+                payslip.PayslipAllowances.Clear();
+                payslip.PayslipDeductions.Clear();
+            }
+
+            var salary = built.SalaryAtEnd;
+            var absentDays = (int)Math.Ceiling(built.AbsentDays);
+            payslip.BasicSalary = calc.BasicSalary;
+            payslip.TotalAllowances = calc.TotalAllowances;
+            payslip.GrossSalary = calc.GrossSalary;
+            payslip.OvertimeAmount = calc.OvertimeAmount;
+            payslip.BonusAmount = 0;
+            payslip.TotalDeductions = calc.TotalDeductions;
+            payslip.IncomeTax = calc.IncomeTax;
+            payslip.SocialInsuranceEmployee = calc.SocialInsuranceEmployee;
+            payslip.SocialInsuranceEmployer = calc.SocialInsuranceEmployer;
+            payslip.LeaveDeductions = calc.LeaveDeduction;
+            payslip.UnpaidLeaveDays = built.UnpaidLeaveDays;
+            payslip.NetSalary = calc.NetSalary;
+            payslip.TotalWorkingDays = built.PaidWorkingDays;
+            payslip.ActualWorkingDays = Math.Max(0, built.PaidWorkingDays - absentDays - built.UnpaidLeaveDays);
+            payslip.AbsentDays = absentDays;
+            payslip.SuspendedDays = built.SuspendedDays;
+            payslip.PaymentMethod = salary.PaymentMethod;
+            payslip.BankName = salary.BankName;
+            payslip.BankBranch = salary.BankBranch;
+            payslip.BankAccountNumber = salary.BankAccountNumber;
+            payslip.BankIban = salary.BankIban;
+            payslip.BankSwiftCode = salary.BankSwiftCode;
+            payslip.GeneratedDate = DateTime.UtcNow;
+
+            foreach (var line in calc.Allowances)
+            {
+                var allowance = new PayslipAllowance
+                {
+                    PayslipId = payslip.Id,
+                    AllowanceNameAr = line.NameAr,
+                    AllowanceNameEn = line.NameEn,
+                    Amount = line.Amount
+                };
+                if (existingPayslip is null) payslip.PayslipAllowances.Add(allowance);
+                else _context.PayslipAllowances.Add(allowance);
+            }
+
+            // Insurance and tax are payslip columns; every other deduction is a line (loans keep their LoanId).
+            foreach (var line in calc.Deductions)
+            {
+                var deduction = new PayslipDeduction
+                {
+                    PayslipId = payslip.Id,
+                    DeductionNameAr = line.NameAr,
+                    DeductionNameEn = line.NameEn,
+                    Amount = line.Amount,
+                    LoanId = line.LoanId
+                };
+                if (existingPayslip is null) payslip.PayslipDeductions.Add(deduction);
+                else _context.PayslipDeductions.Add(deduction);
             }
 
             result.PayslipsGenerated++;
             periodResult.PayslipsGenerated++;
-            result.TotalGrossSalary += grossSalary;
-            result.TotalNetSalary += netSalary;
-            result.TotalDeductions += totalDeductions;
-            result.TotalOvertimeAmount += overtimeAmount;
-            result.TotalLoanDeductions += totalLoanDeduction;
+            result.TotalGrossSalary += calc.GrossSalary;
+            result.TotalNetSalary += calc.NetSalary;
+            result.TotalDeductions += calc.TotalDeductions;
+            result.TotalOvertimeAmount += calc.OvertimeAmount;
+            result.TotalLoanDeductions += calc.LoanDeduction;
         }
 
         return payslipCounter;
-    }
-
-    private async Task<Dictionary<Guid, HashSet<DateTime>>> LoadHolidaysByBranchAsync(
-        List<Guid> branchIds,
-        DateTime periodStart,
-        DateTime periodEnd,
-        CancellationToken cancellationToken)
-    {
-        var rows = await _context.BranchHolidays
-            .AsNoTracking()
-            .Where(h => !h.IsDeleted && h.IsActive && branchIds.Contains(h.BranchId!.Value)
-                && (h.IsRecurring || (h.Date >= periodStart && h.Date < periodEnd.AddDays(1))))
-            .Select(h => new { BranchId = h.BranchId!.Value, h.Date, h.IsRecurring, h.RecurringMonth, h.RecurringDay })
-            .ToListAsync(cancellationToken);
-
-        var result = new Dictionary<Guid, HashSet<DateTime>>();
-        foreach (var row in rows)
-        {
-            if (!result.TryGetValue(row.BranchId, out var set))
-            {
-                set = new HashSet<DateTime>();
-                result[row.BranchId] = set;
-            }
-
-            if (!row.IsRecurring)
-            {
-                set.Add(row.Date.Date);
-                continue;
-            }
-
-            var month = row.RecurringMonth ?? row.Date.Month;
-            var day = row.RecurringDay ?? row.Date.Day;
-            for (var year = periodStart.Year; year <= periodEnd.Year; year++)
-            {
-                if (month < 1 || month > 12 || day < 1 || day > DateTime.DaysInMonth(year, month))
-                    continue;
-
-                var date = new DateTime(year, month, day);
-                if (date >= periodStart && date <= periodEnd)
-                    set.Add(date);
-            }
-        }
-
-        return result;
-    }
-
-    private static HashSet<DateTime> ResolveHolidaySet(Guid? branchId, Dictionary<Guid, HashSet<DateTime>> holidaysByBranch)
-    {
-        return branchId.HasValue && holidaysByBranch.TryGetValue(branchId.Value, out var set)
-            ? set
-            : new HashSet<DateTime>();
-    }
-
-    /// <summary>
-    /// Returns the branch's active work schedule, or the default schedule (Sun–Thu, 09:00–17:00) when
-    /// the branch has none, so attendance-based deductions are always applied consistently.
-    /// </summary>
-    private static BranchWorkSchedule ResolveBranchPolicy(Guid? branchId, Dictionary<Guid, BranchWorkSchedule> policies)
-    {
-        if (branchId.HasValue && policies.TryGetValue(branchId.Value, out var policy))
-            return policy;
-
-        return new BranchWorkSchedule();
-    }
-
-    private static decimal CalculateProgressiveTax(decimal annualIncome, List<TaxBracket> brackets)
-    {
-        decimal totalTax = 0m;
-
-        foreach (var bracket in brackets)
-        {
-            if (annualIncome <= bracket.MinIncome)
-                break;
-
-            var taxableInBracket = Math.Min(annualIncome, bracket.MaxIncome) - bracket.MinIncome;
-            if (taxableInBracket > 0)
-            {
-                totalTax += bracket.FixedAmount + (taxableInBracket * (bracket.TaxRate / 100m));
-            }
-        }
-
-        return totalTax;
-    }
-
-    private static int CountWorkingDaysRange(
-        DateTime from, DateTime to,
-        BranchWorkSchedule schedule,
-        HashSet<DateTime> holidays)
-    {
-        int count = 0;
-        for (var day = from.Date; day <= to.Date; day = day.AddDays(1))
-        {
-            if (IsWorkingDay(day, schedule) && !holidays.Contains(day.Date))
-                count++;
-        }
-        return count;
-    }
-
-    private static bool IsWorkingDay(DateTime day, BranchWorkSchedule schedule)
-    {
-        return day.DayOfWeek switch
-        {
-            DayOfWeek.Sunday => schedule.IsSunday,
-            DayOfWeek.Monday => schedule.IsMonday,
-            DayOfWeek.Tuesday => schedule.IsTuesday,
-            DayOfWeek.Wednesday => schedule.IsWednesday,
-            DayOfWeek.Thursday => schedule.IsThursday,
-            DayOfWeek.Friday => schedule.IsFriday,
-            DayOfWeek.Saturday => schedule.IsSaturday,
-            _ => false
-        };
-    }
-
-    private static decimal CalculateWorkedHoursForPolicy(
-        Domain.Entities.Attendance.Attendance attendance,
-        BranchWorkSchedule branchPolicy)
-    {
-        if (!attendance.CheckInTime.HasValue || !attendance.CheckOutTime.HasValue)
-            return 0m;
-
-        // ATT-03: an overnight shift (22:00 → 06:00) is 8 hours, not negative.
-        var worked = AttendanceMetricsCalculator.WorkedSpan(attendance.CheckInTime, attendance.CheckOutTime) ?? TimeSpan.Zero;
-        if (branchPolicy.IsBreakTimeDeducted && branchPolicy.BreakDuration.HasValue)
-        {
-            worked -= branchPolicy.BreakDuration.Value;
-            if (worked < TimeSpan.Zero)
-                worked = TimeSpan.Zero;
-        }
-
-        // ATT-07: arriving after the check-in window makes the day late, not absent (same as the calculator).
-        return (decimal)worked.TotalHours;
     }
 }

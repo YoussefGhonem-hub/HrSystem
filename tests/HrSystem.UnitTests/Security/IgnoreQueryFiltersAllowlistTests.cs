@@ -42,6 +42,7 @@ public sealed class IgnoreQueryFiltersAllowlistTests
         ["HrSystem.Application/Features/Organizations/Commands/UpsertPayrollSettings/UpsertPayrollSettingsCommand.cs"] = "TenantId == route organization + TenantGuard",
         ["HrSystem.Application/Features/Payroll/Common/PayrollPeriodCalculator.cs"] = "TenantId == caller's organization",
         ["HrSystem.Application/Features/Payroll/Commands/GeneratePayslips/GeneratePayslipsCommand.cs"] = "cycle and payslip numbers filtered by TenantId (deleted payslips keep their numbers)",
+        ["HrSystem.Application/Features/Payroll/Common/PayrollRunContext.cs"] = "status history and branches filtered by TenantId; pending loan deductions by the run's own loan ids",
         ["HrSystem.Application/Features/Attendance/Queries/GetBranchCheckInPoints/GetBranchCheckInPointsQuery.cs"] = "branch must be in the caller's organization",
 
         // Rows reached through an entity already checked against the caller's scope.

@@ -2442,10 +2442,9 @@ public static class AppDbContextSeed
         }
     }
 
+    /// <summary>PAY-18: adds every (country, year) of the file that is missing; never changes a stored year.</summary>
     private static async Task SeedSocialInsuranceRatesAsync(ApplicationDbContext context, string seedDataPath)
     {
-        if (await context.SocialInsuranceRates.AnyAsync()) return;
-
         var filePath = Path.Combine(seedDataPath, "SocialInsuranceRates.json");
         if (!File.Exists(filePath)) return;
 
@@ -2455,12 +2454,22 @@ public static class AppDbContextSeed
         if (rates == null) return;
 
         // MT-03: shared by every organization (SharedLookupTypes), so no organization or branch.
+        var countries = await context.Countries.AsNoTracking().ToDictionaryAsync(c => c.Code, c => c.Id);
+        var existing = (await context.SocialInsuranceRates.AsNoTracking()
+                .Where(r => r.CountryId != null).Select(r => new { r.CountryId, r.Year }).ToListAsync())
+            .Select(r => (r.CountryId!.Value, r.Year)).ToHashSet();
+        var added = 0;
 
         foreach (var rateData in rates)
         {
+            if (!countries.TryGetValue(rateData.CountryCode, out var countryId)) continue;
+            if (!existing.Add((countryId, rateData.Year))) continue;
+            added++;
+
             var rate = new SocialInsuranceRate
             {
                 Id = Guid.NewGuid(),
+                CountryId = countryId,
                 Year = rateData.Year,
                 EmployeeRate = rateData.EmployeeRate,
                 EmployerRate = rateData.EmployerRate,
@@ -2475,14 +2484,15 @@ public static class AppDbContextSeed
             await context.SocialInsuranceRates.AddAsync(rate);
         }
 
+        if (added == 0) return;
         await context.SaveChangesAsync();
-        Console.WriteLine($"Seeded {rates.Count} social insurance rates");
+        Console.WriteLine($"Seeded {added} social insurance rates");
     }
 
+    /// <summary>PAY-01: adds the bands and the personal exemption of every (country, year) of the file that is
+    /// missing; never changes a stored year (corrections go through the SuperAdmin API).</summary>
     private static async Task SeedTaxBracketsAsync(ApplicationDbContext context, string seedDataPath)
     {
-        if (await context.TaxBrackets.AnyAsync()) return;
-
         var filePath = Path.Combine(seedDataPath, "TaxBrackets.json");
         if (!File.Exists(filePath)) return;
 
@@ -2492,28 +2502,59 @@ public static class AppDbContextSeed
         if (brackets == null) return;
 
         // MT-03: shared by every organization (SharedLookupTypes), so no organization or branch.
+        var countries = await context.Countries.AsNoTracking().ToDictionaryAsync(c => c.Code, c => c.Id);
+        var bandYears = (await context.TaxBrackets.AsNoTracking()
+                .Where(t => t.CountryId != null).Select(t => new { t.CountryId, t.Year }).Distinct().ToListAsync())
+            .Select(t => (t.CountryId!.Value, t.Year)).ToHashSet();
+        var settingYears = (await context.TaxYearSettings.AsNoTracking()
+                .Select(t => new { t.CountryId, t.Year }).ToListAsync())
+            .Select(t => (t.CountryId, t.Year)).ToHashSet();
+        var added = 0;
 
-        foreach (var bracketData in brackets)
+        foreach (var year in brackets)
         {
-            var bracket = new TaxBracket
-            {
-                Id = Guid.NewGuid(),
-                Year = bracketData.Year,
-                MinIncome = bracketData.MinIncome,
-                MaxIncome = bracketData.MaxIncome,
-                TaxRate = bracketData.TaxRate,
-                FixedAmount = bracketData.FixedAmount,
-                IsActive = bracketData.IsActive,
-                Description = bracketData.Description,
-                TenantId = Guid.Empty,
-                CreatedDate = DateTimeOffset.UtcNow
-            };
+            if (!countries.TryGetValue(year.CountryCode, out var countryId)) continue;
 
-            await context.TaxBrackets.AddAsync(bracket);
+            if (bandYears.Add((countryId, year.Year)))
+            {
+                foreach (var band in year.Bands)
+                {
+                    added++;
+                    await context.TaxBrackets.AddAsync(new TaxBracket
+                    {
+                        Id = Guid.NewGuid(),
+                        CountryId = countryId,
+                        Year = year.Year,
+                        MinIncome = band.MinIncome,
+                        MaxIncome = band.MaxIncome,
+                        TaxRate = band.TaxRate,
+                        DropsAboveIncome = band.DropsAboveIncome,
+                        IsActive = true,
+                        Description = year.Description,
+                        TenantId = Guid.Empty,
+                        CreatedDate = DateTimeOffset.UtcNow
+                    });
+                }
+            }
+
+            if (settingYears.Add((countryId, year.Year)))
+            {
+                await context.TaxYearSettings.AddAsync(new TaxYearSetting
+                {
+                    Id = Guid.NewGuid(),
+                    CountryId = countryId,
+                    Year = year.Year,
+                    AnnualPersonalExemption = year.AnnualPersonalExemption,
+                    IsActive = true,
+                    Description = year.Description,
+                    TenantId = Guid.Empty,
+                    CreatedDate = DateTimeOffset.UtcNow
+                });
+            }
         }
 
         await context.SaveChangesAsync();
-        Console.WriteLine($"Seeded {brackets.Count} tax brackets");
+        if (added > 0) Console.WriteLine($"Seeded {added} tax brackets");
     }
 
     private static string? NormalizeRoleName(string? roleName)

@@ -41,6 +41,17 @@ public class Payslip : BaseAuditableEntity
     public int TotalWorkingDays { get; set; }
     public int ActualWorkingDays { get; set; }
     public int AbsentDays { get; set; }
+
+    /// <summary>D-05: calendar days of the period under suspension, not paid (shown as its own line).</summary>
+    public int SuspendedDays { get; set; }
+
+    // PAY-09: how this payslip is paid, copied from the salary when it was generated (the bank file reads these).
+    public string? PaymentMethod { get; set; }
+    public string? BankName { get; set; }
+    public string? BankBranch { get; set; }
+    public string? BankAccountNumber { get; set; }
+    public string? BankIban { get; set; }
+    public string? BankSwiftCode { get; set; }
     
     // Document
     public DateTime? GeneratedDate { get; set; }

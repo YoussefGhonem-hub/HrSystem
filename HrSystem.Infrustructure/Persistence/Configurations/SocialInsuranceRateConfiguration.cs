@@ -15,6 +15,8 @@ public class SocialInsuranceRateConfiguration : IEntityTypeConfiguration<SocialI
         builder.Property(sir => sir.MinSalaryBase).HasColumnType("decimal(18,2)");
         builder.Property(sir => sir.MaxSalaryBase).HasColumnType("decimal(18,2)");
 
-        builder.HasIndex(sir => sir.Year).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.HasOne<HrSystem.Domain.Entities.Organization.Country>().WithMany()
+            .HasForeignKey(sir => sir.CountryId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(sir => new { sir.CountryId, sir.Year }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }

@@ -29,10 +29,10 @@ public class Salary : BaseAuditableEntity
     public string? BankSwiftCode { get; set; }
 
     /// <summary>
-    /// Employee-specific overtime multiplier (e.g. 1.5, 2.0, 3.0).
-    /// Overrides the OvertimeType default when calculating overtime pay.
+    /// PAY-28: an employee-specific overtime multiplier (e.g. 2.0) that overrides the overtime type's default.
+    /// Null (the normal case): each overtime type's own multiplier applies.
     /// </summary>
-    public decimal OvertimeMultiplier { get; set; } = 1.5m;
+    public decimal? OvertimeMultiplier { get; set; }
 
     // Navigation Properties
     public virtual Employee.Employee Employee { get; set; } = null!;

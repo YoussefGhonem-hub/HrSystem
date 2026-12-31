@@ -31,6 +31,12 @@ public class OrganizationPayrollSettings : BaseEntity, IOrganizationScoped
     public DateOnly? AnchorDate { get; set; }
 
     /// <summary>
+    /// PAY-03: false for a company that does not track attendance; payroll then deducts no absence (unpaid
+    /// leave is still deducted).
+    /// </summary>
+    public bool DeductAbsence { get; set; } = true;
+
+    /// <summary>
     /// Optional notes visible only to HR/Admin.
     /// </summary>
     public string? Notes { get; set; }

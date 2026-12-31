@@ -11,7 +11,7 @@ namespace HrSystem.Infrustructure.Persistence.Configurations.Security
             builder.ToTable("Users", "security");
             builder.Property(u => u.FullName).HasMaxLength(200);
             builder.Property(u => u.AvatarUrl).HasMaxLength(500);
-            builder.Property(u => u.IsActive).HasDefaultValue(true);
+            // DATA-14: no database default, so an inactive user is stored inactive.
             builder.Property(u => u.LastLogin).HasColumnType("datetimeoffset");
 
             builder.HasOne(u => u.Organization)

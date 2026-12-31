@@ -1,65 +1,102 @@
 [
   {
-    "year": 2026,
-    "minIncome": 0,
-    "maxIncome": 21000,
-    "taxRate": 0,
-    "fixedAmount": 0,
-    "isActive": true,
-    "description": "Tax exempt bracket for annual income up to 21,000 EGP"
+    "countryCode": "EG",
+    "year": 2025,
+    "annualPersonalExemption": 20000,
+    "description": "Egypt, Law 7 of 2024 (Income Tax Law 91/2005 Art. 8 as amended). Verify against the official text before relying on it.",
+    "bands": [
+      {
+        "minIncome": 0,
+        "maxIncome": 40000,
+        "taxRate": 0,
+        "dropsAboveIncome": 600000
+      },
+      {
+        "minIncome": 40000,
+        "maxIncome": 55000,
+        "taxRate": 10,
+        "dropsAboveIncome": 700000
+      },
+      {
+        "minIncome": 55000,
+        "maxIncome": 70000,
+        "taxRate": 15,
+        "dropsAboveIncome": 800000
+      },
+      {
+        "minIncome": 70000,
+        "maxIncome": 200000,
+        "taxRate": 20,
+        "dropsAboveIncome": 900000
+      },
+      {
+        "minIncome": 200000,
+        "maxIncome": 400000,
+        "taxRate": 22.5,
+        "dropsAboveIncome": 1200000
+      },
+      {
+        "minIncome": 400000,
+        "maxIncome": 1200000,
+        "taxRate": 25,
+        "dropsAboveIncome": null
+      },
+      {
+        "minIncome": 1200000,
+        "maxIncome": null,
+        "taxRate": 27.5,
+        "dropsAboveIncome": null
+      }
+    ]
   },
   {
+    "countryCode": "EG",
     "year": 2026,
-    "minIncome": 21001,
-    "maxIncome": 30000,
-    "taxRate": 2.5,
-    "fixedAmount": 0,
-    "isActive": true,
-    "description": "2.5% tax for annual income from 21,001 to 30,000 EGP"
-  },
-  {
-    "year": 2026,
-    "minIncome": 30001,
-    "maxIncome": 45000,
-    "taxRate": 10,
-    "fixedAmount": 225,
-    "isActive": true,
-    "description": "10% tax for annual income from 30,001 to 45,000 EGP"
-  },
-  {
-    "year": 2026,
-    "minIncome": 45001,
-    "maxIncome": 60000,
-    "taxRate": 15,
-    "fixedAmount": 1725,
-    "isActive": true,
-    "description": "15% tax for annual income from 45,001 to 60,000 EGP"
-  },
-  {
-    "year": 2026,
-    "minIncome": 60001,
-    "maxIncome": 200000,
-    "taxRate": 20,
-    "fixedAmount": 3975,
-    "isActive": true,
-    "description": "20% tax for annual income from 60,001 to 200,000 EGP"
-  },
-  {
-    "year": 2026,
-    "minIncome": 200001,
-    "maxIncome": 400000,
-    "taxRate": 22.5,
-    "fixedAmount": 31975,
-    "isActive": true,
-    "description": "22.5% tax for annual income from 200,001 to 400,000 EGP"
-  },
-  {
-    "year": 2026,
-    "minIncome": 400001,
-    "maxIncome": 999999999,
-    "taxRate": 25,
-    "fixedAmount": 76975,
-    "isActive": true,
-    "description": "25% tax for annual income above 400,000 EGP"
+    "annualPersonalExemption": 20000,
+    "description": "Egypt, Law 7 of 2024 (Income Tax Law 91/2005 Art. 8 as amended). Verify against the official text before relying on it.",
+    "bands": [
+      {
+        "minIncome": 0,
+        "maxIncome": 40000,
+        "taxRate": 0,
+        "dropsAboveIncome": 600000
+      },
+      {
+        "minIncome": 40000,
+        "maxIncome": 55000,
+        "taxRate": 10,
+        "dropsAboveIncome": 700000
+      },
+      {
+        "minIncome": 55000,
+        "maxIncome": 70000,
+        "taxRate": 15,
+        "dropsAboveIncome": 800000
+      },
+      {
+        "minIncome": 70000,
+        "maxIncome": 200000,
+        "taxRate": 20,
+        "dropsAboveIncome": 900000
+      },
+      {
+        "minIncome": 200000,
+        "maxIncome": 400000,
+        "taxRate": 22.5,
+        "dropsAboveIncome": 1200000
+      },
+      {
+        "minIncome": 400000,
+        "maxIncome": 1200000,
+        "taxRate": 25,
+        "dropsAboveIncome": null
+      },
+      {
+        "minIncome": 1200000,
+        "maxIncome": null,
+        "taxRate": 27.5,
+        "dropsAboveIncome": null
+      }
+    ]
   }
 ]

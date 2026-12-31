@@ -95,9 +95,7 @@ namespace HrSystem.Infrustructure.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<bool>("IsActive")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasColumnType("bit");
 
                     b.Property<DateTimeOffset?>("LastLogin")
                         .HasColumnType("datetimeoffset");
@@ -2948,6 +2946,9 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<int>("CycleType")
                         .HasColumnType("int");
 
+                    b.Property<bool>("DeductAbsence")
+                        .HasColumnType("bit");
+
                     b.Property<Guid?>("DeletedBy")
                         .HasColumnType("uniqueidentifier");
 
@@ -3432,6 +3433,21 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<int>("ActualWorkingDays")
                         .HasColumnType("int");
 
+                    b.Property<string>("BankAccountNumber")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BankBranch")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BankIban")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BankName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BankSwiftCode")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<decimal>("BasicSalary")
                         .HasColumnType("decimal(18,2)");
 
@@ -3489,6 +3505,9 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<DateTime?>("PaidDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("PaymentMethod")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid>("PayrollCycleId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3502,6 +3521,9 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.Property<decimal>("SocialInsuranceEmployer")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("SuspendedDays")
+                        .HasColumnType("int");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -3720,7 +3742,7 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<decimal>("OvertimeMultiplier")
+                    b.Property<decimal?>("OvertimeMultiplier")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("PaymentMethod")
@@ -3781,14 +3803,10 @@ namespace HrSystem.Infrustructure.Migrations
                         .HasDefaultValue(false);
 
                     b.Property<bool>("IsSubjectToInsurance")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsTaxable")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasColumnType("bit");
 
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uniqueidentifier");
@@ -3861,9 +3879,7 @@ namespace HrSystem.Infrustructure.Migrations
                         .HasDefaultValue(false);
 
                     b.Property<bool>("IsRecurring")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasColumnType("bit");
 
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uniqueidentifier");
@@ -3906,6 +3922,9 @@ namespace HrSystem.Infrustructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CountryId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("CreatedBy")
@@ -3957,7 +3976,7 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.HasIndex("IsDeleted");
 
-                    b.HasIndex("Year")
+                    b.HasIndex("CountryId", "Year")
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
 
@@ -3971,6 +3990,9 @@ namespace HrSystem.Infrustructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CountryId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("CreatedBy")
@@ -3988,7 +4010,7 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<decimal>("FixedAmount")
+                    b.Property<decimal?>("DropsAboveIncome")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<bool>("IsActive")
@@ -3997,7 +4019,7 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
-                    b.Property<decimal>("MaxIncome")
+                    b.Property<decimal?>("MaxIncome")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("MinIncome")
@@ -4022,7 +4044,71 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.HasIndex("IsDeleted");
 
+                    b.HasIndex("CountryId", "Year", "MinIncome")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
                     b.ToTable("TaxBrackets", "Payroll");
+                });
+
+            modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.TaxYearSetting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AnnualPersonalExemption")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CountryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ModifiedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsDeleted");
+
+                    b.HasIndex("CountryId", "Year")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("TaxYearSettings", "Payroll");
                 });
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Performance.Feedback", b =>
@@ -7123,6 +7209,31 @@ namespace HrSystem.Infrustructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Salary");
+                });
+
+            modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.SocialInsuranceRate", b =>
+                {
+                    b.HasOne("HrSystem.Domain.Entities.Organization.Country", null)
+                        .WithMany()
+                        .HasForeignKey("CountryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.TaxBracket", b =>
+                {
+                    b.HasOne("HrSystem.Domain.Entities.Organization.Country", null)
+                        .WithMany()
+                        .HasForeignKey("CountryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("HrSystem.Domain.Entities.Payroll.TaxYearSetting", b =>
+                {
+                    b.HasOne("HrSystem.Domain.Entities.Organization.Country", null)
+                        .WithMany()
+                        .HasForeignKey("CountryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Performance.Feedback", b =>

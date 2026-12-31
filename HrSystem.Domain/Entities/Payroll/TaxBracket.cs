@@ -11,11 +11,20 @@ namespace HrSystem.Domain.Entities.Payroll;
 /// </summary>
 public class TaxBracket : BaseAuditableEntity
 {
+    /// <summary>PAY-01: the country whose law this band belongs to (the branch's country picks the table).</summary>
+    public Guid? CountryId { get; set; }
     public int Year { get; set; }
+
+    /// <summary>Annual taxable income where the band starts (exclusive): the previous band's MaxIncome.</summary>
     public decimal MinIncome { get; set; }
-    public decimal MaxIncome { get; set; }
+
+    /// <summary>Annual taxable income where the band ends (inclusive); null for the top band.</summary>
+    public decimal? MaxIncome { get; set; }
     public decimal TaxRate { get; set; }
-    public decimal FixedAmount { get; set; }
+
+    /// <summary>Above this annual income the band no longer applies; its slice is taxed at the next band's rate
+    /// (Egypt, Law 7/2024: the 0% band is gone above 600,000, …). Null: always applies.</summary>
+    public decimal? DropsAboveIncome { get; set; }
     public bool IsActive { get; set; } = true;
     public string? Description { get; set; }
 }

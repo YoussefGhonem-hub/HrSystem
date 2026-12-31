@@ -27,8 +27,8 @@ public class SalaryDeductionConfiguration : IEntityTypeConfiguration<SalaryDeduc
         builder.Property(x => x.PercentageValue)
             .HasColumnType("decimal(5,2)");
 
-        builder.Property(x => x.IsRecurring)
-            .HasDefaultValue(true);
+        // DATA-14: no database default on a bool the code sets. With HasDefaultValue(true), EF skips a false value
+        // on insert and the database stores true (a non-taxable allowance was saved as taxable).
 
         builder.Property(x => x.IsPercentage)
             .HasDefaultValue(false);

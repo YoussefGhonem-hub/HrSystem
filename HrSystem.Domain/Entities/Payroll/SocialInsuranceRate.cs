@@ -11,6 +11,8 @@ namespace HrSystem.Domain.Entities.Payroll;
 /// </summary>
 public class SocialInsuranceRate : BaseAuditableEntity
 {
+    /// <summary>PAY-18: the country whose law these limits belong to.</summary>
+    public Guid? CountryId { get; set; }
     public int Year { get; set; }
     public decimal EmployeeRate { get; set; } // e.g., 14%
     public decimal EmployerRate { get; set; } // e.g., 18.75%

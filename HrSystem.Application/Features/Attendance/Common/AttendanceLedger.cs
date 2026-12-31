@@ -31,6 +31,9 @@ public sealed class AttendanceLedger
     public sealed record Day(
         DateTime Date, DayKind Kind, bool IsWorkingDay, AttendanceEntity? Record, bool MissingCheckout, bool NeedsReview)
     {
+        /// <summary>PAY-03: a working day of approved unpaid leave (payroll deducts it; reports count it as leave).</summary>
+        public bool IsUnpaidLeave { get; init; }
+
         /// <summary>Late on a working day (a punch on a weekend or holiday is never late).</summary>
         public bool IsLate => IsWorkingDay && Record?.IsLate == true;
 
@@ -59,7 +62,7 @@ public sealed class AttendanceLedger
     private readonly Dictionary<Guid, Employee> _employees;
     private readonly AttendanceCalendar _calendar;
     private readonly Dictionary<(Guid, DateTime), AttendanceEntity> _records;
-    private readonly Dictionary<Guid, List<(DateTime Start, DateTime End)>> _leaves;
+    private readonly Dictionary<Guid, List<(DateTime Start, DateTime End, bool IsPaid)>> _leaves;
     private readonly Dictionary<Guid, DateTime> _todayByBranch;
     private readonly Dictionary<Guid, MissingCheckoutPolicy> _policyByBranch;
     private readonly DateTime _fallbackToday;
@@ -69,7 +72,7 @@ public sealed class AttendanceLedger
 
     private AttendanceLedger(
         Dictionary<Guid, Employee> employees, AttendanceCalendar calendar, Dictionary<(Guid, DateTime), AttendanceEntity> records,
-        Dictionary<Guid, List<(DateTime, DateTime)>> leaves, Dictionary<Guid, DateTime> todayByBranch,
+        Dictionary<Guid, List<(DateTime, DateTime, bool)>> leaves, Dictionary<Guid, DateTime> todayByBranch,
         Dictionary<Guid, MissingCheckoutPolicy> policyByBranch, DateTime fallbackToday, DateTime from, DateTime to)
     {
         _employees = employees;
@@ -120,7 +123,7 @@ public sealed class AttendanceLedger
         }
 
         // ATT-20: Vacation requests only (not overtime, permissions, …), overlapping the range.
-        var leaves = new Dictionary<Guid, List<(DateTime, DateTime)>>();
+        var leaves = new Dictionary<Guid, List<(DateTime, DateTime, bool)>>();
         foreach (var chunk in employeeIds.Chunk(2000))
         {
             var rows = await context.EmployeeRequests.AsNoTracking()
@@ -129,13 +132,17 @@ public sealed class AttendanceLedger
                             && r.RequestTypeRef != null && r.RequestTypeRef.Code == "Vacation"
                             && r.StartDate.HasValue && r.EndDate.HasValue
                             && r.StartDate.Value <= to.AddDays(1) && r.EndDate.Value >= from)
-                .Select(r => new { r.EmployeeId, Start = r.StartDate!.Value, End = r.EndDate!.Value })
+                .Select(r => new
+                {
+                    r.EmployeeId, Start = r.StartDate!.Value, End = r.EndDate!.Value,
+                    IsPaid = r.VacationDetail == null || r.VacationDetail.IsPaid
+                })
                 .ToListAsync(cancellationToken);
             foreach (var row in rows)
             {
                 if (!leaves.TryGetValue(row.EmployeeId, out var list))
-                    leaves[row.EmployeeId] = list = new List<(DateTime, DateTime)>();
-                list.Add((row.Start.Date, row.End.Date));
+                    leaves[row.EmployeeId] = list = new List<(DateTime, DateTime, bool)>();
+                list.Add((row.Start.Date, row.End.Date, row.IsPaid));
             }
         }
 
@@ -196,6 +203,10 @@ public sealed class AttendanceLedger
         return count;
     }
 
+    /// <summary>A day that is neither a holiday nor a weekend for the branch (whatever the employee did).</summary>
+    public bool IsCalendarWorkingDay(Guid? branchId, DateTime date) =>
+        !_calendar.IsHoliday(date.Date, branchId) && !_calendar.IsWeekend(date.Date, branchId);
+
     public static Summary Summarize(IEnumerable<Day> days)
     {
         int working = 0, present = 0, half = 0, absent = 0, leave = 0, extra = 0, late = 0, missing = 0, review = 0;
@@ -251,7 +262,10 @@ public sealed class AttendanceLedger
         if (record is not null)
         {
             if (record.StatusId == AttendanceStatusIds.OnLeave)
-                return new Day(date, DayKind.Leave, calendarWorkDay, record, false, false);
+                return new Day(date, DayKind.Leave, calendarWorkDay, record, false, false)
+                {
+                    IsUnpaidLeave = calendarWorkDay && IsUnpaidLeaveOn(employee.Id, date)
+                };
             if (record.StatusId == AttendanceStatusIds.Holiday)
                 return new Day(date, DayKind.Holiday, false, record, false, false);
             if (record.StatusId == AttendanceStatusIds.Weekend)
@@ -298,8 +312,16 @@ public sealed class AttendanceLedger
             return new Day(date, offKind, false, null, false, false);
 
         if (_leaves.TryGetValue(employee.Id, out var leaves) && leaves.Any(l => l.Start <= date && l.End >= date))
-            return new Day(date, DayKind.Leave, true, null, false, false);
+            return new Day(date, DayKind.Leave, true, null, false, false) { IsUnpaidLeave = IsUnpaidLeaveOn(employee.Id, date) };
 
         return new Day(date, DayKind.Absent, true, null, false, false);
+    }
+
+    /// <summary>Unpaid when an approved unpaid request covers the day and no paid one does.</summary>
+    private bool IsUnpaidLeaveOn(Guid employeeId, DateTime date)
+    {
+        if (!_leaves.TryGetValue(employeeId, out var leaves)) return false;
+        var covering = leaves.Where(l => l.Start <= date && l.End >= date).ToList();
+        return covering.Count > 0 && covering.All(l => !l.IsPaid);
     }
 }

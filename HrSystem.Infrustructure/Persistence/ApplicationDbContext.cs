@@ -61,6 +61,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     public DbSet<HrSystem.Domain.Entities.Payroll.PayslipDeduction> PayslipDeductions => Set<HrSystem.Domain.Entities.Payroll.PayslipDeduction>();
     public DbSet<HrSystem.Domain.Entities.Payroll.TaxBracket> TaxBrackets => Set<HrSystem.Domain.Entities.Payroll.TaxBracket>();
     public DbSet<HrSystem.Domain.Entities.Payroll.SocialInsuranceRate> SocialInsuranceRates => Set<HrSystem.Domain.Entities.Payroll.SocialInsuranceRate>();
+    public DbSet<HrSystem.Domain.Entities.Payroll.TaxYearSetting> TaxYearSettings => Set<HrSystem.Domain.Entities.Payroll.TaxYearSetting>();
     public DbSet<HrSystem.Domain.Entities.Payroll.BankExportProfile> BankExportProfiles => Set<HrSystem.Domain.Entities.Payroll.BankExportProfile>();
 
     // Attendance
@@ -174,8 +175,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
         typeof(Country),
         typeof(SubscriptionPlan), // MT-04: the platform's plan catalog; organizations read their plan through it
         // MT-03: reference data every organization needs; seeded once without an organization.
-        // TaxBracket and SocialInsuranceRate get a CountryId with the payroll rework (P7, PAY-01 / PAY-18).
+        // Tax and insurance tables are per country and year (P7, PAY-01 / PAY-18).
         typeof(TaxBracket),
+        typeof(TaxYearSetting),
         typeof(SocialInsuranceRate),
         typeof(GoalStatus),
         typeof(GoalPriority),

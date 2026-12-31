@@ -1,20 +1,22 @@
 [
   {
+    "countryCode": "EG",
     "year": 2026,
-    "employeeRate": 14.0,
+    "employeeRate": 11,
     "employerRate": 18.75,
-    "minSalaryBase": 1400,
-    "maxSalaryBase": 10900,
+    "minSalaryBase": 2700,
+    "maxSalaryBase": 16700,
     "isActive": true,
-    "description": "Social insurance rates for 2026 as per Egyptian law"
+    "description": "Egypt, Law 148 of 2019: monthly insurable wage 2,700 to 16,700 from 1 January 2026. Verify against NOSI."
   },
   {
+    "countryCode": "EG",
     "year": 2025,
-    "employeeRate": 14.0,
+    "employeeRate": 11,
     "employerRate": 18.75,
-    "minSalaryBase": 1300,
-    "maxSalaryBase": 9800,
-    "isActive": false,
-    "description": "Social insurance rates for 2025"
+    "minSalaryBase": 2300,
+    "maxSalaryBase": 14500,
+    "isActive": true,
+    "description": "Egypt, Law 148 of 2019: monthly insurable wage 2,300 to 14,500 for 2025."
   }
 ]

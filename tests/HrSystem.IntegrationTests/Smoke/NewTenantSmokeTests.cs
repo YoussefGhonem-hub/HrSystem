@@ -211,7 +211,8 @@ public sealed class NewTenantSmokeTests
         Guid GoalStatusId, Guid GoalPriorityId, Guid EmployeeRoleId);
 
     private static Task<Lookups> LookupsAsync(SharedWorld shared) => QueryAsync(shared, async db => new Lookups(
-        await db.Countries.IgnoreQueryFilters().Select(c => c.Id).FirstAsync(),
+        // Egypt: the payroll step expects income tax, and the tax table is per country (PAY-01).
+        await db.Countries.IgnoreQueryFilters().Where(c => c.Code == "EG").Select(c => c.Id).FirstAsync(),
         await db.Genders.IgnoreQueryFilters().Select(g => g.Id).FirstAsync(),
         await db.MaritalStatuses.IgnoreQueryFilters().Select(m => m.Id).FirstAsync(),
         await db.ContractTypes.IgnoreQueryFilters().Select(c => c.Id).FirstAsync(),
