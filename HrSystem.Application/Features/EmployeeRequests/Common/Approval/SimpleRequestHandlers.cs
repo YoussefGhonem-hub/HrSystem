@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Features.Payroll.Loans.Common;
 using HrSystem.Domain.Entities.Payroll;
 using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
@@ -111,25 +112,23 @@ public sealed class PersonalRequestHandler(ApplicationDbContext context) : IRequ
             || command.LoanAmount is not { } amount || command.LoanInstallmentMonths is not { } months)
             return Task.FromResult<Error?>(null);
 
-        // REQ-23: validate before dividing.
-        if (amount <= 0)
-            return Task.FromResult<Error?>(Error.Validation("Loan.InvalidAmount", "Loan amount must be greater than zero."));
-        if (months <= 0)
-            return Task.FromResult<Error?>(Error.Validation("Loan.InvalidInstallments", "Installment months must be greater than zero."));
-        if (command.LoanMonthlyDeduction is <= 0)
-            return Task.FromResult<Error?>(Error.Validation("Loan.InvalidDeduction", "Monthly deduction must be greater than zero."));
+        // REQ-23 / PAY-20: validate before dividing, with the same rules as an HR-created loan.
+        var monthly = command.LoanMonthlyDeduction ?? LoanRules.MonthlyFor(amount, months);
+        var invalid = LoanRules.Validate(amount, monthly, months);
+        if (invalid.Count > 0)
+            return Task.FromResult<Error?>(invalid[0]);
 
-        var startDate = command.LoanStartDate ?? DateTime.UtcNow;
+        var startDate = (command.LoanStartDate ?? DateTime.UtcNow).Date;
         context.Loans.Add(new Loan
         {
             EmployeeId = request.EmployeeId,
             LoanName = request.Title,
             TotalAmount = amount,
             RemainingAmount = amount,
-            MonthlyDeduction = command.LoanMonthlyDeduction ?? Math.Round(amount / months, 2),
+            MonthlyDeduction = monthly,
             InstallmentMonths = months,
             StartDate = startDate,
-            EndDate = startDate.AddMonths(months),
+            EndDate = LoanRules.PlannedEndDate(startDate, months),
             IsActive = true,
             Notes = $"Auto-created from request: {request.Title}",
             TenantId = request.TenantId,

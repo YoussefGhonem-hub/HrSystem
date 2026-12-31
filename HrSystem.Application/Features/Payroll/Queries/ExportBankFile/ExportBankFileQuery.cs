@@ -90,7 +90,7 @@ public class ExportBankFileQueryHandler
                 && !p.IsPaid);
 
         if (branchId.HasValue)
-            query = query.Where(p => p.Employee.BranchId == branchId.Value);
+            query = query.Where(p => p.BranchId == branchId.Value); // PAY-26: where the payslip was earned
 
         var payslips = await query.ToListAsync(cancellationToken);
 

@@ -9,10 +9,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.Payroll.Commands.DeletePayslips;
 
+/// <param name="PeriodStartDate">FE-25: one pay period of a weekly / bi-weekly month; null = every period.</param>
 public record DeletePayslipsCommand(
     int Month,
     int Year,
-    Guid? EmployeeId = null
+    Guid? EmployeeId = null,
+    DateTime? PeriodStartDate = null
 ) : IRequest<ErrorOr<GenericResponse<DeletePayslipsResultDto>>>;
 
 public class DeletePayslipsResultDto
@@ -49,10 +51,14 @@ public class DeletePayslipsCommandHandler
             return Error.Forbidden(description: "Only HR Managers and Admins can delete payslips.");
 
         // A month may hold several cycles (weekly / bi-weekly pay periods)
-        var cycles = await _context.PayrollCycles
-            .Where(c => c.Month == request.Month && c.Year == request.Year)
-            .OrderBy(c => c.PeriodStartDate)
-            .ToListAsync(cancellationToken);
+        var cyclesQuery = _context.PayrollCycles.Where(c => c.Month == request.Month && c.Year == request.Year);
+        if (request.PeriodStartDate.HasValue)
+        {
+            var start = request.PeriodStartDate.Value.Date;
+            cyclesQuery = cyclesQuery.Where(c => c.PeriodStartDate == start);
+        }
+
+        var cycles = await cyclesQuery.OrderBy(c => c.PeriodStartDate).ToListAsync(cancellationToken);
 
         if (cycles.Count == 0)
             return Error.NotFound(description: "Payroll cycle not found for the specified month and year.");

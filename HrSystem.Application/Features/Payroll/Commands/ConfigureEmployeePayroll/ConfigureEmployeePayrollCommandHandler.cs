@@ -1,6 +1,7 @@
 using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Commands;
+using HrSystem.Application.Features.Payroll.Common;
 using HrSystem.Domain.Entities.Payroll;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -159,7 +160,9 @@ public class ConfigureEmployeePayrollCommandHandler : IRequestHandler<ConfigureE
 
         SyncSalaryAllowances(salary, request.Allowances, tenantId, branchId, currentUserId);
         SyncSalaryDeductions(salary, request.Deductions, tenantId, branchId, currentUserId);
-        await _context.SaveChangesAsync(cancellationToken);
+        var saved = await SalaryVersioning.SaveAsync(_context, updatingExistingRecord ? null : currentSalary, cancellationToken);
+        if (saved.IsError)
+            return saved.Errors;
 
         var response = new EmployeePayrollConfigurationDto
         {

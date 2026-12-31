@@ -3,6 +3,7 @@ using ErrorOr;
 using HrSystem.Application.Features.Employees.Commands;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeSalaries;
 using HrSystem.Domain.Entities.Payroll;
+using HrSystem.Application.Features.Payroll.Common;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
@@ -64,35 +65,43 @@ public class AddEmployeeSalaryCommandHandler : IRequestHandler<AddEmployeeSalary
         currency ??= "EGP";
 
         var currentSalary = await _context.Salaries
+            .Include(s => s.Allowances)
+            .Include(s => s.Deductions)
             .FirstOrDefaultAsync(s => !s.IsDeleted && s.EmployeeId == request.EmployeeId && s.IsCurrent, cancellationToken);
 
+        var userId = CurrentUser.Id ?? Guid.Empty;
+        Salary salary;
         if (currentSalary != null)
         {
-            currentSalary.IsCurrent = false;
             currentSalary.EndDate = request.EffectiveDate > currentSalary.EffectiveDate
                 ? request.EffectiveDate.AddDays(-1)
                 : request.EffectiveDate;
-            currentSalary.MarkAsModified(CurrentUser.Id ?? Guid.Empty);
+
+            // PAY-16: a raise keeps the allowances, deductions, insurance and bank details.
+            salary = SalaryVersioning.CloneForNewVersion(currentSalary, request.BasicSalary, request.EffectiveDate, request.Notes, userId);
+        }
+        else
+        {
+            salary = new Salary
+            {
+                EmployeeId = request.EmployeeId,
+                BasicSalary = request.BasicSalary,
+                EffectiveDate = request.EffectiveDate,
+                Notes = request.Notes,
+                IsCurrent = true,
+                Currency = currency,
+                TenantId = employee.TenantId != Guid.Empty
+                    ? employee.TenantId
+                    : CurrentUser.OrganizationId ?? Guid.Empty,
+                BranchId = employee.BranchId
+            };
+            salary.MarkAsCreated(userId);
         }
 
-        var salary = new Salary
-        {
-            EmployeeId = request.EmployeeId,
-            BasicSalary = request.BasicSalary,
-            EffectiveDate = request.EffectiveDate,
-            Notes = request.Notes,
-            IsCurrent = true,
-            Currency = currency,
-            TenantId = employee.TenantId != Guid.Empty
-                ? employee.TenantId
-                : CurrentUser.OrganizationId ?? Guid.Empty,
-            BranchId = employee.BranchId
-        };
-
-        salary.MarkAsCreated(CurrentUser.Id ?? Guid.Empty);
-
         _context.Salaries.Add(salary);
-        await _context.SaveChangesAsync(cancellationToken);
+        var saved = await SalaryVersioning.SaveAsync(_context, currentSalary, cancellationToken);
+        if (saved.IsError)
+            return saved.Errors;
 
         var dto = new EmployeeSalaryDto
         {

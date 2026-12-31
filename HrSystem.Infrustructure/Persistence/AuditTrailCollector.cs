@@ -45,6 +45,15 @@ public static class AuditTrailCollector
         [typeof(BranchRequestSetting)] = AuditModules.OrganizationSettings,
         [typeof(Department)] = AuditModules.OrganizationSettings,
         [typeof(JobTitle)] = AuditModules.OrganizationSettings,
+
+        // STR-06 (P7): every payroll and loan change. Read by HrManagers only (no HR specialist: D-08).
+        [typeof(HrSystem.Domain.Entities.Payroll.Salary)] = AuditModules.Payroll,
+        [typeof(HrSystem.Domain.Entities.Payroll.SalaryAllowance)] = AuditModules.Payroll,
+        [typeof(HrSystem.Domain.Entities.Payroll.SalaryDeduction)] = AuditModules.Payroll,
+        [typeof(HrSystem.Domain.Entities.Payroll.Loan)] = AuditModules.Payroll,
+        [typeof(HrSystem.Domain.Entities.Payroll.Payslip)] = AuditModules.Payroll,
+        [typeof(HrSystem.Domain.Entities.Payroll.PayrollCycle)] = AuditModules.Payroll,
+        [typeof(HrSystem.Domain.Entities.Payroll.BankExportProfile)] = AuditModules.Payroll,
     };
 
     /// <summary>Bookkeeping columns that are never reported as user-visible changes.</summary>
@@ -355,4 +364,34 @@ public static class AuditTrailCollector
     }
 
     public sealed record AuditFieldChange(string Field, string? OldValue, string? NewValue);
+
+    /// <summary>
+    /// An audit row for a change made outside the change tracker (a set-based ExecuteUpdate that must stay atomic,
+    /// such as marking a payslip paid). Add it to the context and save it in the same transaction.
+    /// </summary>
+    public static AuditLog Manual(
+        string module, string entityName, Guid entityId, Guid tenantId, Guid? branchId, string action,
+        string? display, params AuditFieldChange[] changes)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var userId = CurrentUser.Id;
+        return new AuditLog
+        {
+            TenantId = tenantId,
+            BranchId = branchId,
+            CreatedDate = now,
+            CreatedBy = userId,
+            Module = module,
+            EntityName = entityName,
+            EntityId = entityId,
+            EntityDisplay = Truncate(display, 300),
+            Action = action,
+            ChangesJson = changes.Length > 0 ? JsonSerializer.Serialize(changes, JsonOptions) : null,
+            ChangedFieldsCount = changes.Length,
+            UserId = userId,
+            UserName = SafeUserName(),
+            IpAddress = SafeIpAddress(),
+            Timestamp = now
+        };
+    }
 }

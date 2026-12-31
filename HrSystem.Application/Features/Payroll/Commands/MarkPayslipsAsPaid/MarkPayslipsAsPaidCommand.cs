@@ -1,5 +1,7 @@
 using ErrorOr;
 using HrSystem.Application.Features.Payroll.Common;
+using HrSystem.Domain.Entities.Audit;
+using HrSystem.Domain.Entities.Payroll;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
@@ -42,6 +44,9 @@ public class MarkPayslipsAsPaidCommandHandler
         if (request.Year < 2000 || request.Year > 2100)
             return Error.Validation(description: "Invalid year.");
 
+        if (request.PayslipIds is { Count: 0 })
+            return Error.Validation("Payroll.NothingSelected", "Select at least one payslip to mark as paid.");
+
         var isSuperOrOrgAdmin = CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true
             || CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true;
         var branchId = isSuperOrOrgAdmin ? (Guid?)null : CurrentUser.BranchId;
@@ -57,96 +62,107 @@ public class MarkPayslipsAsPaidCommandHandler
 
         var cycleIds = cycles.Select(c => c.Id).ToList();
 
-        var query = _context.Payslips
-            .Include(p => p.Employee)
-            .Include(p => p.PayslipDeductions)
+        var query = _context.Payslips.AsNoTracking()
             .Where(p => !p.IsDeleted && cycleIds.Contains(p.PayrollCycleId));
 
+        // PAY-26: the payslip's own branch (where it was earned), not the employee's current one.
         if (branchId.HasValue)
-            query = query.Where(p => p.Employee.BranchId == branchId.Value);
+            query = query.Where(p => p.BranchId == branchId.Value);
 
-        // If specific payslip IDs are provided, filter by them
-        if (request.PayslipIds != null && request.PayslipIds.Count > 0)
+        if (request.PayslipIds != null)
             query = query.Where(p => request.PayslipIds.Contains(p.Id));
 
-        var payslips = await query.ToListAsync(cancellationToken);
+        var payslips = await query
+            .Select(p => new
+            {
+                p.Id, p.IsPaid, p.NetSalary, p.TenantId, p.BranchId, p.PayslipNumber,
+                Loans = p.PayslipDeductions.Where(d => d.LoanId != null).Select(d => new { LoanId = d.LoanId!.Value, d.Amount }).ToList()
+            })
+            .ToListAsync(cancellationToken);
 
         var result = new MarkPayslipsAsPaidResultDto
         {
-            CycleName = string.Join(", ", cycles.Select(c => c.CycleName))
+            CycleName = string.Join(", ", cycles.Select(c => c.CycleName)),
+            AlreadyPaid = payslips.Count(p => p.IsPaid)
         };
 
-        var payslipsToMark = payslips.Where(p => !p.IsPaid).ToList();
-        var loanIds = payslipsToMark
-            .SelectMany(p => p.PayslipDeductions)
-            .Where(d => !d.IsDeleted && d.LoanId.HasValue)
-            .Select(d => d.LoanId!.Value)
-            .Distinct()
-            .ToList();
-
-        var loansById = loanIds.Count == 0
-            ? new Dictionary<Guid, Domain.Entities.Payroll.Loan>()
-            : await _context.Loans
-                .Where(l => loanIds.Contains(l.Id))
-                .ToDictionaryAsync(l => l.Id, cancellationToken);
+        // PAY-08: nothing to pay is an error, never a cycle marked Paid.
+        if (payslips.All(p => p.IsPaid))
+        {
+            return payslips.Count == 0
+                ? Error.Validation("Payroll.NothingSelected", "No payslips match the selection.")
+                : Error.Validation("Payroll.AlreadyPaid", "The selected payslips are already paid.");
+        }
 
         var now = DateTime.UtcNow;
-        foreach (var payslip in payslips)
+        var userId = CurrentUser.Id;
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            if (payslip.IsPaid)
+            result.TotalMarked = 0;
+            result.TotalAmountPaid = 0;
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+            foreach (var payslip in payslips.Where(p => !p.IsPaid))
             {
-                result.AlreadyPaid++;
-                continue;
-            }
-
-            payslip.IsPaid = true;
-            payslip.PaidDate = now;
-
-            foreach (var deduction in payslip.PayslipDeductions.Where(d => !d.IsDeleted && d.LoanId.HasValue))
-            {
-                if (!loansById.TryGetValue(deduction.LoanId!.Value, out var loan))
-                    continue;
-
-                if (loan.IsDeleted || loan.RemainingAmount <= 0)
-                    continue;
-
-                var paidInstallmentAmount = Math.Min(deduction.Amount, loan.RemainingAmount);
-                if (paidInstallmentAmount <= 0)
-                    continue;
-
-                loan.RemainingAmount -= paidInstallmentAmount;
-                if (loan.RemainingAmount <= 0)
+                // DATA-08: only the request that flips the row pays it; a double click or a second tab finds
+                // IsPaid already set (0 rows) and leaves the loans alone.
+                var flipped = await _context.Payslips
+                    .Where(p => p.Id == payslip.Id && !p.IsPaid && !p.IsDeleted)
+                    .ExecuteUpdateAsync(set => set
+                        .SetProperty(p => p.IsPaid, true)
+                        .SetProperty(p => p.PaidDate, now)
+                        .SetProperty(p => p.ModifiedDate, DateTimeOffset.UtcNow)
+                        .SetProperty(p => p.ModifiedBy, userId), cancellationToken);
+                if (flipped == 0)
                 {
-                    loan.RemainingAmount = 0;
-                    loan.IsActive = false;
-                    loan.EndDate = payslip.PaidDate ?? now;
+                    result.AlreadyPaid++;
+                    continue;
                 }
+
+                _context.AuditLogs.Add(AuditTrailCollector.Manual(AuditModules.Payroll, nameof(Payslip), payslip.Id,
+                    payslip.TenantId, payslip.BranchId, AuditActions.Updated, payslip.PayslipNumber,
+                    new AuditTrailCollector.AuditFieldChange(nameof(Payslip.IsPaid), "False", "True"),
+                    new AuditTrailCollector.AuditFieldChange(nameof(Payslip.PaidDate), null, now.ToString("O"))));
+
+                foreach (var line in payslip.Loans.Where(l => l.Amount > 0))
+                {
+                    var before = await _context.Loans.AsNoTracking().Where(l => l.Id == line.LoanId)
+                        .Select(l => new { l.RemainingAmount, l.LoanName }).FirstOrDefaultAsync(cancellationToken);
+                    if (before is { RemainingAmount: > 0 })
+                    {
+                        _context.AuditLogs.Add(AuditTrailCollector.Manual(AuditModules.Payroll, nameof(Loan), line.LoanId,
+                            payslip.TenantId, payslip.BranchId, AuditActions.Updated, before.LoanName,
+                            new AuditTrailCollector.AuditFieldChange(nameof(Loan.RemainingAmount),
+                                before.RemainingAmount.ToString("0.00"), Math.Max(0m, before.RemainingAmount - line.Amount).ToString("0.00"))));
+                    }
+
+                    // Atomic in SQL: the balance never goes below zero, and the loan closes when it reaches it.
+                    await _context.Loans
+                        .Where(l => l.Id == line.LoanId && !l.IsDeleted && l.RemainingAmount > 0)
+                        .ExecuteUpdateAsync(set => set
+                            .SetProperty(l => l.IsActive, l => l.RemainingAmount - line.Amount > 0)
+                            .SetProperty(l => l.EndDate, l => l.RemainingAmount - line.Amount > 0 ? l.EndDate : now)
+                            .SetProperty(l => l.RemainingAmount, l => l.RemainingAmount - line.Amount > 0 ? l.RemainingAmount - line.Amount : 0m)
+                            .SetProperty(l => l.ModifiedDate, DateTimeOffset.UtcNow), cancellationToken);
+                }
+
+                result.TotalMarked++;
+                result.TotalAmountPaid += payslip.NetSalary;
             }
 
-            result.TotalMarked++;
-            result.TotalAmountPaid += payslip.NetSalary;
-        }
-
-        await _context.SaveChangesAsync(cancellationToken);
-
-        // Update each cycle's status: Paid when every payslip is paid, otherwise Processed.
-        foreach (var cycle in cycles)
-        {
-            var allPaid = !await _context.Payslips
-                .AnyAsync(p => !p.IsDeleted && p.PayrollCycleId == cycle.Id && !p.IsPaid, cancellationToken);
-
-            if (allPaid)
+            // PAY-14: Paid when every payslip of the cycle is paid, Processed when only some are.
+            foreach (var cycle in cycles)
             {
-                cycle.StatusId = PayrollStatusIds.Paid;
-                cycle.PaymentDate = now;
+                await PayrollCycleTotals.RecalculateAsync(_context, cycle, cancellationToken);
+                var anyPaid = await _context.Payslips.AnyAsync(p => !p.IsDeleted && p.PayrollCycleId == cycle.Id && p.IsPaid, cancellationToken);
+                if (cycle.StatusId == PayrollStatusIds.Paid) cycle.PaymentDate ??= now;
+                else if (anyPaid) cycle.StatusId = PayrollStatusIds.Processed;
             }
-            else
-            {
-                cycle.StatusId = PayrollStatusIds.Processed;
-            }
-        }
 
-        await _context.SaveChangesAsync(cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
 
         return GenericResponse<MarkPayslipsAsPaidResultDto>.SuccessResult(
             result,

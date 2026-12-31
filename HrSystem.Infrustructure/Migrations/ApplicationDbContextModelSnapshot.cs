@@ -3552,6 +3552,10 @@ namespace HrSystem.Infrustructure.Migrations
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
 
+                    b.HasIndex("TenantId", "PayrollCycleId", "EmployeeId")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
                     b.ToTable("Payslips", "Payroll");
                 });
 
@@ -3748,6 +3752,11 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<string>("PaymentMethod")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<decimal?>("SocialInsuranceEmployeeRate")
                         .HasColumnType("decimal(18,2)");
 
@@ -3762,6 +3771,11 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("EmployeeId");
 
                     b.HasIndex("IsDeleted");
+
+                    b.HasIndex("TenantId", "EmployeeId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Salaries_TenantId_EmployeeId_Current")
+                        .HasFilter("[IsCurrent] = 1 AND [IsDeleted] = 0");
 
                     b.ToTable("Salaries", "Payroll");
                 });

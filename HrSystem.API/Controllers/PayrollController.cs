@@ -82,9 +82,10 @@ public class PayrollController : APIBaseController
     /// </summary>
     [HttpDelete("delete-payslips")]
     [Authorize(Policy = Policies.HrManagers)]
-    public async Task<IActionResult> DeletePayslips([FromQuery] int month, [FromQuery] int year, [FromQuery] Guid? employeeId = null)
+    public async Task<IActionResult> DeletePayslips([FromQuery] int month, [FromQuery] int year,
+        [FromQuery] Guid? employeeId = null, [FromQuery] DateTime? periodStartDate = null)
     {
-        var command = new DeletePayslipsCommand(month, year, employeeId);
+        var command = new DeletePayslipsCommand(month, year, employeeId, periodStartDate);
         var result = await _mediator.Send(command);
 
         return result.Match(

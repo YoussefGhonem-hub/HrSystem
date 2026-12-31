@@ -120,6 +120,19 @@ public class LoansController : APIBaseController
     }
 
     /// <summary>
+    /// PAY-25: close (write off) a loan with a reason; its installments leave unpaid payslips.
+    /// </summary>
+    [HttpPost("{id:guid}/close")]
+    [Authorize(Policy = Policies.HrManagers)]
+    public async Task<IActionResult> CloseLoan(Guid id, [FromBody] CloseLoanBody body)
+    {
+        var result = await _mediator.Send(new CloseLoanCommand(id, body.Reason ?? string.Empty));
+        return result.Match(response => Ok(response), errors => Problem(errors));
+    }
+
+    public sealed record CloseLoanBody(string? Reason);
+
+    /// <summary>
     /// Returns active loans whose deductions haven't started yet for the given payroll period.
     /// Used by the Generate Payslips dialog to warn HR about new loans.
     /// </summary>

@@ -98,70 +98,75 @@ public class GeneratePayslipsCommandHandler
         if (eligiblePeriods.Count == 0)
             return Error.Validation(description: "Future payroll periods cannot be generated.");
 
-        var result = new GeneratePayslipsResultDto
-        {
-            CycleType = (settings?.CycleType ?? PayCycleType.MonthlyCalendar).ToString()
-        };
-
-        foreach (var future in futurePeriods)
-        {
-            result.Warnings.Add($"Skipped pay period {future.RangeLabel}: it has not started yet.");
-        }
-
-        // Payslip numbers are PS-YYYYMM-NNNN, unique per organization across all periods of the month (MT-08).
-        var payslipPrefix = $"PS-{request.Year}{request.Month:D2}-";
-        var existingPayslipNumbers = await _context.Payslips
-            .IgnoreQueryFilters()
-            .Where(p => p.TenantId == currentTenantId && p.PayslipNumber.StartsWith(payslipPrefix))
-            .Select(p => p.PayslipNumber)
-            .ToListAsync(cancellationToken);
-
-        var payslipCounter = 0;
-        foreach (var num in existingPayslipNumbers)
-        {
-            var parts = num.Split('-');
-            if (parts.Length >= 3 && int.TryParse(parts.Last(), out var seq) && seq > payslipCounter)
-                payslipCounter = seq;
-        }
-
         var isSuperOrOrgAdmin = CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true
             || CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true;
         var branchId = isSuperOrOrgAdmin ? (Guid?)null : CurrentUser.BranchId;
 
+        GeneratePayslipsResultDto result = null!;
         var touchedCycles = new List<PayrollCycle>();
 
-        foreach (var period in eligiblePeriods)
+        // DATA-18: one transaction for the whole run, and one run at a time per organization (an application lock
+        // held until commit), so two HR users generating together never hit the unique indexes or leave an empty
+        // Draft cycle behind; the second run sees the first one's payslips.
+        var strategy = _context.Database.CreateExecutionStrategy();
+        try
         {
-            var cycle = await GetOrCreateCycleAsync(period, currentTenantId, cancellationToken);
-            touchedCycles.Add(cycle);
-
-            var periodResult = new GeneratedPeriodResultDto
+            await strategy.ExecuteAsync(async () =>
             {
-                PayrollCycleId = cycle.Id,
-                CycleName = cycle.CycleName,
-                PeriodStartDate = period.StartDate,
-                PeriodEndDate = period.EndDate
-            };
+                _context.ChangeTracker.Clear();
+                touchedCycles.Clear();
+                result = new GeneratePayslipsResultDto
+                {
+                    CycleType = (settings?.CycleType ?? PayCycleType.MonthlyCalendar).ToString()
+                };
+                foreach (var future in futurePeriods)
+                    result.Warnings.Add($"Skipped pay period {future.RangeLabel}: it has not started yet.");
 
-            payslipCounter = await GenerateForPeriodAsync(
-                request, period, cycle, currentTenantId, branchId,
-                payslipPrefix, payslipCounter, result, periodResult, cancellationToken);
+                await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+                await _context.Database.ExecuteSqlRawAsync(
+                    "EXEC sp_getapplock @Resource = {0}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 60000;",
+                    new object[] { $"payroll-generate-{currentTenantId:N}" }, cancellationToken);
 
-            result.Periods.Add(periodResult);
-            cycle.StatusId = PayrollStatusIds.Pending;
+                foreach (var period in eligiblePeriods)
+                {
+                    var cycle = await GetOrCreateCycleAsync(period, currentTenantId, cancellationToken);
+                    touchedCycles.Add(cycle);
+
+                    var periodResult = new GeneratedPeriodResultDto
+                    {
+                        PayrollCycleId = cycle.Id,
+                        CycleName = cycle.CycleName,
+                        PeriodStartDate = period.StartDate,
+                        PeriodEndDate = period.EndDate
+                    };
+
+                    await GenerateForPeriodAsync(
+                        request, period, cycle, currentTenantId, branchId, result, periodResult, cancellationToken);
+
+                    result.Periods.Add(periodResult);
+                }
+
+                await _context.SaveChangesAsync(cancellationToken);
+
+                // PAY-14: totals and status come from the persisted payslips only: Pending with unpaid payslips,
+                // Paid when every one is paid, Processed when a paid cycle gets new unpaid payslips.
+                foreach (var cycle in touchedCycles)
+                {
+                    await PayrollCycleTotals.RecalculateAsync(_context, cycle, cancellationToken);
+                    if (cycle.StatusId == PayrollStatusIds.Draft
+                        && await _context.Payslips.AnyAsync(p => p.PayrollCycleId == cycle.Id && !p.IsDeleted, cancellationToken))
+                        cycle.StatusId = PayrollStatusIds.Pending;
+                }
+
+                await _context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            });
         }
-
-        await _context.SaveChangesAsync(cancellationToken);
-
-        // Recompute cycle totals from the persisted payslips so partial/branch-scoped runs never drift.
-        foreach (var cycle in touchedCycles)
+        catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase) == true)
         {
-            await PayrollCycleTotals.RecalculateAsync(_context, cycle, cancellationToken);
-            if (cycle.StatusId == PayrollStatusIds.Draft)
-                cycle.StatusId = PayrollStatusIds.Pending;
+            return Error.Conflict("Payroll.ConcurrentGeneration",
+                "Payroll for this period was changed at the same time by another request. Reload and try again.");
         }
-
-        await _context.SaveChangesAsync(cancellationToken);
 
         var firstCycle = touchedCycles[0];
         result.PayrollCycleId = firstCycle.Id;
@@ -227,14 +232,12 @@ public class GeneratePayslipsCommandHandler
     /// Generates (or updates) the payslips of one pay period. Returns the updated payslip counter.
     /// The facts come from <see cref="PayrollRunContext"/>, the money from <see cref="PayrollCalculator"/>.
     /// </summary>
-    private async Task<int> GenerateForPeriodAsync(
+    private async Task GenerateForPeriodAsync(
         GeneratePayslipsCommand request,
         PayPeriod period,
         PayrollCycle cycle,
         Guid tenantId,
         Guid? branchId,
-        string payslipPrefix,
-        int payslipCounter,
         GeneratePayslipsResultDto result,
         GeneratedPeriodResultDto periodResult,
         CancellationToken cancellationToken)
@@ -309,12 +312,11 @@ public class GeneratePayslipsCommandHandler
             var payslip = existingPayslip;
             if (payslip is null)
             {
-                payslipCounter++;
                 payslip = new Payslip
                 {
                     PayrollCycleId = cycle.Id,
                     EmployeeId = employee.Id,
-                    PayslipNumber = $"{payslipPrefix}{payslipCounter:D4}",
+                    PayslipNumber = await NextPayslipNumberAsync(tenantId, period, cancellationToken),
                     TenantId = employee.TenantId,
                     BranchId = employee.BranchId
                 };
@@ -390,7 +392,23 @@ public class GeneratePayslipsCommandHandler
             result.TotalOvertimeAmount += calc.OvertimeAmount;
             result.TotalLoanDeductions += calc.LoanDeduction;
         }
+    }
 
-        return payslipCounter;
+    /// <summary>
+    /// PAY-05: PS-YYYYMM-NNNN from the organization's own counter for the month (TenantSequences), so two runs
+    /// never pick the same number. The counter starts after the highest number already used.
+    /// </summary>
+    private async Task<string> NextPayslipNumberAsync(Guid tenantId, PayPeriod period, CancellationToken cancellationToken)
+    {
+        var prefix = $"PS-{period.Year}{period.Month:D2}-";
+        var next = await TenantSequences.NextAsync(_context, tenantId, $"Payslip-{period.Year}{period.Month:D2}", async () =>
+        {
+            var numbers = await _context.Payslips.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.TenantId == tenantId && p.PayslipNumber.StartsWith(prefix))
+                .Select(p => p.PayslipNumber)
+                .ToListAsync(cancellationToken);
+            return numbers.Select(n => int.TryParse(n[prefix.Length..], out var seq) ? seq : 0).DefaultIfEmpty(0).Max();
+        }, cancellationToken);
+        return $"{prefix}{next:D4}";
     }
 }

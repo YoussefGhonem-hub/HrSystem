@@ -1,6 +1,7 @@
 using ErrorOr;
 using HrSystem.Application.Features.Payroll.Loans.Queries.GetLoanById;
 using HrSystem.Domain.Entities.Payroll;
+using HrSystem.Application.Features.Payroll.Loans.Common;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
@@ -51,6 +52,9 @@ public class CreateLoanCommandHandler : IRequestHandler<CreateLoanCommand, Error
             return Error.Forbidden("Loan.BranchMismatch", "You can only create loans for employees in your branch");
         }
 
+        var invalid = LoanRules.Validate(request.TotalAmount, request.MonthlyDeduction, request.InstallmentMonths);
+        if (invalid.Count > 0) return invalid;
+
         var loan = new Loan
         {
             EmployeeId = request.EmployeeId,
@@ -60,7 +64,7 @@ public class CreateLoanCommandHandler : IRequestHandler<CreateLoanCommand, Error
             MonthlyDeduction = request.MonthlyDeduction,
             InstallmentMonths = request.InstallmentMonths,
             StartDate = request.StartDate,
-            EndDate = request.EndDate,
+            EndDate = request.EndDate ?? LoanRules.PlannedEndDate(request.StartDate, request.InstallmentMonths),
             IsActive = request.IsActive,
             Notes = request.Notes,
             TenantId = Guid.Empty, // auto-corrected to CurrentUser.OrganizationId by SaveChangesAsync
@@ -87,7 +91,7 @@ public class CreateLoanCommandHandler : IRequestHandler<CreateLoanCommand, Error
             MonthlyDeduction = created.MonthlyDeduction,
             InstallmentMonths = created.InstallmentMonths,
             StartDate = created.StartDate,
-            EndDate = created.EndDate ?? created.StartDate.AddMonths(created.InstallmentMonths > 0 ? created.InstallmentMonths - 1 : 0),
+            EndDate = created.EndDate ?? LoanRules.PlannedEndDate(created.StartDate, created.InstallmentMonths),
             IsActive = created.IsActive,
             Notes = created.Notes
         };

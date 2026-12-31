@@ -1,5 +1,6 @@
 using ErrorOr;
 using HrSystem.Application.Features.Payroll.Loans.Queries.GetLoanById;
+using HrSystem.Application.Features.Payroll.Loans.Common;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
@@ -53,6 +54,9 @@ public class UpdateLoanCommandHandler : IRequestHandler<UpdateLoanCommand, Error
             return Error.Forbidden("Loan.BranchMismatch", "You can only update loans for employees in your branch");
         }
 
+        var invalid = LoanRules.Validate(request.TotalAmount, request.MonthlyDeduction, request.InstallmentMonths);
+        if (invalid.Count > 0) return invalid;
+
         if (request.RemainingAmount < 0 || request.RemainingAmount > request.TotalAmount)
         {
             return Error.Validation("Loan.InvalidRemainingAmount", "Remaining amount must be between 0 and the total amount.");
@@ -93,7 +97,7 @@ public class UpdateLoanCommandHandler : IRequestHandler<UpdateLoanCommand, Error
         loan.MonthlyDeduction = request.MonthlyDeduction;
         loan.InstallmentMonths = request.InstallmentMonths;
         loan.StartDate = request.StartDate;
-        loan.EndDate = request.EndDate;
+        loan.EndDate = request.EndDate ?? LoanRules.PlannedEndDate(request.StartDate, request.InstallmentMonths);
         loan.IsActive = request.IsActive;
         loan.Notes = request.Notes;
         loan.MarkAsModified(CurrentUser.Id ?? Guid.Empty);
@@ -117,7 +121,7 @@ public class UpdateLoanCommandHandler : IRequestHandler<UpdateLoanCommand, Error
             MonthlyDeduction = updated.MonthlyDeduction,
             InstallmentMonths = updated.InstallmentMonths,
             StartDate = updated.StartDate,
-            EndDate = updated.EndDate ?? updated.StartDate.AddMonths(updated.InstallmentMonths > 0 ? updated.InstallmentMonths - 1 : 0),
+            EndDate = updated.EndDate ?? LoanRules.PlannedEndDate(updated.StartDate, updated.InstallmentMonths),
             IsActive = updated.IsActive,
             Notes = updated.Notes
         };
