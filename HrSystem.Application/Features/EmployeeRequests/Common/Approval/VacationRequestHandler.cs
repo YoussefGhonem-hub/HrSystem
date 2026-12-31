@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Features.LeaveBalances;
 using HrSystem.Domain.Entities.Leave;
 using HrSystem.Domain.Entities.Requests;
 using HrSystem.Domain.Enums;
@@ -39,19 +40,25 @@ public sealed class VacationRequestHandler(ApplicationDbContext context) : IRequ
         if (request.StartDate.Value.Year != request.EndDate.Value.Year)
             return Error.Validation(description: "Leave requests spanning multiple calendar years must be split per year before approval.");
 
+        // REQ-13: unpaid leave has no balance; detail.IsPaid = false is what payroll deducts from salary.
+        if (!detail.IsPaid)
+            return null;
+
         var year = request.StartDate.Value.Year;
         var requestedDays = detail.TotalDays;
+        var vacationType = detail.VacationType
+            ?? await context.VacationTypes.FirstAsync(t => t.Id == detail.VacationTypeId, cancellationToken);
+        var employee = request.Employee
+            ?? await context.Employees.FirstAsync(e => e.Id == request.EmployeeId, cancellationToken);
 
-        var balance = await context.EmployeeLeaveBalances
-            .FirstOrDefaultAsync(b => b.EmployeeId == request.EmployeeId
-                                      && b.VacationTypeId == detail.VacationTypeId
-                                      && b.Year == year, cancellationToken);
+        // REQ-21: a missing balance row for the vacation's year is allocated by the organization's policy.
+        var balance = await LeaveEntitlement.GetOrAllocateAsync(context, employee, vacationType, year, persist: true, cancellationToken);
         if (balance is null)
-            return Error.Validation(description: "Leave balance is not configured for this employee, vacation type, and year.");
+            return null;
 
         var available = balance.CalculateAvailableDays();
         if (available < requestedDays)
-            return Error.Validation(description: $"Insufficient leave balance. Requested {requestedDays:0.##} day(s) but only {available:0.##} day(s) are available.");
+            return Error.Validation("Vacation.InsufficientBalance", $"Insufficient leave balance. Requested {requestedDays:0.##} day(s) but only {available:0.##} day(s) are available.");
 
         balance.UsedDays += requestedDays;
         context.EmployeeLeaveTransactions.Add(Transaction(balance, request.Id, LeaveTransactionType.Deduction,

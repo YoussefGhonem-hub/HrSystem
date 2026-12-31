@@ -13,6 +13,12 @@ public class VacationRequestDetail : BaseAuditableMasterEntity
     // Vacation type from master (for dropdown selection)
     public Guid VacationTypeId { get; set; }
     public decimal TotalDays { get; set; }
+
+    /// <summary>
+    /// REQ-13: the vacation type's IsPaid when the request was submitted. Unpaid leave is approved without a
+    /// balance deduction, and payroll deducts it from salary.
+    /// </summary>
+    public bool IsPaid { get; set; } = true;
     
     // Approval workflow
     public Guid? ManagerId { get; set; }

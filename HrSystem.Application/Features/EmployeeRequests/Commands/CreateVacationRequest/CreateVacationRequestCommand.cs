@@ -1,8 +1,10 @@
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Common;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
+using HrSystem.Application.Features.LeaveBalances;
 using HrSystem.Domain.Entities.Requests;
 using HrSystem.Domain.Enums;
+using Employee = HrSystem.Domain.Entities.Employee.Employee;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
@@ -63,9 +65,9 @@ public class CreateVacationRequestCommandHandler(ApplicationDbContext context, R
             return days.Errors;
         var totalDays = days.Value;
 
-        if (await ExceedsEmployeeLimitAsync(request, startDate.Year, totalDays, cancellationToken))
-            return Error.Validation("Vacation.LimitExceeded",
-                "This request would exceed your annual vacation day limit for this vacation type.");
+        var entitlement = await CheckEntitlementAsync(draft.Employee, vacationType, startDate.Year, totalDays, cancellationToken);
+        if (entitlement is { } entitlementError)
+            return entitlementError;
 
         var created = await submitter.CreateAsync(draft, vacationType,
             new RequestFields(request.Title, request.Description, request.StartDate, request.EndDate, request.Attachment), cancellationToken);
@@ -77,6 +79,7 @@ public class CreateVacationRequestCommandHandler(ApplicationDbContext context, R
         {
             VacationTypeId = request.VacationTypeId,
             TotalDays = totalDays,
+            IsPaid = vacationType.IsPaid,
             ManagerId = draft.Employee.DirectManagerId,
             EmergencyContactName = request.EmergencyContactName,
             EmergencyContactPhone = request.EmergencyContactPhone
@@ -99,31 +102,40 @@ public class CreateVacationRequestCommandHandler(ApplicationDbContext context, R
         return GenericResponse<EmployeeRequestDto>.SuccessResult(dto, "Vacation request submitted successfully.");
     }
 
-    private static readonly EmployeeRequestStatus[] CountedStatuses =
-    [
-        EmployeeRequestStatus.Pending, EmployeeRequestStatus.ManagerApproved,
-        EmployeeRequestStatus.Approved, EmployeeRequestStatus.Completed
-    ];
-
-    /// <summary>The employee's own yearly limit for the type, counted in the vacation's year (open and approved requests).</summary>
-    private async Task<bool> ExceedsEmployeeLimitAsync(
-        CreateVacationRequestCommand request, int year, decimal totalDays, CancellationToken cancellationToken)
+    /// <summary>
+    /// REQ-06: the request must fit, in the vacation's year, the employee's own limit, the unpaid type's yearly cap,
+    /// and for a paid type its balance after the days already held by open requests.
+    /// </summary>
+    private async Task<Error?> CheckEntitlementAsync(
+        Employee employee, VacationType vacationType, int year, decimal totalDays, CancellationToken cancellationToken)
     {
-        var maxDays = await context.EmployeeVacationLimits.AsNoTracking()
-            .Where(l => l.EmployeeId == request.EmployeeId && l.VacationTypeId == request.VacationTypeId)
+        var employeeLimit = await context.EmployeeVacationLimits.AsNoTracking()
+            .Where(l => l.EmployeeId == employee.Id && l.VacationTypeId == vacationType.Id)
             .Select(l => l.MaxDaysPerYear)
             .FirstOrDefaultAsync(cancellationToken);
-        if (!maxDays.HasValue)
-            return false;
+        var typeCap = vacationType.IsPaid ? null : vacationType.MaxDaysPerYear;
+        if (employeeLimit.HasValue || typeCap.HasValue)
+        {
+            var requested = await LeaveEntitlement.RequestedDaysAsync(context, employee.Id, vacationType.Id, year,
+                LeaveEntitlement.CountedStatuses, cancellationToken);
+            if (employeeLimit.HasValue && requested + totalDays > employeeLimit.Value)
+                return Error.Validation("Vacation.LimitExceeded",
+                    "This request would exceed your annual vacation day limit for this vacation type.");
+            if (typeCap.HasValue && requested + totalDays > typeCap.Value)
+                return Error.Validation("Vacation.MaxDaysPerYear",
+                    $"This vacation type allows {typeCap.Value} day(s) per year; {requested:0.##} are already requested or taken.");
+        }
 
-        var usedDays = await context.VacationRequestDetails.AsNoTracking()
-            .Where(vd => vd.VacationTypeId == request.VacationTypeId
-                         && vd.EmployeeRequest.EmployeeId == request.EmployeeId
-                         && vd.EmployeeRequest.StartDate.HasValue
-                         && vd.EmployeeRequest.StartDate.Value.Year == year
-                         && CountedStatuses.Contains(vd.EmployeeRequest.Status))
-            .SumAsync(vd => vd.TotalDays, cancellationToken);
+        var balance = await LeaveEntitlement.GetOrAllocateAsync(context, employee, vacationType, year, persist: false, cancellationToken);
+        if (balance is null)
+            return null;
 
-        return usedDays + totalDays > maxDays.Value;
+        var held = await LeaveEntitlement.RequestedDaysAsync(context, employee.Id, vacationType.Id, year,
+            LeaveEntitlement.OpenStatuses, cancellationToken);
+        var available = balance.CalculateAvailableDays() - held;
+        return available < totalDays
+            ? Error.Validation("Vacation.InsufficientBalance",
+                $"Insufficient leave balance. Requested {totalDays:0.##} day(s) but only {Math.Max(0, available):0.##} day(s) are available in {year}, counting requests awaiting approval.")
+            : null;
     }
 }

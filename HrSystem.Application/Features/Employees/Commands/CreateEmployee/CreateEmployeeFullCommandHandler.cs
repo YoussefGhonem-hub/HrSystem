@@ -2,6 +2,7 @@
 using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
+using HrSystem.Application.Features.LeaveBalances;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Domain.Entities.Attendance;
@@ -491,7 +492,7 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
 
         var vacationTypes = await _context.VacationTypes
             .AsNoTracking()
-            .Where(v => v.IsActive)
+            .Where(v => v.IsActive && v.IsPaid)
             .Select(v => new { v.Id, v.NameEn, v.MaxDaysPerYear })
             .ToListAsync(cancellationToken);
 
@@ -507,11 +508,17 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
             ["Compensatory Leave"] = leaves?.Compensatory
         };
 
+        // REQ-21: the policy default is prorated by the hiring date. A paid type with no MaxDaysPerYear and no
+        // value sent gets no row, so it stays not balance-tracked (LeaveEntitlement) instead of a 0-day balance.
         foreach (var vt in vacationTypes)
         {
-            var allocatedDays = overrides.TryGetValue(vt.NameEn, out var sent) && sent.HasValue
-                ? sent.Value
-                : vt.MaxDaysPerYear ?? 0;
+            decimal allocatedDays;
+            if (overrides.TryGetValue(vt.NameEn, out var sent) && sent.HasValue)
+                allocatedDays = sent.Value;
+            else if (vt.MaxDaysPerYear is { } maxDays)
+                allocatedDays = LeaveEntitlement.Allocation(maxDays, employee.HiringDate, currentYear);
+            else
+                continue;
 
             _context.EmployeeLeaveBalances.Add(new EmployeeLeaveBalance
             {

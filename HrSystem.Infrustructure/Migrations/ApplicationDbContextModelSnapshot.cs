@@ -6077,6 +6077,9 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsPaid")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("ManagerApprovalDate")
                         .HasColumnType("datetime2");
 

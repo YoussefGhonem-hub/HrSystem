@@ -82,12 +82,22 @@ public class UpsertEmployeeLeaveBalancesCommandHandler
 
         foreach (var allocation in request.Allocations)
         {
-            var allocationNotes = allocation.Notes?.Trim();
-            var targetCarryOver = allocation.CarryOverDays ?? 0m;
-            var targetManualAdjustment = allocation.ManualAdjustmentDays ?? 0m;
-
             var balance = existingBalances.FirstOrDefault(b => b.VacationTypeId == allocation.VacationTypeId);
             var previousAvailable = balance?.CalculateAvailableDays() ?? 0m;
+
+            // REQ-22: a field left out keeps its current value instead of being reset to 0.
+            var allocationNotes = allocation.Notes?.Trim() ?? balance?.Notes;
+            var targetCarryOver = allocation.CarryOverDays ?? balance?.CarryOverDays ?? 0m;
+            var targetManualAdjustment = allocation.ManualAdjustmentDays ?? balance?.ManualAdjustmentDays ?? 0m;
+
+            // REQ-22: the days already taken must still fit; nothing is saved when one allocation does not.
+            var usedDays = balance?.UsedDays ?? 0m;
+            if (allocation.AllocatedDays + targetCarryOver + targetManualAdjustment < usedDays)
+            {
+                return Error.Validation("LeaveBalance.BelowUsed",
+                    $"{vacationTypes[allocation.VacationTypeId].NameEn}: allocated, carried over and adjusted days " +
+                    $"cannot total less than the {usedDays:0.##} day(s) already taken in {request.Year}.");
+            }
 
             if (balance is null)
             {
