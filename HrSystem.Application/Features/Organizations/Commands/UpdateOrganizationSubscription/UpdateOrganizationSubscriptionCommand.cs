@@ -106,6 +106,10 @@ public class UpdateOrganizationSubscriptionCommandHandler
         organization.SubscriptionPlanId = plan.Id;
         organization.SubscriptionStartDate = request.SubscriptionStartDate ?? organization.SubscriptionStartDate;
         organization.SubscriptionEndDate = request.SubscriptionEndDate;
+        // ORG-10: a paid subscription that runs past the trial ends the trial, so the invoice job bills it.
+        if (organization.IsTrialPeriod && request.SubscriptionEndDate is { } paidUntil
+            && (organization.TrialEndDate is null || paidUntil.Date > organization.TrialEndDate.Value.Date))
+            organization.IsTrialPeriod = false;
         organization.BillingCycle = normalizedBillingCycle; // ORG-03: the invoice job bills by it
         organization.CurrentEmployeeCount = activeEmployees;
         organization.MaxEmployees = plan.MaxEmployees;

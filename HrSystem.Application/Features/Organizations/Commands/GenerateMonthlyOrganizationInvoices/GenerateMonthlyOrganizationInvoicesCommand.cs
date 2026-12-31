@@ -232,7 +232,8 @@ public class GenerateMonthlyOrganizationInvoicesCommandHandler
     private static bool IsTrialForWholePeriod(Organization organization, DateTime periodStart, DateTime periodEnd) =>
         organization.IsTrialPeriod
         && organization.TrialEndDate is { } trialEnd && trialEnd.Date >= periodEnd.Date
-        && organization.SubscriptionEndDate is null;
+        // CreateOrganizationFull also sets SubscriptionEndDate to the trial end; only a subscription past the trial is paid.
+        && (organization.SubscriptionEndDate is null || organization.SubscriptionEndDate.Value.Date <= trialEnd.Date);
 
     private Task<bool> InvoiceExistsAsync(Guid organizationId, DateTime start, DateTime end, CancellationToken ct) =>
         _context.OrganizationInvoices

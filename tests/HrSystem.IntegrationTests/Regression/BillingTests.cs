@@ -168,6 +168,35 @@ public sealed class BillingTests
     }
 
     [Fact]
+    public async Task Trial_Org_Created_With_TrialDays_Not_Invoiced_Until_Paid_Subscription()
+    {
+        // CreateOrganizationFull sets SubscriptionEndDate = TrialEndDate for a trial organization.
+        var shared = await _sql.WorldAsync();
+        var planId = await SubscriptionGatingTests.AddPlanAsync(shared, _ => { });
+        var trial = await NewOrgAsync(shared, employees: 2, o =>
+        {
+            o.SubscriptionPlanId = planId;
+            o.IsTrialPeriod = true;
+            o.TrialEndDate = new DateTime(2100, 12, 31);
+            o.SubscriptionEndDate = new DateTime(2100, 12, 31);
+        });
+
+        await GenerateAsync(shared, 2097, 3);
+        (await InvoicesAsync(shared, trial)).Should().BeEmpty("the subscription end only mirrors the trial end");
+
+        await WithDbAsync(shared, async db =>
+        {
+            var org = await db.Organizations.IgnoreQueryFilters().SingleAsync(o => o.Id == trial);
+            org.SubscriptionEndDate = new DateTime(2101, 12, 31);
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        await GenerateAsync(shared, 2097, 4);
+        (await InvoicesAsync(shared, trial)).Should().ContainSingle("a subscription past the trial is paid");
+    }
+
+    [Fact]
     public async Task Partial_Payment_Then_Collect_Paid_Invoice_400()
     {
         var shared = await _sql.WorldAsync();
