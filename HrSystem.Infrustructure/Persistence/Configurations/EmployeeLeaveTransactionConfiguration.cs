@@ -18,6 +18,12 @@ public class EmployeeLeaveTransactionConfiguration : IEntityTypeConfiguration<Em
         builder.HasIndex(t => new { t.EmployeeId, t.VacationTypeId, t.Year });
         builder.HasIndex(t => t.EmployeeLeaveBalanceId);
 
+        // REQ-12: a request is deducted from the balance at most once.
+        builder.HasIndex(t => new { t.TenantId, t.ReferenceType, t.ReferenceId })
+            .IsUnique()
+            .HasFilter("[TransactionType] = 4 AND [ReferenceId] IS NOT NULL AND [IsDeleted] = 0")
+            .HasDatabaseName("UX_EmployeeLeaveTransactions_OneDeductionPerReference");
+
         builder.HasOne<EmployeeLeaveBalance>()
             .WithMany(b => b.Transactions)
             .HasForeignKey(t => t.EmployeeLeaveBalanceId)

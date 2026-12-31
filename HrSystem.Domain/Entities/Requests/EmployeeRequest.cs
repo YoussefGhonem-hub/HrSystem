@@ -54,4 +54,5 @@ public class EmployeeRequest : BaseAuditableEntity
     public virtual PersonalRequestDetail? PersonalDetail { get; set; }
     public virtual FeedbackRequestDetail? FeedbackDetail { get; set; }
     public virtual PermissionRequestDetail? PermissionDetail { get; set; }
+    public virtual AttendanceCorrectionRequestDetail? AttendanceCorrectionDetail { get; set; }
 }

@@ -1,6 +1,7 @@
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Common;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
+using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
@@ -59,6 +60,14 @@ public class CreateAttendanceCorrectionRequestCommandHandler(ApplicationDbContex
         if (created.IsError)
             return created.Errors;
 
+        // REQ-18: typed values for the approval; the description lines stay for display and older readers.
+        created.Value.AttendanceCorrectionDetail = new AttendanceCorrectionRequestDetail
+        {
+            AttendanceCorrectionTypeId = correctionType.Id,
+            AttendanceDate = day,
+            CorrectedTime = request.CorrectedTime,
+            Reason = request.Reason?.Trim()
+        };
         await submitter.SaveAsync(created.Value, cancellationToken);
         return GenericResponse<EmployeeRequestDto>.SuccessResult(
             RequestSubmitter.Response(draft, created.Value), "Attendance correction request submitted successfully.");

@@ -19,6 +19,12 @@ public class GetPayslipsWithStatisticsQueryHandler : IRequestHandler<GetPayslips
         _context = context;
     }
 
+    // Gregorian month names in the caller's language (FE-28). Plain "ar" would give Hijri month names.
+    private static DateTimeFormatInfo MonthNames =>
+        (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == LanguageDefaults.Arabic
+            ? CultureInfo.GetCultureInfo("ar-EG")
+            : CultureInfo.GetCultureInfo("en-US")).DateTimeFormat;
+
     public async Task<ErrorOr<GenericResponse<PayslipsResponseDto>>> Handle(
         GetPayslipsWithStatisticsQuery request,
         CancellationToken cancellationToken)
@@ -97,7 +103,7 @@ public class GetPayslipsWithStatisticsQueryHandler : IRequestHandler<GetPayslips
                 NetSalary = p.NetSalary,
                 Month = p.PayrollCycle.Month,
                 Year = p.PayrollCycle.Year,
-                MonthName = CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(p.PayrollCycle.Month),
+                MonthName = MonthNames.GetMonthName(p.PayrollCycle.Month),
                 CycleName = p.PayrollCycle.CycleName,
                 PeriodStartDate = p.PayrollCycle.PeriodStartDate,
                 PeriodEndDate = p.PayrollCycle.PeriodEndDate,

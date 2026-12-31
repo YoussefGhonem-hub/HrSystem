@@ -10,6 +10,9 @@ public class EmployeeRequestConfiguration : IEntityTypeConfiguration<EmployeeReq
     {
         builder.ToTable("EmployeeRequests", "Requests");
 
+        // REQ-12: two approvals (or an approval and a cancel) of the same request cannot both save.
+        builder.Property<byte[]>("RowVersion").IsRowVersion();
+
         builder.Property(r => r.Title).IsRequired().HasMaxLength(250);
         builder.Property(r => r.Description).HasMaxLength(2000);
         builder.Property(r => r.AttachmentUrl).HasMaxLength(1024);

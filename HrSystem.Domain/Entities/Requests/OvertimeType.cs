@@ -12,6 +12,9 @@ public class OvertimeType : BaseAuditableEntity, IOrganizationScoped, IRequestSu
     public string NameEn { get; set; } = string.Empty;
     public string? Description { get; set; }
     public decimal DefaultMultiplier { get; set; } = 1.5m;
+
+    /// <summary>PAY-21: most overtime hours one request may claim for a day; null uses the system cap.</summary>
+    public decimal? MaxHoursPerDay { get; set; }
     public bool RequiresManagerApproval { get; set; } = true;
     public bool RequireAttachment { get; set; }
     public bool IsActive { get; set; } = true;

@@ -41,7 +41,9 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
         .ToList();
 
     options.DefaultRequestCulture = new RequestCulture(LanguageDefaults.English);
-    options.SupportedCultures = supportedCultures;
+    // FE-28: Accept-Language picks the message language (UI culture) only. Number and date parsing stays on
+    // English, so "1.5" binds the same way for an Arabic client instead of failing or becoming 15.
+    options.SupportedCultures = [new CultureInfo(LanguageDefaults.English)];
     options.SupportedUICultures = supportedCultures;
     options.RequestCultureProviders =
     [

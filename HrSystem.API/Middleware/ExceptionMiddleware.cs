@@ -1,5 +1,6 @@
 using HrSystem.Shared.Common;
 using HrSystem.API.Common.Localization;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Text.Json;
@@ -105,6 +106,17 @@ public class ExceptionMiddleware
                 (int)HttpStatusCode.BadRequest,
                 "Invalid operation",
                 Detail("The operation could not be completed.")
+            ),
+            // REQ-12: someone else saved the same record first (row version), or the same row was inserted twice.
+            DbUpdateConcurrencyException => (
+                (int)HttpStatusCode.Conflict,
+                "The record was changed by someone else",
+                Detail("Someone else changed this record at the same time. Reload it and try again.")
+            ),
+            DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } } => (
+                (int)HttpStatusCode.Conflict,
+                "The record already exists",
+                Detail("The same change was saved at the same time by another request. Reload and try again.")
             ),
             DbUpdateException dbEx => (
                 (int)HttpStatusCode.InternalServerError,

@@ -10,6 +10,9 @@ public class EmployeeLeaveBalanceConfiguration : IEntityTypeConfiguration<Employ
     {
         builder.ToTable("EmployeeLeaveBalances", "Leave");
 
+        // REQ-12: concurrent deductions from the same balance cannot both save.
+        builder.Property<byte[]>("RowVersion").IsRowVersion();
+
         builder.Property(b => b.Year).IsRequired();
         builder.Property(b => b.AllocatedDays).HasPrecision(9, 2).HasDefaultValue(0m);
         builder.Property(b => b.CarryOverDays).HasPrecision(9, 2).HasDefaultValue(0m);

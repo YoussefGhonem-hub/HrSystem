@@ -62,7 +62,6 @@ public sealed class AuthorizationMatrixTests
 
         // Branch request settings (HRM for own branch) and per-employee request limits (leave-balance writes).
         (@" api/BranchRequestSettings", Policies.HrManagers),
-        (@"^PUT api/EmployeeRequests/branches/\{branchId:guid\}/settings$", Policies.HrManagers),
         (@" api/employee-request-limits/", Policies.HrStaff),
 
         // Employee assets: list for HR and managers, own assets and by id (ownership checked), writes HR.

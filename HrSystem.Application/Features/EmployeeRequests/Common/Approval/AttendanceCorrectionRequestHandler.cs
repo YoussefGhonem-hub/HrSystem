@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Domain.Entities.Requests;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
@@ -21,17 +22,33 @@ public sealed class AttendanceCorrectionRequestHandler(ApplicationDbContext cont
     public async Task<Error?> OnApprovedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
     {
         var request = decision.Request;
-        if (string.IsNullOrWhiteSpace(request.Description))
-            return Error.Validation("AttendanceCorrection.MissingData", "Attendance correction details are missing.");
+        var detail = request.AttendanceCorrectionDetail
+            ?? await context.AttendanceCorrectionRequestDetails.FirstOrDefaultAsync(d => d.EmployeeRequestId == request.Id, cancellationToken);
 
-        if (!TryRead(request.Description, "AttendanceCorrectionTypeId", out var typeRaw) || !Guid.TryParse(typeRaw, out var typeId))
-            return Error.Validation("AttendanceCorrection.InvalidType", "Attendance correction type is invalid or missing.");
+        // REQ-18: typed values; requests submitted before the detail table existed are read from the description.
+        Guid typeId;
+        DateTime date;
+        TimeSpan time;
+        if (detail is not null)
+        {
+            (typeId, date, time) = (detail.AttendanceCorrectionTypeId, detail.AttendanceDate, detail.CorrectedTime);
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(request.Description))
+                return Error.Validation("AttendanceCorrection.MissingData", "Attendance correction details are missing.");
 
-        if (!TryRead(request.Description, "AttendanceDate", out var dateRaw) || !DateTime.TryParse(dateRaw, out var date))
-            return Error.Validation("AttendanceCorrection.InvalidDate", "Attendance correction date is invalid or missing.");
+            if (!TryRead(request.Description, "AttendanceCorrectionTypeId", out var typeRaw) || !Guid.TryParse(typeRaw, out typeId))
+                return Error.Validation("AttendanceCorrection.InvalidType", "Attendance correction type is invalid or missing.");
 
-        if (!TryRead(request.Description, "CorrectedTime", out var timeRaw) || !TimeSpan.TryParse(timeRaw, out var time))
-            return Error.Validation("AttendanceCorrection.InvalidTime", "Attendance correction time is invalid or missing.");
+            if (!TryRead(request.Description, "AttendanceDate", out var dateRaw)
+                || !DateTime.TryParse(dateRaw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out date))
+                return Error.Validation("AttendanceCorrection.InvalidDate", "Attendance correction date is invalid or missing.");
+
+            if (!TryRead(request.Description, "CorrectedTime", out var timeRaw)
+                || !TimeSpan.TryParse(timeRaw, System.Globalization.CultureInfo.InvariantCulture, out time))
+                return Error.Validation("AttendanceCorrection.InvalidTime", "Attendance correction time is invalid or missing.");
+        }
 
         var type = await context.AttendanceCorrectionTypes.AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == typeId && !t.IsDeleted, cancellationToken);
@@ -74,15 +91,14 @@ public sealed class AttendanceCorrectionRequestHandler(ApplicationDbContext cont
             attendance.CheckOutMethod = AttendanceMethod.Manual;
         }
 
-        if (attendance.CheckInTime.HasValue && attendance.CheckOutTime.HasValue)
-        {
-            if (attendance.CheckOutTime.Value < attendance.CheckInTime.Value)
-                return Error.Validation("AttendanceCorrection.InvalidRange", "Check-out time cannot be earlier than check-in time.");
+        if (attendance.CheckInTime.HasValue && attendance.CheckOutTime.HasValue
+            && attendance.CheckOutTime.Value < attendance.CheckInTime.Value)
+            return Error.Validation("AttendanceCorrection.InvalidRange", "Check-out time cannot be earlier than check-in time.");
 
-            attendance.WorkedHours = attendance.CheckOutTime.Value - attendance.CheckInTime.Value;
-        }
-
-        attendance.StatusId = AttendanceStatusIds.Present;
+        // REQ-18: the shared calculator derives worked hours, late/early minutes and the status from the branch
+        // schedule, as every other attendance write does; a corrected check-in no longer leaves IsLate behind.
+        var branchId = request.Employee?.BranchId ?? request.BranchId;
+        await AttendanceMetricsCalculator.ApplyAsync(context, attendance, branchId, cancellationToken);
         attendance.MarkAsModified(CurrentUser.Id ?? Guid.Empty);
         return null;
     }

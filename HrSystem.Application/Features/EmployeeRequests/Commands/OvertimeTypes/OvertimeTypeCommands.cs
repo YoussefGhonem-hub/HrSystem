@@ -18,7 +18,8 @@ public record CreateOvertimeTypeCommand(
     bool RequiresManagerApproval,
     bool RequireAttachment,
     bool IsActive,
-    int SortOrder
+    int SortOrder,
+    decimal? MaxHoursPerDay = null
 ) : IRequest<ErrorOr<GenericResponse<OvertimeTypeDetailDto>>>;
 
 public class CreateOvertimeTypeCommandHandler : IRequestHandler<CreateOvertimeTypeCommand, ErrorOr<GenericResponse<OvertimeTypeDetailDto>>>
@@ -40,6 +41,7 @@ public class CreateOvertimeTypeCommandHandler : IRequestHandler<CreateOvertimeTy
             NameEn = request.NameEn,
             Description = request.Description,
             DefaultMultiplier = request.DefaultMultiplier,
+            MaxHoursPerDay = request.MaxHoursPerDay,
             RequiresManagerApproval = request.RequiresManagerApproval,
             RequireAttachment = request.RequireAttachment,
             IsActive = request.IsActive,
@@ -62,6 +64,7 @@ public class CreateOvertimeTypeCommandHandler : IRequestHandler<CreateOvertimeTy
             NameEn = entity.NameEn,
             Description = entity.Description,
             DefaultMultiplier = entity.DefaultMultiplier,
+            MaxHoursPerDay = entity.MaxHoursPerDay,
             RequiresManagerApproval = entity.RequiresManagerApproval,
             RequireAttachment = entity.RequireAttachment,
             IsActive = entity.IsActive,
@@ -85,7 +88,8 @@ public record UpdateOvertimeTypeCommand(
     bool RequiresManagerApproval,
     bool RequireAttachment,
     bool IsActive,
-    int SortOrder
+    int SortOrder,
+    decimal? MaxHoursPerDay = null
 ) : IRequest<ErrorOr<GenericResponse<OvertimeTypeDetailDto>>>;
 
 public class UpdateOvertimeTypeCommandHandler : IRequestHandler<UpdateOvertimeTypeCommand, ErrorOr<GenericResponse<OvertimeTypeDetailDto>>>
@@ -113,6 +117,7 @@ public class UpdateOvertimeTypeCommandHandler : IRequestHandler<UpdateOvertimeTy
         entity.NameEn = request.NameEn;
         entity.Description = request.Description;
         entity.DefaultMultiplier = request.DefaultMultiplier;
+        entity.MaxHoursPerDay = request.MaxHoursPerDay;
         entity.RequiresManagerApproval = request.RequiresManagerApproval;
         entity.RequireAttachment = request.RequireAttachment;
         entity.IsActive = request.IsActive;
@@ -128,6 +133,7 @@ public class UpdateOvertimeTypeCommandHandler : IRequestHandler<UpdateOvertimeTy
             NameEn = entity.NameEn,
             Description = entity.Description,
             DefaultMultiplier = entity.DefaultMultiplier,
+            MaxHoursPerDay = entity.MaxHoursPerDay,
             RequiresManagerApproval = entity.RequiresManagerApproval,
             RequireAttachment = entity.RequireAttachment,
             IsActive = entity.IsActive,

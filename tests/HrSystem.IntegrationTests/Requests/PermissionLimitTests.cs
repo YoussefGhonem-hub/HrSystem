@@ -92,6 +92,30 @@ public sealed class PermissionLimitTests
             .Select(d => d.TotalHours).SingleAsync())).Should().Be(3.5m);
     }
 
+    [Fact]
+    public async Task Arabic_Culture_Decimal_Form_Field_Binds()
+    {
+        var shared = await _sql.WorldAsync();
+        var owner = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        var typeId = await AddPermissionTypeAsync(shared, defaultMonthlyHours: null);
+        var client = await shared.Api.AsAsync(owner);
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ar");
+
+        // FE-28: the web and mobile send "1.5"; an Arabic UI must not change how the number is read.
+        var response = await client.PostAsync("api/EmployeeRequests/permission", new MultipartFormDataContent
+        {
+            { new StringContent("Arabic UI"), "Title" },
+            { new StringContent(new DateTime(DateTime.UtcNow.Year + 1, 7, 14).ToString("yyyy-MM-dd")), "PermissionDate" },
+            { new StringContent("1.5"), "TotalHours" },
+            { new StringContent(typeId.ToString()), "PermissionTypeId" },
+            { new StringContent("Clinic"), "Reason" }
+        });
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await QueryAsync(shared, db => db.PermissionRequestDetails.IgnoreQueryFilters()
+            .Where(d => d.EmployeeRequest.EmployeeId == owner.EmployeeId && d.EmployeeRequest.Title == "Arabic UI")
+            .Select(d => d.TotalHours).SingleAsync())).Should().Be(1.5m);
+    }
+
     private static async Task<Guid> AddPermissionTypeAsync(SharedWorld shared, decimal? defaultMonthlyHours)
     {
         var id = Guid.NewGuid();

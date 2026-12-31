@@ -42,7 +42,7 @@ public sealed class VacationRequestHandler(ApplicationDbContext context) : IRequ
 
         // REQ-13: unpaid leave has no balance; detail.IsPaid = false is what payroll deducts from salary.
         if (!detail.IsPaid)
-            return null;
+            return await OnLeaveAsync(request, cancellationToken);
 
         var year = request.StartDate.Value.Year;
         var requestedDays = detail.TotalDays;
@@ -54,7 +54,7 @@ public sealed class VacationRequestHandler(ApplicationDbContext context) : IRequ
         // REQ-21: a missing balance row for the vacation's year is allocated by the organization's policy.
         var balance = await LeaveEntitlement.GetOrAllocateAsync(context, employee, vacationType, year, persist: true, cancellationToken);
         if (balance is null)
-            return null;
+            return await OnLeaveAsync(request, cancellationToken);
 
         var available = balance.CalculateAvailableDays();
         if (available < requestedDays)
@@ -63,6 +63,13 @@ public sealed class VacationRequestHandler(ApplicationDbContext context) : IRequ
         balance.UsedDays += requestedDays;
         context.EmployeeLeaveTransactions.Add(Transaction(balance, request.Id, LeaveTransactionType.Deduction,
             -requestedDays, request.Title));
+        return await OnLeaveAsync(request, cancellationToken);
+    }
+
+    /// <summary>REQ-19: paid or unpaid, the approved days are OnLeave in attendance (payroll reads IsPaid).</summary>
+    private async Task<Error?> OnLeaveAsync(EmployeeRequest request, CancellationToken cancellationToken)
+    {
+        await LeaveAttendance.MarkAsync(context, request, cancellationToken);
         return null;
     }
 
@@ -81,6 +88,7 @@ public sealed class VacationRequestHandler(ApplicationDbContext context) : IRequ
     public async Task<Error?> OnApprovedRequestCancelledAsync(EmployeeRequest request, CancellationToken cancellationToken)
     {
         await RestoreAsync(request, $"Balance restored - approved request cancelled: {request.Title}", cancellationToken);
+        await LeaveAttendance.UnmarkAsync(context, request, cancellationToken);
         return null;
     }
 

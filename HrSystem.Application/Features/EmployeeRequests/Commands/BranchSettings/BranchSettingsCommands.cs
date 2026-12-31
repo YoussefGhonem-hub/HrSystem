@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
@@ -34,6 +35,13 @@ public class CreateBranchRequestSettingsCommandHandler : IRequestHandler<CreateB
 
         // Get all unique branch IDs and validate them
         var branchIds = request.Settings.Select(s => s.BranchId).Distinct().ToList();
+
+        // REQ-17: an HR manager configures their own branch only; the organization admin every branch.
+        foreach (var branchId in branchIds)
+        {
+            if (BranchGuard.EnsureOwnBranch(branchId) is { IsError: true } refused)
+                return refused.Errors;
+        }
         var branches = await _context.Branches
             .Where(b => branchIds.Contains(b.Id))
             .ToDictionaryAsync(b => b.Id, cancellationToken);
@@ -169,6 +177,8 @@ public class UpdateBranchRequestSettingCommandHandler : IRequestHandler<UpdateBr
 
         if (entity == null)
             return Error.NotFound(description: "Branch request setting not found.");
+        if (BranchGuard.EnsureOwnBranch(entity.BranchId) is { IsError: true } refused)
+            return refused.Errors;
 
         entity.IsVisibleToEmployees = request.IsVisibleToEmployees;
         entity.AllowEmployeesToSubmit = request.AllowEmployeesToSubmit;
@@ -217,6 +227,8 @@ public class DeleteBranchRequestSettingCommandHandler : IRequestHandler<DeleteBr
         var entity = await _context.BranchRequestSettings.FindAsync(new object[] { request.Id }, cancellationToken);
         if (entity == null)
             return Error.NotFound(description: "Branch request setting not found.");
+        if (BranchGuard.EnsureOwnBranch(entity.BranchId) is { IsError: true } refused)
+            return refused.Errors;
 
         _context.BranchRequestSettings.Remove(entity);
         await _context.SaveChangesAsync(cancellationToken);
@@ -248,6 +260,8 @@ public class InitializeBranchSettingsCommandHandler : IRequestHandler<Initialize
         var branch = await _context.Branches.FindAsync(new object[] { request.BranchId }, cancellationToken);
         if (branch == null)
             return Error.NotFound(description: "Branch not found.");
+        if (BranchGuard.EnsureOwnBranch(branch.Id) is { IsError: true } refused)
+            return refused.Errors;
 
         // Get all active request types from master table
         var allRequestTypes = await _context.RequestTypes

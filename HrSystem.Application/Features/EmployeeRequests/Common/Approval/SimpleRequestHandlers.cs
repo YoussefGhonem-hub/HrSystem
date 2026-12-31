@@ -2,6 +2,7 @@ using ErrorOr;
 using HrSystem.Domain.Entities.Payroll;
 using HrSystem.Domain.Entities.Requests;
 using HrSystem.Infrustructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Common.Approval;
 
@@ -22,20 +23,29 @@ public sealed class PermissionRequestHandler : IRequestTypeHandler
 }
 
 /// <summary>PAY-21: overtime records who approved it and when; the hours paid are the request's.</summary>
-public sealed class OvertimeRequestHandler : IRequestTypeHandler
+public sealed class OvertimeRequestHandler(ApplicationDbContext context) : IRequestTypeHandler
 {
     public string Code => "OverTime";
 
-    public Task<Error?> OnApprovedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
+    public async Task<Error?> OnApprovedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
     {
-        if (decision.Request.OvertimeDetail is { } detail)
-        {
-            detail.ApprovedBy = decision.ApproverUserId;
-            detail.ApprovedDate = DateTime.UtcNow;
-            detail.ApprovalNotes = decision.Comments;
-        }
+        if (decision.Request.OvertimeDetail is not { } detail)
+            return null;
 
-        return Task.FromResult<Error?>(null);
+        detail.ApprovedBy = decision.ApproverUserId;
+        detail.ApprovedDate = DateTime.UtcNow;
+        detail.ApprovalNotes = decision.Comments;
+
+        // PAY-21: the hours paid are recorded at approval. When the day's attendance already measured overtime,
+        // the smaller of measured and planned is paid; otherwise (approved ahead of the day) the planned hours.
+        var day = detail.OvertimeDate.Date;
+        var measured = await context.Attendances.AsNoTracking()
+            .Where(a => a.EmployeeId == decision.Request.EmployeeId && a.Date == day && !a.IsConfigurationRecord
+                        && a.CheckInTime != null && a.CheckOutTime != null && a.OvertimeHours != null)
+            .Select(a => a.OvertimeHours)
+            .FirstOrDefaultAsync(cancellationToken);
+        detail.ActualHours = measured is { } hours && hours < detail.PlannedHours ? hours : detail.PlannedHours;
+        return null;
     }
 }
 

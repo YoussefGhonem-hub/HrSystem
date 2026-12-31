@@ -134,6 +134,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     public DbSet<TrainingRequestDetail> TrainingRequestDetails => Set<TrainingRequestDetail>();
     public DbSet<MiscellaneousRequestDetail> MiscellaneousRequestDetails => Set<MiscellaneousRequestDetail>();
     public DbSet<PersonalRequestDetail> PersonalRequestDetails => Set<PersonalRequestDetail>();
+    public DbSet<AttendanceCorrectionRequestDetail> AttendanceCorrectionRequestDetails => Set<AttendanceCorrectionRequestDetail>();
     public DbSet<FeedbackRequestDetail> FeedbackRequestDetails => Set<FeedbackRequestDetail>();
     public DbSet<PermissionRequestDetail> PermissionRequestDetails => Set<PermissionRequestDetail>();
 

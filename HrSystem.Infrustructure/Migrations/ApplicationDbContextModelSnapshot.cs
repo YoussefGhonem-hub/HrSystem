@@ -1680,6 +1680,11 @@ namespace HrSystem.Infrustructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1782,6 +1787,11 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("EmployeeId", "VacationTypeId", "Year");
+
+                    b.HasIndex("TenantId", "ReferenceType", "ReferenceId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_EmployeeLeaveTransactions_OneDeductionPerReference")
+                        .HasFilter("[TransactionType] = 4 AND [ReferenceId] IS NOT NULL AND [IsDeleted] = 0");
 
                     b.ToTable("EmployeeLeaveTransactions", "Leave");
                 });
@@ -4567,6 +4577,61 @@ namespace HrSystem.Infrustructure.Migrations
                     b.ToTable("ReviewTypes", "Performance");
                 });
 
+            modelBuilder.Entity("HrSystem.Domain.Entities.Requests.AttendanceCorrectionRequestDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AttendanceCorrectionTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AttendanceDate")
+                        .HasColumnType("date");
+
+                    b.Property<TimeSpan>("CorrectedTime")
+                        .HasColumnType("time");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("EmployeeRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ModifiedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AttendanceCorrectionTypeId");
+
+                    b.HasIndex("EmployeeRequestId")
+                        .IsUnique();
+
+                    b.HasIndex("IsDeleted");
+
+                    b.ToTable("AttendanceCorrectionRequestDetails", "Requests");
+                });
+
             modelBuilder.Entity("HrSystem.Domain.Entities.Requests.AttendanceCorrectionType", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4889,6 +4954,11 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.Property<bool>("RequiresManagerApproval")
                         .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<DateTime?>("StartDate")
                         .HasColumnType("datetime2");
@@ -5394,6 +5464,9 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<decimal?>("MaxHoursPerDay")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uniqueidentifier");
@@ -6947,6 +7020,25 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Navigation("Status");
                 });
 
+            modelBuilder.Entity("HrSystem.Domain.Entities.Requests.AttendanceCorrectionRequestDetail", b =>
+                {
+                    b.HasOne("HrSystem.Domain.Entities.Requests.AttendanceCorrectionType", "AttendanceCorrectionType")
+                        .WithMany()
+                        .HasForeignKey("AttendanceCorrectionTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HrSystem.Domain.Entities.Requests.EmployeeRequest", "EmployeeRequest")
+                        .WithOne("AttendanceCorrectionDetail")
+                        .HasForeignKey("HrSystem.Domain.Entities.Requests.AttendanceCorrectionRequestDetail", "EmployeeRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AttendanceCorrectionType");
+
+                    b.Navigation("EmployeeRequest");
+                });
+
             modelBuilder.Entity("HrSystem.Domain.Entities.Requests.BranchRequestSetting", b =>
                 {
                     b.HasOne("HrSystem.Domain.Entities.Organization.Branch", "Branch")
@@ -7441,6 +7533,8 @@ namespace HrSystem.Infrustructure.Migrations
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Requests.EmployeeRequest", b =>
                 {
+                    b.Navigation("AttendanceCorrectionDetail");
+
                     b.Navigation("FeedbackDetail");
 
                     b.Navigation("MiscellaneousDetail");

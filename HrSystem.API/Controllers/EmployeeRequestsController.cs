@@ -7,7 +7,6 @@ using HrSystem.Application.Features.EmployeeRequests.Commands.CreateAttendanceCo
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreatePermissionRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateTrainingRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateVacationRequest;
-using HrSystem.Application.Features.EmployeeRequests.Commands.UpsertBranchRequestSettings;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateMiscellaneousRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreatePersonalRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateFeedbackRequest;
@@ -263,20 +262,6 @@ public class EmployeeRequestsController : APIBaseController
             status,
             pageNumber,
             pageSize));
-        return result.Match(response => Ok(response), Problem);
-    }
-
-    /// <summary>
-    /// Updates the request settings for a branch. Restricted to SuperAdmin.
-    /// </summary>
-    [HttpPut("branches/{branchId:guid}/settings")]
-    [Authorize(Policy = Policies.HrManagers)]
-    public async Task<IActionResult> UpsertBranchSettings(
-        Guid branchId,
-        [FromBody] List<BranchRequestSettingPayload> settings)
-    {
-        var command = new UpsertBranchRequestSettingsCommand(branchId, settings);
-        var result = await _mediator.Send(command);
         return result.Match(response => Ok(response), Problem);
     }
 

@@ -142,7 +142,8 @@ public class RequestTypesController : APIBaseController
     {
         var command = new CreateOvertimeTypeCommand(
             dto.NameAr, dto.NameEn, dto.Description,
-            dto.DefaultMultiplier, dto.RequiresManagerApproval, dto.RequireAttachment, dto.IsActive, dto.SortOrder);
+            dto.DefaultMultiplier, dto.RequiresManagerApproval, dto.RequireAttachment, dto.IsActive, dto.SortOrder,
+            dto.MaxHoursPerDay);
 
         var result = await _mediator.Send(command);
         return result.Match(
@@ -161,7 +162,8 @@ public class RequestTypesController : APIBaseController
 
         var command = new UpdateOvertimeTypeCommand(
             dto.Id, dto.NameAr, dto.NameEn, dto.Description,
-            dto.DefaultMultiplier, dto.RequiresManagerApproval, dto.RequireAttachment, dto.IsActive, dto.SortOrder);
+            dto.DefaultMultiplier, dto.RequiresManagerApproval, dto.RequireAttachment, dto.IsActive, dto.SortOrder,
+            dto.MaxHoursPerDay);
 
         var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);

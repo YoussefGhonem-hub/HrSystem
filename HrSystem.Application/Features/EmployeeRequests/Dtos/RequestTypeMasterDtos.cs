@@ -95,6 +95,7 @@ public record CreateOvertimeTypeDto
     public string NameEn { get; init; } = string.Empty;
     public string? Description { get; init; }
     public decimal DefaultMultiplier { get; init; } = 1.5m;
+    public decimal? MaxHoursPerDay { get; init; }
     public bool RequiresManagerApproval { get; init; } = true;
     public bool RequireAttachment { get; init; }
     public bool IsActive { get; init; } = true;
@@ -108,6 +109,7 @@ public record UpdateOvertimeTypeDto
     public string NameEn { get; init; } = string.Empty;
     public string? Description { get; init; }
     public decimal DefaultMultiplier { get; init; } = 1.5m;
+    public decimal? MaxHoursPerDay { get; init; }
     public bool RequiresManagerApproval { get; init; } = true;
     public bool RequireAttachment { get; init; }
     public bool IsActive { get; init; } = true;
@@ -121,6 +123,7 @@ public record OvertimeTypeDetailDto
     public string NameEn { get; init; } = string.Empty;
     public string? Description { get; init; }
     public decimal DefaultMultiplier { get; init; }
+    public decimal? MaxHoursPerDay { get; init; }
     public bool RequiresManagerApproval { get; init; }
     public bool RequireAttachment { get; init; }
     public bool IsActive { get; init; }

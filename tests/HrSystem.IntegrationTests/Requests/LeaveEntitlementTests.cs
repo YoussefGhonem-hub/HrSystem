@@ -170,6 +170,45 @@ public sealed class LeaveEntitlementTests
         balance.Value.Used.Should().Be(3m);
     }
 
+    [Fact]
+    public async Task Parallel_HR_Approvals_Deduct_Once()
+    {
+        var shared = await _sql.WorldAsync();
+        var owner = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        var hrManager = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
+        var orgAdmin = await shared.Api.AsAsync(shared.World.A.User(RoleNames.OrganizationAdmin));
+        var typeId = await AddVacationTypeAsync(shared, isPaid: true, maxDaysPerYear: 10);
+        await SetAllocationAsync(hrManager, owner.EmployeeId!.Value, typeId, 10m);
+        var monday = Monday(Year, 10);
+        (await SubmitAsync(shared, owner, typeId, "Raced", monday, monday.AddDays(1))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var requestId = await RequestIdAsync(shared, owner.EmployeeId!.Value, "Raced");
+
+        // REQ-12: both HR approvers press approve at the same moment; only one approval is saved.
+        var responses = await Task.WhenAll(
+            hrManager.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval", new { isApproved = true }),
+            orgAdmin.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval", new { isApproved = true }));
+
+        responses.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1);
+        responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.OK
+                                            || r.StatusCode == HttpStatusCode.Conflict
+                                            || r.StatusCode == HttpStatusCode.BadRequest, "the loser is refused, never a 500");
+        (await BalanceAsync(shared, owner.EmployeeId!.Value, typeId, Year))!.Value.Used.Should().Be(2m);
+        (await QueryAsync(shared, db => db.EmployeeLeaveTransactions.IgnoreQueryFilters()
+            .CountAsync(t => t.ReferenceId == requestId && t.TransactionType == LeaveTransactionType.Deduction && !t.IsDeleted)))
+            .Should().Be(1);
+
+        // The database refuses a second deduction for the same request, whatever the code path.
+        var duplicate = async () => await WithDbAsync(shared, async db =>
+        {
+            var first = await db.EmployeeLeaveTransactions.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(t => t.ReferenceId == requestId && t.TransactionType == LeaveTransactionType.Deduction);
+            first.Id = Guid.NewGuid();
+            db.EmployeeLeaveTransactions.Add(first);
+            await db.SaveChangesAsync();
+        });
+        await duplicate.Should().ThrowAsync<DbUpdateException>();
+    }
+
     private static async Task<Guid> AddVacationTypeAsync(SharedWorld shared, bool isPaid, int? maxDaysPerYear)
     {
         var id = Guid.NewGuid();
