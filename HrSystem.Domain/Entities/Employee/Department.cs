@@ -18,6 +18,12 @@ public class Department : BaseAuditableEntity
     public Guid? ManagerId { get; set; }
     public Guid? ParentDepartmentId { get; set; }
     
+    /// <summary>
+    /// REQ-10: the organization marks its HR department. A direct manager in it is an HR approver, so the manager
+    /// and HR steps collapse into one. This used to be guessed from "HR" anywhere in the name ("CHRONIC" matched).
+    /// </summary>
+    public bool IsHrDepartment { get; set; }
+
     // Status
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; } = 0;

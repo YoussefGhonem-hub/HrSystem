@@ -12,5 +12,6 @@ public record UpdateDepartmentCommand(
     string? Description,
     Guid? ManagerId,
     Guid? ParentDepartmentId,
-    Guid? BranchId
+    Guid? BranchId,
+    bool? IsHrDepartment = null
 ) : IRequest<ErrorOr<GenericResponse<DepartmentDto>>>;

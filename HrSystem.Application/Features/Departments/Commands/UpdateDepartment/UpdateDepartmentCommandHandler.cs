@@ -32,6 +32,8 @@ public class UpdateDepartmentCommandHandler : IRequestHandler<UpdateDepartmentCo
         department.ManagerId = request.ManagerId;
         department.ParentDepartmentId = request.ParentDepartmentId;
         department.BranchId = request.BranchId;
+        if (request.IsHrDepartment.HasValue)
+            department.IsHrDepartment = request.IsHrDepartment.Value;
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -54,6 +56,7 @@ public class UpdateDepartmentCommandHandler : IRequestHandler<UpdateDepartmentCo
             ParentDepartmentName = updatedDepartment.ParentDepartment?.NameEn,
             BranchId = updatedDepartment.BranchId,
             BranchName = updatedDepartment.Branch?.NameEn,
+            IsHrDepartment = updatedDepartment.IsHrDepartment,
             EmployeeCount = updatedDepartment.Employees.Count
         };
 

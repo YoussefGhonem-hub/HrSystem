@@ -43,9 +43,7 @@ internal static class EmployeeRequestWorkflowHelper
             .Select(e => new
             {
                 e.UserId,
-                DepartmentCode = e.Department != null ? e.Department.Code : null,
-                DepartmentNameEn = e.Department != null ? e.Department.NameEn : null,
-                DepartmentNameAr = e.Department != null ? e.Department.NameAr : null
+                IsHrDepartment = e.Department != null && e.Department.IsHrDepartment
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -80,25 +78,7 @@ internal static class EmployeeRequestWorkflowHelper
                 return true;
         }
 
-        return LooksLikeHrDepartment(manager.DepartmentCode, manager.DepartmentNameEn, manager.DepartmentNameAr);
-    }
-
-    private static bool LooksLikeHrDepartment(string? departmentCode, string? departmentNameEn, string? departmentNameAr)
-    {
-        return ContainsHrToken(departmentCode)
-               || ContainsHrToken(departmentNameEn)
-               || ContainsHrToken(departmentNameAr);
-    }
-
-    private static bool ContainsHrToken(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return false;
-
-        var normalized = value.Trim().ToUpperInvariant();
-        return normalized.Contains("HR")
-               || normalized.Contains("HUMAN RESOURCE")
-               || normalized.Contains("HUMAN RESOURCES")
-               || normalized.Contains("PEOPLE");
+        // REQ-10: the department's explicit flag, not a substring of its name.
+        return manager.IsHrDepartment;
     }
 }

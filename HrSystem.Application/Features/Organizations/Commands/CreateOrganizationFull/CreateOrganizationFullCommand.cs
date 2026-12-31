@@ -164,7 +164,8 @@ public record DepartmentInput(
     string Code,
     string? Description,
     string? ParentDepartmentCode, // Reference by code for linking
-    int SortOrder
+    int SortOrder,
+    bool IsHrDepartment = false // REQ-10
 );
 
 /// <summary>
@@ -614,6 +615,7 @@ public class CreateOrganizationFullCommandHandler
                     Code = deptInput.Code,
                     Description = deptInput.Description,
                     SortOrder = deptInput.SortOrder,
+                    IsHrDepartment = deptInput.IsHrDepartment,
                     IsActive = true,
                     CreatedDate = DateTimeOffset.UtcNow
                 };

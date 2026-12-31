@@ -1464,6 +1464,7 @@ public static class AppDbContextSeed
                 NameAr = deptData.NameAr,
                 NameEn = deptData.NameEn,
                 Description = deptData.Description,
+                IsHrDepartment = deptData.NameEn.Equals("Human Resources", StringComparison.OrdinalIgnoreCase),
                 BranchId = headquarter?.Id, // Assign to headquarter by default
                 TenantId = organization.Id,
                 CreatedDate = DateTimeOffset.UtcNow
@@ -2678,7 +2679,7 @@ public static class AppDbContextSeed
                 var defaultDepts = new[]
                 {
                     new Department { NameAr = "الإدارة", NameEn = "Management", Code = "MGMT", Description = "General Management", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 1, CreatedDate = DateTimeOffset.UtcNow },
-                    new Department { NameAr = "الموارد البشرية", NameEn = "Human Resources", Code = "HR", Description = "Human Resources Department", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 2, CreatedDate = DateTimeOffset.UtcNow },
+                    new Department { NameAr = "الموارد البشرية", NameEn = "Human Resources", Code = "HR", Description = "Human Resources Department", IsHrDepartment = true, TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 2, CreatedDate = DateTimeOffset.UtcNow },
                     new Department { NameAr = "تكنولوجيا المعلومات", NameEn = "Information Technology", Code = "IT", Description = "IT Department", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 3, CreatedDate = DateTimeOffset.UtcNow },
                     new Department { NameAr = "المالية", NameEn = "Finance", Code = "FIN", Description = "Finance Department", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 4, CreatedDate = DateTimeOffset.UtcNow },
                     new Department { NameAr = "العمليات", NameEn = "Operations", Code = "OPS", Description = "Operations Department", TenantId = orgId, BranchId = branch.Id, IsActive = true, SortOrder = 5, CreatedDate = DateTimeOffset.UtcNow },

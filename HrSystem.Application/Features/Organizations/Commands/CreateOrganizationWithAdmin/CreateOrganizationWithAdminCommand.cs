@@ -344,7 +344,7 @@ public class CreateOrganizationWithAdminCommandHandler : IRequestHandler<CreateO
             var defaultDepts = new[]
             {
                 new Department { NameAr = "الإدارة", NameEn = "Management", Code = "MGMT", Description = "General Management", TenantId = organization.Id, BranchId = headquarterBranch.Id, IsActive = true, SortOrder = 1, CreatedDate = DateTimeOffset.UtcNow },
-                new Department { NameAr = "الموارد البشرية", NameEn = "Human Resources", Code = "HR", Description = "Human Resources Department", TenantId = organization.Id, BranchId = headquarterBranch.Id, IsActive = true, SortOrder = 2, CreatedDate = DateTimeOffset.UtcNow },
+                new Department { NameAr = "الموارد البشرية", NameEn = "Human Resources", Code = "HR", Description = "Human Resources Department", IsHrDepartment = true, TenantId = organization.Id, BranchId = headquarterBranch.Id, IsActive = true, SortOrder = 2, CreatedDate = DateTimeOffset.UtcNow },
                 new Department { NameAr = "تكنولوجيا المعلومات", NameEn = "Information Technology", Code = "IT", Description = "IT Department", TenantId = organization.Id, BranchId = headquarterBranch.Id, IsActive = true, SortOrder = 3, CreatedDate = DateTimeOffset.UtcNow },
                 new Department { NameAr = "المالية", NameEn = "Finance", Code = "FIN", Description = "Finance Department", TenantId = organization.Id, BranchId = headquarterBranch.Id, IsActive = true, SortOrder = 4, CreatedDate = DateTimeOffset.UtcNow },
                 new Department { NameAr = "العمليات", NameEn = "Operations", Code = "OPS", Description = "Operations Department", TenantId = organization.Id, BranchId = headquarterBranch.Id, IsActive = true, SortOrder = 5, CreatedDate = DateTimeOffset.UtcNow },

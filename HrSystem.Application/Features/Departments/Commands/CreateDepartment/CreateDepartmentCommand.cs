@@ -14,7 +14,8 @@ public record CreateDepartmentCommand(
     string? Description,
     Guid? ManagerId,
     Guid? ParentDepartmentId,
-    Guid? BranchId
+    Guid? BranchId,
+    bool IsHrDepartment = false
 ) : IRequest<ErrorOr<GenericResponse<DepartmentDto>>>;
 
 public class CreateDepartmentCommandHandler : IRequestHandler<CreateDepartmentCommand, ErrorOr<GenericResponse<DepartmentDto>>>
@@ -41,6 +42,7 @@ public class CreateDepartmentCommandHandler : IRequestHandler<CreateDepartmentCo
             ManagerId = request.ManagerId,
             ParentDepartmentId = request.ParentDepartmentId,
             BranchId = request.BranchId,
+            IsHrDepartment = request.IsHrDepartment,
             TenantId = Guid.Empty
         };
 
@@ -66,6 +68,7 @@ public class CreateDepartmentCommandHandler : IRequestHandler<CreateDepartmentCo
             ParentDepartmentName = createdDepartment.ParentDepartment?.NameEn,
             BranchId = createdDepartment.BranchId,
             BranchName = createdDepartment.Branch?.NameEn,
+            IsHrDepartment = createdDepartment.IsHrDepartment,
             EmployeeCount = createdDepartment.Employees.Count
         };
 

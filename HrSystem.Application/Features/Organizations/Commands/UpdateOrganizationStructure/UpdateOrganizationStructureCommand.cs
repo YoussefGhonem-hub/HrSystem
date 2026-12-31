@@ -27,7 +27,8 @@ public record DepartmentUpdateInput(
     string? Description,
     Guid? ParentDepartmentId,
     Guid? BranchId, // Optional: department can be org-wide or branch-specific
-    int? SortOrder
+    int? SortOrder,
+    bool? IsHrDepartment = null // REQ-10; null on update keeps the current value
 );
 
 public record JobTitleUpdateInput(
@@ -79,6 +80,7 @@ public record DepartmentDto
     public Guid? ParentDepartmentId { get; init; }
     public Guid? BranchId { get; init; }
     public int SortOrder { get; init; }
+    public bool IsHrDepartment { get; init; }
     public bool IsActive { get; init; }
 }
 
@@ -159,6 +161,7 @@ public class UpdateOrganizationStructureCommandHandler
                             Description = input.Description,
                             ParentDepartmentId = input.ParentDepartmentId,
                             SortOrder = input.SortOrder ?? 0,
+                            IsHrDepartment = input.IsHrDepartment ?? false,
                             IsActive = true,
                             CreatedDate = DateTimeOffset.UtcNow,
                             CreatedBy = CurrentUser.Id
@@ -189,6 +192,7 @@ public class UpdateOrganizationStructureCommandHandler
                         if (input.ParentDepartmentId.HasValue) deptToUpdate.ParentDepartmentId = input.ParentDepartmentId;
                         if (input.BranchId.HasValue) deptToUpdate.BranchId = input.BranchId;
                         if (input.SortOrder.HasValue) deptToUpdate.SortOrder = input.SortOrder.Value;
+                        if (input.IsHrDepartment.HasValue) deptToUpdate.IsHrDepartment = input.IsHrDepartment.Value;
 
                         deptToUpdate.ModifiedDate = DateTimeOffset.UtcNow;
                         deptToUpdate.ModifiedBy = CurrentUser.Id;
@@ -376,6 +380,7 @@ public class UpdateOrganizationStructureCommandHandler
                 ParentDepartmentId = d.ParentDepartmentId,
                 BranchId = d.BranchId,
                 SortOrder = d.SortOrder,
+                IsHrDepartment = d.IsHrDepartment,
                 IsActive = d.IsActive
             }).ToList(),
             JobTitles = allJobTitles.Select(j => new JobTitleDto

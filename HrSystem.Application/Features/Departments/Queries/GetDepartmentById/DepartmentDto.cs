@@ -12,6 +12,7 @@ public record DepartmentDto
     public string? ParentDepartmentName { get; init; }
     public Guid? BranchId { get; init; }
     public string? BranchName { get; init; }
+    public bool IsHrDepartment { get; init; }
     public int EmployeeCount { get; init; }
     public DateTime CreatedDate { get; init; }
 }

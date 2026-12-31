@@ -208,6 +208,7 @@ public record DepartmentDetailsDto
     public Guid? BranchId { get; init; }
     public string? BranchName { get; init; }
     public int SortOrder { get; init; }
+    public bool IsHrDepartment { get; init; }
     public bool IsActive { get; init; }
     public int EmployeeCount { get; init; }
     public List<DepartmentDetailsDto> SubDepartments { get; init; } = new();
@@ -375,6 +376,7 @@ public class GetOrganizationFullDetailsQueryHandler
                 BranchId = d.BranchId,
                 BranchName = d.Branch?.NameEn,
                 SortOrder = d.SortOrder,
+                IsHrDepartment = d.IsHrDepartment,
                 IsActive = d.IsActive,
                 EmployeeCount = deptEmployeeCounts.GetValueOrDefault(d.Id, 0),
                 SubDepartments = BuildDepartmentTree(departments.Where(sd => sd.ParentDepartmentId == d.Id).ToList())
