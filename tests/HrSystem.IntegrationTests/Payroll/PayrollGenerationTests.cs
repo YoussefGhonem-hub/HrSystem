@@ -74,6 +74,19 @@ public sealed class PayrollGenerationTests
     }
 
     [Fact]
+    public async Task Generate_On_The_First_Just_After_Cairo_Midnight_Is_Not_A_Future_Period()
+    {
+        var shared = await _sql.WorldAsync();
+        var org = await PayrollOrgAsync(shared, deductAbsence: false);
+        await AddSalaryAsync(shared, org, 22_000, new DateTime(2020, 1, 1));
+
+        // 22:30Z on 31 October is 00:30 on 1 November in Cairo: November has started for the organization.
+        var result = await GenerateRawAsync(shared, org, month: 11, clock: new DateTimeOffset(2026, 10, 31, 22, 30, 0, TimeSpan.Zero));
+
+        result.GetProperty("payslipsGenerated").GetInt32().Should().Be(1, result.ToString());
+    }
+
+    [Fact]
     public async Task Future_Salary_Not_Applied_Before_EffectiveDate()
     {
         var shared = await _sql.WorldAsync();

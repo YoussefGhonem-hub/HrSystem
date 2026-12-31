@@ -19,7 +19,7 @@ public static class MySalaryPreview
     public static async Task<ErrorOr<SalaryBreakdownDto>> BuildAsync(
         ApplicationDbContext context, IClock clock, int? year, int? month, CancellationToken ct)
     {
-        var today = clock.UtcNow.UtcDateTime.Date;
+        var today = await BranchTime.TodayForCallerAsync(context, clock, ct);
         var y = year ?? today.Year;
         var m = month ?? today.Month;
         if (m < 1 || m > 12)

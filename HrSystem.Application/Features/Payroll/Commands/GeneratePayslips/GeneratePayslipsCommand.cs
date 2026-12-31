@@ -91,7 +91,8 @@ public class GeneratePayslipsCommandHandler
                 return Error.Validation(description: $"No pay period for {request.Month}/{request.Year} starts on {wanted:dd/MM/yyyy}.");
         }
 
-        var today = _clock.UtcNow.UtcDateTime.Date;
+        // The organization's date, not UTC: on the 1st before 02:00 Cairo time the UTC month is still the last one.
+        var today = await BranchTime.TodayForCallerAsync(_context, _clock, cancellationToken);
         var futurePeriods = periods.Where(p => p.StartDate.Date > today).ToList();
         var eligiblePeriods = periods.Where(p => p.StartDate.Date <= today).ToList();
 

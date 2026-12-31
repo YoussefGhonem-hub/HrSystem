@@ -1,6 +1,7 @@
 using ErrorOr;
 using HrSystem.Application.Common.Extensions;
 using HrSystem.Application.Common.PaginatedList;
+using HrSystem.Application.Common.Time;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -37,8 +38,13 @@ public class GetAttendancesListQueryHandler : IRequestHandler<GetAttendancesList
     private const int MaxRangeDays = 366;
 
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
 
-    public GetAttendancesListQueryHandler(ApplicationDbContext context) => _context = context;
+    public GetAttendancesListQueryHandler(ApplicationDbContext context, IClock clock)
+    {
+        _context = context;
+        _clock = clock;
+    }
 
     public async Task<ErrorOr<GenericResponse<PagedResult<AttendanceListDto>>>> Handle(
         GetAttendancesListQuery request,
@@ -49,7 +55,8 @@ public class GetAttendancesListQueryHandler : IRequestHandler<GetAttendancesList
 
         if (!fromDate.HasValue && !toDate.HasValue)
         {
-            var today = DateTime.UtcNow.Date;
+            // The caller's branch date: rows are stored in branch wall-clock time (ATT-01).
+            var today = await BranchTime.TodayForCallerAsync(_context, _clock, cancellationToken);
             fromDate = today;
             toDate = today;
         }
@@ -140,7 +147,8 @@ public class GetAttendancesListQueryHandler : IRequestHandler<GetAttendancesList
                 e.FirstNameEn + " " + e.LastNameEn,
                 e.EmployeeCode,
                 e.JobTitle != null ? e.JobTitle.TitleEn : null,
-                e.Department != null ? e.Department.NameEn : null))
+                e.Department != null ? e.Department.NameEn : null,
+                e.BranchId))
             .ToListAsync(cancellationToken);
 
         if (employees.Count == 0)
@@ -210,11 +218,23 @@ public class GetAttendancesListQueryHandler : IRequestHandler<GetAttendancesList
             : new { Id = AttendanceStatusIds.OnLeave, NameEn = "On Leave", NameAr = "في إجازة" };
 
         // ── Build the calendar: one row per employee per day ──
-        var today = DateTime.UtcNow.Date;
+        // Each employee's own branch date decides which days are still to come.
+        var branchIdsOfEmployees = employees.Where(e => e.BranchId.HasValue).Select(e => e.BranchId!.Value).Distinct().ToList();
+        var zoneByBranch = await _context.Branches
+            .AsNoTracking()
+            .Where(b => branchIdsOfEmployees.Contains(b.Id))
+            .Select(b => new { b.Id, b.TimeZone })
+            .ToDictionaryAsync(b => b.Id, b => b.TimeZone, cancellationToken);
+        var utcToday = BranchTime.Today(_clock, TimeZoneInfo.Utc);
+        DateTime TodayOf(Guid? branchId) =>
+            branchId.HasValue && zoneByBranch.TryGetValue(branchId.Value, out var zone)
+                ? BranchTime.Today(_clock, BranchTime.Resolve(zone))
+                : utcToday;
         var allRows = new List<AttendanceListDto>();
 
         foreach (var employee in employees)
         {
+            var today = TodayOf(employee.BranchId);
             var start = fromDate;
             if (employee.HiringDate.HasValue && employee.HiringDate.Value.Date > start)
                 start = employee.HiringDate.Value.Date;
@@ -674,7 +694,8 @@ public class GetAttendancesListQueryHandler : IRequestHandler<GetAttendancesList
         string EmployeeName,
         string EmployeeCode,
         string? JobTitle,
-        string? Department);
+        string? Department,
+        Guid? BranchId);
 
     private sealed record BranchScheduleInfo(
         Guid BranchId,

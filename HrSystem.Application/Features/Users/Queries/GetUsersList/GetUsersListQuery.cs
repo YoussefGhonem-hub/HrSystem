@@ -31,6 +31,14 @@ public record UserListItemDto
     public bool IsActive { get; init; }
     public DateTimeOffset CreatedDate { get; init; }
     public List<UserBranchRoleDto> BranchRoles { get; init; } = new();
+
+    /// <summary>P10: the account's roles (identity roles and branch roles, distinct): what the user list shows.</summary>
+    public List<string> Roles { get; init; } = new();
+    public Guid? EmployeeId { get; init; }
+    public Guid? BranchId { get; init; }
+    public DateTimeOffset? LastLogin { get; init; }
+    public bool MustChangePassword { get; init; }
+    public bool IsLockedOut { get; init; }
 }
 
 public record UserBranchRoleDto
@@ -94,7 +102,10 @@ public class GetUsersListQueryHandler : IRequestHandler<GetUsersListQuery, Error
 
         if (!string.IsNullOrEmpty(roleNameFilter))
         {
-            query = query.Where(u => _context.UserBranchRoles.Any(ubr => ubr.UserId == u.Id && ubr.RoleName == roleNameFilter));
+            var roleId = request.RoleId!.Value;
+            query = query.Where(u =>
+                _context.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == roleId) ||
+                _context.UserBranchRoles.Any(ubr => ubr.UserId == u.Id && ubr.RoleName == roleNameFilter));
         }
 
         // Sorting
@@ -107,6 +118,7 @@ public class GetUsersListQueryHandler : IRequestHandler<GetUsersListQuery, Error
             _ => request.SortDescending ? query.OrderByDescending(u => u.CreatedDate) : query.OrderBy(u => u.CreatedDate)
         };
 
+        var now = DateTimeOffset.UtcNow;
         var projected = query.Select(u => new UserListItemDto
         {
             Id = u.Id,
@@ -121,10 +133,25 @@ public class GetUsersListQueryHandler : IRequestHandler<GetUsersListQuery, Error
                 {
                     BranchId = ubr.BranchId ?? Guid.Empty,
                     RoleName = ubr.RoleName
-                }).ToList()
+                }).ToList(),
+            Roles = _context.UserRoles
+                .Where(ur => ur.UserId == u.Id)
+                .Join(_context.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => r.Name!)
+                .ToList(),
+            EmployeeId = u.EmployeeId,
+            BranchId = u.BranchId,
+            LastLogin = u.LastLogin,
+            MustChangePassword = u.MustChangePassword,
+            IsLockedOut = u.LockoutEnd != null && u.LockoutEnd > now
         });
 
         var paged = await projected.ToPagedResultAsync(request.PageNumber, request.PageSize, cancellationToken);
+        foreach (var item in paged.Items)
+        {
+            var merged = item.Roles.Concat(item.BranchRoles.Select(b => b.RoleName)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            item.Roles.Clear();
+            item.Roles.AddRange(merged);
+        }
 
         return new GenericResponse<PagedResult<UserListItemDto>>
         {

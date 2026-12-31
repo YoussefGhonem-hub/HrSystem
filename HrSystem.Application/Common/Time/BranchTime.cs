@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using HrSystem.Infrustructure.Persistence;
+using HrSystem.Shared.CurrentUser;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Common.Time;
@@ -81,6 +82,40 @@ public static class BranchTime
 
     /// <summary>Branch-local "today".</summary>
     public static DateTime Today(IClock clock, TimeZoneInfo zone) => ToLocal(clock.UtcNow, zone).Date;
+
+    /// <summary>
+    /// The zone of the signed-in user's "today": their branch, else their employee record's branch,
+    /// else the zone most of the organization's branches use (an admin without a branch), else UTC.
+    /// Between midnight and the UTC offset (00:00-02:00 in Cairo) the UTC date is still yesterday.
+    /// </summary>
+    public static async Task<TimeZoneInfo> ForCallerAsync(ApplicationDbContext context, CancellationToken cancellationToken)
+    {
+        var branchId = CurrentUser.BranchId;
+        if ((!branchId.HasValue || branchId.Value == Guid.Empty) && CurrentUser.EmployeeId is Guid employeeId)
+        {
+            branchId = await context.Employees
+                .AsNoTracking()
+                .Where(e => e.Id == employeeId)
+                .Select(e => e.BranchId)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        if (branchId.HasValue && branchId.Value != Guid.Empty)
+            return await ForBranchAsync(context, branchId, cancellationToken);
+
+        var zone = await context.Branches
+            .AsNoTracking()
+            .Where(b => b.TimeZone != null && b.TimeZone != "")
+            .GroupBy(b => b.TimeZone)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .FirstOrDefaultAsync(cancellationToken);
+        return Resolve(zone);
+    }
+
+    /// <summary>The signed-in user's "today" (see <see cref="ForCallerAsync"/>).</summary>
+    public static async Task<DateTime> TodayForCallerAsync(ApplicationDbContext context, IClock clock, CancellationToken cancellationToken)
+        => Today(clock, await ForCallerAsync(context, cancellationToken));
 
     /// <summary>
     /// A time sent by a client, as branch-local wall-clock time.

@@ -85,6 +85,39 @@ public sealed class AttendancePunchTests
         (await future.Content.ReadAsStringAsync()).Should().Contain("Attendance.FutureDateNotAllowed");
     }
 
+    [Fact]
+    public async Task Attendance_List_Default_Day_Is_The_Branch_Date_Just_After_Midnight()
+    {
+        var shared = await _sql.WorldAsync();
+        var employee = await TenantFixture.AddUserAsync(shared.Factory, shared.World.B, RoleNames.Employee, branch: 1);
+        await AttendanceTestData.QueryAsync(shared, db => db.Employees.IgnoreQueryFilters()
+            .Where(e => e.Id == employee.EmployeeId)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.HiringDate, new DateTime(2026, 1, 1))));
+
+        // 22:30Z on 1 June is 01:30 on 2 June in Cairo: the list without dates is 2 June, not the UTC date.
+        await using var app = shared.Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IClock>();
+            services.AddSingleton<IClock>(new FixedClock(new DateTimeOffset(2026, 6, 1, 22, 30, 0, TimeSpan.Zero)));
+        }));
+        var hr = app.CreateClient();
+        hr.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", await shared.Api.TokenAsync(shared.World.B.User(RoleNames.HRManager, branch: 1)));
+        var punch = await hr.PostAsJsonAsync("api/Attendance/quick-check",
+            new { employeeId = employee.EmployeeId, punchType = CheckIn, eventDateTime = "2026-06-02T01:00:00" });
+        punch.StatusCode.Should().Be(HttpStatusCode.OK, await punch.Content.ReadAsStringAsync());
+
+        var self = app.CreateClient();
+        self.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await shared.Api.TokenAsync(employee));
+        var list = await self.GetAsync("api/Attendance?pageSize=50");
+        var body = await list.Content.ReadAsStringAsync();
+        list.StatusCode.Should().Be(HttpStatusCode.OK, body);
+        var rows = JsonDocument.Parse(body).RootElement.GetProperty("data").GetProperty("items").EnumerateArray().ToList();
+        rows.Should().ContainSingle(body);
+        rows[0].GetProperty("date").GetString().Should().StartWith("2026-06-02");
+        rows[0].GetProperty("checkInTime").ValueKind.Should().NotBe(JsonValueKind.Null, body);
+    }
+
     // ── ATT-05 ───────────────────────────────────────────────
 
     [Fact]
