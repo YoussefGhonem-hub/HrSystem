@@ -50,7 +50,7 @@ public class GetDailyAttendanceReportQueryHandler
             .AsNoTracking()
             .Include(e => e.Department)
             .Include(e => e.JobTitle)
-            .Where(e => !e.IsDeleted && e.StatusId == EmployeeStatusIds.Active);
+            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
 
         if (branchId.HasValue)
             employeeQuery = employeeQuery.Where(e => e.BranchId == branchId);

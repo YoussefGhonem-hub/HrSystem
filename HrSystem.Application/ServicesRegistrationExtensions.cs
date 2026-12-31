@@ -23,6 +23,7 @@ public static class ServicesRegistrationExtensions
         services.AddSingleton(TypeAdapterConfig.GlobalSettings);
         services.AddScoped<IMapper, ServiceMapper>();
         services.AddScoped<Features.Auth.Common.IAuthSessionService, Features.Auth.Common.AuthSessionService>();
+        services.AddScoped<Features.Employees.Common.IEmployeeStatusService, Features.Employees.Common.EmployeeStatusService>();
 
 
         return services;

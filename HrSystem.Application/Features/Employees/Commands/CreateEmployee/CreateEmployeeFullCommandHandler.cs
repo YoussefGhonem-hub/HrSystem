@@ -1,5 +1,6 @@
 using ErrorOr;
 using HrSystem.Application.Common.Security;
+using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
 using HrSystem.Domain.Entities.Account;
@@ -27,17 +28,20 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
     private readonly IStorageService _storageService;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<ApplicationRole> _roleManager;
+    private readonly IEmployeeStatusService _statusService;
 
     public CreateEmployeeFullCommandHandler(
         ApplicationDbContext context,
         IStorageService storageService,
         UserManager<ApplicationUser> userManager,
-        RoleManager<ApplicationRole> roleManager)
+        RoleManager<ApplicationRole> roleManager,
+        IEmployeeStatusService statusService)
     {
         _context = context;
         _storageService = storageService;
         _userManager = userManager;
         _roleManager = roleManager;
+        _statusService = statusService;
     }
 
     public async Task<ErrorOr<GenericResponse<EmployeeDto>>> Handle(
@@ -177,7 +181,11 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         employee.HiringDate = job.HiringDate;
         employee.ProbationPeriodMonths = job.ProbationPeriodMonths;
         employee.ProbationEndDate = job.HiringDate.AddMonths(job.ProbationPeriodMonths);
-        employee.StatusId = EmployeeStatusIds.Active;
+        // EMP-05: a new hire stays on Probation until ProbationEndDate (the P12 job moves them to Active).
+        employee.StatusId = job.ProbationPeriodMonths > 0 && employee.ProbationEndDate > DateTime.UtcNow.Date
+            ? EmployeeStatusIds.Probation
+            : EmployeeStatusIds.Active;
+        _statusService.OpenInitialPeriod(employee); // D-05: first status period, from the hiring date
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -434,24 +442,26 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         var vacationTypes = await _context.VacationTypes
             .AsNoTracking()
             .Where(v => v.IsActive)
-            .Select(v => new { v.Id, v.NameEn })
+            .Select(v => new { v.Id, v.NameEn, v.MaxDaysPerYear })
             .ToListAsync(cancellationToken);
 
         if (vacationTypes.Count == 0) return;
 
-        // Use form values if provided, otherwise fall back to defaults
-        var allocations = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
+        // EMP-07: the default is each type's own MaxDaysPerYear (the organization's setting), not a hardcoded
+        // 21/14/7 keyed by English name. The wizard's named fields still override their type when sent.
+        var overrides = new Dictionary<string, decimal?>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Annual Leave"] = leaves?.Annual ?? 21m,
-            ["Sick Leave"] = leaves?.Sick ?? 14m,
-            ["Emergency Leave"] = leaves?.Emergency ?? 7m,
-            ["Compensatory Leave"] = leaves?.Compensatory ?? 0m,
-            ["Unpaid Leave"] = 0m
+            ["Annual Leave"] = leaves?.Annual,
+            ["Sick Leave"] = leaves?.Sick,
+            ["Emergency Leave"] = leaves?.Emergency,
+            ["Compensatory Leave"] = leaves?.Compensatory
         };
 
         foreach (var vt in vacationTypes)
         {
-            var allocatedDays = allocations.TryGetValue(vt.NameEn, out var days) ? days : 0m;
+            var allocatedDays = overrides.TryGetValue(vt.NameEn, out var sent) && sent.HasValue
+                ? sent.Value
+                : vt.MaxDaysPerYear ?? 0;
 
             _context.EmployeeLeaveBalances.Add(new EmployeeLeaveBalance
             {

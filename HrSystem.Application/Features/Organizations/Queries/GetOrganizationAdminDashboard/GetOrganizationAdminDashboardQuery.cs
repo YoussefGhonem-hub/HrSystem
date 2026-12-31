@@ -302,7 +302,7 @@ public class GetOrganizationAdminDashboardQueryHandler
         }
 
         var totalEmployees = await employees.CountAsync(cancellationToken);
-        var activeEmployees = await employees.CountAsync(e => e.StatusId == EmployeeStatusIds.Active, cancellationToken);
+        var activeEmployees = await employees.CountAsync(e => e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation, cancellationToken); // EMP-05: new hires are on Probation
         var onLeaveEmployees = await employees.CountAsync(e => e.StatusId == EmployeeStatusIds.OnLeave, cancellationToken);
         var terminatedEmployees = await employees.CountAsync(e => e.StatusId == EmployeeStatusIds.Terminated, cancellationToken);
 
@@ -544,7 +544,7 @@ public class GetOrganizationAdminDashboardQueryHandler
 
         // Employees with no record today are implicitly absent.
         var activeEmployeesQuery = _context.Employees.AsNoTracking()
-            .Where(e => e.StatusId == EmployeeStatusIds.Active);
+            .Where(e => e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation);
         if (scopedEmployeeIds is not null)
             activeEmployeesQuery = activeEmployeesQuery.Where(e => scopedEmployeeIds.Contains(e.Id));
         var totalActive = await activeEmployeesQuery.CountAsync(cancellationToken);

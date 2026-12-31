@@ -52,7 +52,7 @@ public class GetAttendanceDashboardQueryHandler : IRequestHandler<GetAttendanceD
 
         // Count active employees who have NO attendance record at all today — they are effectively absent
         var activeEmployeesQuery = _context.Employees
-            .Where(e => !e.IsDeleted && e.StatusId == EmployeeStatusIds.Active);
+            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
         if (branchId.HasValue)
             activeEmployeesQuery = activeEmployeesQuery.Where(e => e.BranchId == branchId);
         var totalActive = await activeEmployeesQuery.CountAsync(cancellationToken);

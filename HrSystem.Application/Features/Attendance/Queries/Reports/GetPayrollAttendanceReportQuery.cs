@@ -58,7 +58,7 @@ public class GetPayrollAttendanceReportQueryHandler
             .AsNoTracking()
             .Include(e => e.Department)
             .Include(e => e.Salaries)
-            .Where(e => !e.IsDeleted && e.StatusId == EmployeeStatusIds.Active);
+            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
 
         if (branchId.HasValue)
             empQuery = empQuery.Where(e => e.BranchId == branchId);

@@ -1,5 +1,6 @@
 using HrSystem.Application.Common.Security;
 using ErrorOr;
+using HrSystem.Infrustructure.Identity;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.CurrentUser;
@@ -13,10 +14,12 @@ public record DeactivateAccountCommand(Guid UserId) : IRequest<ErrorOr<GenericRe
 public class DeactivateAccountCommandHandler : IRequestHandler<DeactivateAccountCommand, ErrorOr<GenericResponse<bool>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IRefreshTokenService _refreshTokens;
 
-    public DeactivateAccountCommandHandler(ApplicationDbContext context)
+    public DeactivateAccountCommandHandler(ApplicationDbContext context, IRefreshTokenService refreshTokens)
     {
         _context = context;
+        _refreshTokens = refreshTokens;
     }
 
     public async Task<ErrorOr<GenericResponse<bool>>> Handle(DeactivateAccountCommand request, CancellationToken cancellationToken)
@@ -51,6 +54,9 @@ public class DeactivateAccountCommandHandler : IRequestHandler<DeactivateAccount
         user.IsActive = false;
         user.ModifiedDate = DateTimeOffset.UtcNow;
         user.ModifiedBy = CurrentUser.Id;
+        // P4: the session ends at the next refresh (30 minutes at most), not when the refresh token expires.
+        user.SecurityStamp = Guid.NewGuid().ToString("N").ToUpperInvariant();
+        await _refreshTokens.RevokeAllAsync(user.Id, "Account deactivated", cancellationToken);
 
         await _context.SaveChangesAsync(cancellationToken);
 

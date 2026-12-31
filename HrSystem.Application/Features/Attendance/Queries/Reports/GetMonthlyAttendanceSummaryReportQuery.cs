@@ -81,7 +81,7 @@ public class GetMonthlyAttendanceSummaryReportQueryHandler
             .AsNoTracking()
             .Include(e => e.Department)
             .Include(e => e.JobTitle)
-            .Where(e => !e.IsDeleted && e.StatusId == EmployeeStatusIds.Active);
+            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
         if (branchId.HasValue)
             allActiveEmployeesQuery = allActiveEmployeesQuery.Where(e => e.BranchId == branchId.Value);
         if (request.DepartmentId.HasValue)

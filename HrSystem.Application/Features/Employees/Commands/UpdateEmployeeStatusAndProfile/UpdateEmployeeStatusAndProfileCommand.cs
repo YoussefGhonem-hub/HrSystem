@@ -1,5 +1,6 @@
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Commands.CreateEmployee;
+using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
@@ -24,24 +25,18 @@ public record UpdateEmployeeStatusAndProfileCommand(
 
 public class UpdateEmployeeStatusAndProfileCommandHandler : IRequestHandler<UpdateEmployeeStatusAndProfileCommand, ErrorOr<GenericResponse<EmployeeDto>>>
 {
-    private static readonly HashSet<Guid> AccessRevokingStatuses = new()
-    {
-        EmployeeStatusIds.Terminated,
-        EmployeeStatusIds.Resigned
-    };
-
     private readonly ApplicationDbContext _context;
     private readonly IStorageService _storageService;
-    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IEmployeeStatusService _statusService;
 
     public UpdateEmployeeStatusAndProfileCommandHandler(
         ApplicationDbContext context,
         IStorageService storageService,
-        UserManager<ApplicationUser> userManager)
+        IEmployeeStatusService statusService)
     {
         _context = context;
         _storageService = storageService;
-        _userManager = userManager;
+        _statusService = statusService;
     }
 
     public async Task<ErrorOr<GenericResponse<EmployeeDto>>> Handle(
@@ -72,30 +67,12 @@ public class UpdateEmployeeStatusAndProfileCommandHandler : IRequestHandler<Upda
 
         if (request.StatusId.HasValue)
         {
-            var statusExists = await _context.EmployeeStatuses
-                .AnyAsync(s => s.Id == request.StatusId.Value, cancellationToken);
-
-            if (!statusExists)
+            // EMP-03 / EMP-16: history period, termination fields and account move together.
+            var changed = await _statusService.ChangeStatusAsync(
+                employee, request.StatusId.Value, request.StatusEffectiveDate, request.StatusReason, cancellationToken);
+            if (changed.IsError)
             {
-                return Error.NotFound("EmployeeStatus.NotFound", "Employee status not found");
-            }
-
-            employee.StatusId = request.StatusId.Value;
-            employee.TerminationReason = request.StatusReason;
-            employee.TerminationDate = request.StatusEffectiveDate;
-
-            // Revoke system access immediately upon termination or resignation.
-            if (AccessRevokingStatuses.Contains(request.StatusId.Value) && employee.UserId.HasValue)
-            {
-                var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == employee.UserId.Value, cancellationToken);
-                if (user != null)
-                {
-                    user.IsActive = false;
-                    user.LockoutEnabled = true;
-                    user.LockoutEnd = DateTimeOffset.MaxValue;
-                    // Rotate security stamp so existing JWT tokens are rejected on next validation.
-                    await _userManager.UpdateSecurityStampAsync(user);
-                }
+                return changed.Errors;
             }
         }
 

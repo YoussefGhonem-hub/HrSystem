@@ -63,7 +63,7 @@ public class GetAbsenteeismReportQueryHandler
         var allEmployeesInRange = await _context.Employees
             .AsNoTracking()
             .Include(e => e.Department)
-            .Where(e => !e.IsDeleted && e.StatusId == EmployeeStatusIds.Active)
+            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation))
             .Where(e => !branchId.HasValue || e.BranchId == branchId)
             .Where(e => !request.DepartmentId.HasValue || e.DepartmentId == request.DepartmentId)
             .Where(e => !request.EmployeeId.HasValue || e.Id == request.EmployeeId)

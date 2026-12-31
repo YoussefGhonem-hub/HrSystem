@@ -18,15 +18,18 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<ApplicationRole> _roleManager;
+    private readonly IEmployeeStatusService _statusService;
 
     public UpdateEmployeeCommandHandler(
         ApplicationDbContext context,
         UserManager<ApplicationUser> userManager,
-        RoleManager<ApplicationRole> roleManager)
+        RoleManager<ApplicationRole> roleManager,
+        IEmployeeStatusService statusService)
     {
         _context = context;
         _userManager = userManager;
         _roleManager = roleManager;
+        _statusService = statusService;
     }
 
     public async Task<ErrorOr<GenericResponse<EmployeeDto>>> Handle(
@@ -80,7 +83,16 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         employee.DirectManagerId = request.DirectManagerId;
         await EmployeeBranchTransfer.ApplyAsync(_context, employee, request.BranchId, cancellationToken); // MT-14
         employee.ContractTypeId = request.ContractTypeId;
-        employee.StatusId = request.StatusId;
+
+        // EMP-03: a status change from the edit form closes the account like status-profile does.
+        if (request.StatusId != employee.StatusId)
+        {
+            var changed = await _statusService.ChangeStatusAsync(employee, request.StatusId, null, null, cancellationToken);
+            if (changed.IsError)
+            {
+                return changed.Errors;
+            }
+        }
 
         await _context.SaveChangesAsync(cancellationToken);
 

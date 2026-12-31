@@ -1,3 +1,4 @@
+using HrSystem.Application.Features.Employees.Common;
 using static HrSystem.Application.Features.Organizations.Common.OrganizationText;
 using HrSystem.Application.Features.Organizations.Common;
 using ErrorOr;
@@ -407,6 +408,7 @@ public class CreateOrganizationWithAdminCommandHandler : IRequestHandler<CreateO
             CreatedDate = DateTimeOffset.UtcNow
         };
         _context.Employees.Add(adminEmployee);
+        _context.EmployeeStatusHistories.Add(EmployeeStatusService.InitialPeriod(adminEmployee)); // D-05
         await _context.SaveChangesAsync(cancellationToken);
         user.EmployeeId = adminEmployee.Id;
         await _userManager.UpdateAsync(user);
@@ -441,6 +443,7 @@ public class CreateOrganizationWithAdminCommandHandler : IRequestHandler<CreateO
             CreatedDate = DateTimeOffset.UtcNow
         };
         _context.Employees.Add(hrEmployee);
+        _context.EmployeeStatusHistories.Add(EmployeeStatusService.InitialPeriod(hrEmployee)); // D-05
         await _context.SaveChangesAsync(cancellationToken);
         hrManagerUser.EmployeeId = hrEmployee.Id;
         await _userManager.UpdateAsync(hrManagerUser);

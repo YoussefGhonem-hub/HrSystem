@@ -2,6 +2,7 @@ using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
+using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +47,21 @@ public class ActivateAccountCommandHandler : IRequestHandler<ActivateAccountComm
         if (user.IsActive)
         {
             return Error.Conflict(code: "User.AlreadyActive", description: "User account is already active");
+        }
+
+        // SEC-25: an ended employment keeps its account closed; reinstating the employee (status) reopens it.
+        if (user.EmployeeId.HasValue)
+        {
+            var statusId = await _context.Employees
+                .Where(e => e.Id == user.EmployeeId.Value)
+                .Select(e => (Guid?)e.StatusId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (statusId.HasValue && EmployeeStatusIds.IsTerminal(statusId.Value))
+            {
+                return Error.Validation(
+                    code: "User.EmploymentEnded",
+                    description: "The employee is terminated or resigned. Change the employee's status to reactivate the account.");
+            }
         }
 
         user.IsActive = true;
