@@ -1269,4 +1269,28 @@
   <data name="You do not have permission to view this payslip" xml:space="preserve">
     <value>You do not have permission to view this payslip</value>
   </data>
+  <data name="This feedback type does not accept anonymous feedback." xml:space="preserve">
+    <value>This feedback type does not accept anonymous feedback.</value>
+  </data>
+  <data name="An overtime request for this date already exists. Cancel or change it instead." xml:space="preserve">
+    <value>An overtime request for this date already exists. Cancel or change it instead.</value>
+  </data>
+  <data name="The approved budget cannot be negative." xml:space="preserve">
+    <value>The approved budget cannot be negative.</value>
+  </data>
+  <data name="The training has not started yet." xml:space="preserve">
+    <value>The training has not started yet.</value>
+  </data>
+  <data name="Only training requests can be completed." xml:space="preserve">
+    <value>Only training requests can be completed.</value>
+  </data>
+  <data name="HR records the completion of your training." xml:space="preserve">
+    <value>HR records the completion of your training.</value>
+  </data>
+  <data name="The certificate link must be an http(s) address and needs a certificate." xml:space="preserve">
+    <value>The certificate link must be an http(s) address and needs a certificate.</value>
+  </data>
+  <data name="Training completed." xml:space="preserve">
+    <value>Training completed.</value>
+  </data>
 </root>

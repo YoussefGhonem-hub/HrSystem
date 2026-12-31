@@ -49,6 +49,52 @@ public sealed class OvertimeRequestHandler(ApplicationDbContext context) : IRequ
     }
 }
 
+/// <summary>7.1: training records the budget HR approved; without one, the estimated cost is approved.</summary>
+public sealed class TrainingRequestHandler : IRequestTypeHandler
+{
+    public string Code => "Training";
+
+    public Task<Error?> OnApprovedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
+    {
+        if (decision.Request.TrainingDetail is not { } detail)
+            return Task.FromResult<Error?>(null);
+
+        var budget = decision.Command.TrainingApprovedBudget ?? detail.EstimatedCost;
+        if (budget is < 0)
+            return Task.FromResult<Error?>(Error.Validation("Training.InvalidBudget", "The approved budget cannot be negative."));
+
+        detail.ApprovedBudget = budget;
+        return Task.FromResult<Error?>(null);
+    }
+}
+
+/// <summary>7.1: HR's reply to a feedback is kept with the decision (approve or reject) and shown to the employee.</summary>
+public sealed class FeedbackRequestHandler : IRequestTypeHandler
+{
+    public string Code => "Feedback";
+
+    public Task<Error?> OnApprovedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
+    {
+        Respond(decision);
+        return Task.FromResult<Error?>(null);
+    }
+
+    public Task OnHrRejectedAsync(ApprovalDecision decision, CancellationToken cancellationToken)
+    {
+        Respond(decision);
+        return Task.CompletedTask;
+    }
+
+    private static void Respond(ApprovalDecision decision)
+    {
+        if (decision.Request.FeedbackDetail is not { } detail || string.IsNullOrWhiteSpace(decision.Command.FeedbackResponse))
+            return;
+
+        detail.ResponseContent = decision.Command.FeedbackResponse.Trim();
+        detail.ResponseDate = DateTime.UtcNow;
+    }
+}
+
 /// <summary>
 /// Personal: when the sub-type is a loan and HR sends the loan terms, HR approval creates the Loan (REQ-11).
 /// Without loan terms the request is approved without a loan.

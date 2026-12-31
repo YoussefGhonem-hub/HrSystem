@@ -28,42 +28,48 @@ public sealed class BranchRequestSettingsScopeTests
         var hrm = await shared.Api.AsAsync(a.User(RoleNames.HRManager, branch: 1));
         var orgAdmin = await shared.Api.AsAsync(a.User(RoleNames.OrganizationAdmin));
         var dm = await shared.Api.AsAsync(a.User(RoleNames.DepartmentManager));
-        var (branch1SettingId, branch2SettingId) = await SettingIdsAsync(shared);
+        var (branch1Setting, branch2Setting) = await SettingsAsync(shared);
+        var branch1SettingId = branch1Setting.Id;
+        var branch2SettingId = branch2Setting.Id;
 
-        var own = await hrm.PutAsJsonAsync($"api/BranchRequestSettings/{branch1SettingId}", Update(branch1SettingId));
+        var own = await hrm.PutAsJsonAsync($"api/BranchRequestSettings/{branch1SettingId}", Update(branch1Setting));
         own.StatusCode.Should().Be(HttpStatusCode.OK, await own.Content.ReadAsStringAsync());
 
-        var other = await hrm.PutAsJsonAsync($"api/BranchRequestSettings/{branch2SettingId}", Update(branch2SettingId));
+        var other = await hrm.PutAsJsonAsync($"api/BranchRequestSettings/{branch2SettingId}", Update(branch2Setting));
         other.StatusCode.Should().BeOneOf([HttpStatusCode.Forbidden, HttpStatusCode.NotFound], await other.Content.ReadAsStringAsync());
         var otherInit = await hrm.PostAsJsonAsync($"api/BranchRequestSettings/branches/{a.Branch2.Id}/initialize",
             new { isVisibleToEmployees = true, requiresManagerApproval = true });
         otherInit.StatusCode.Should().BeOneOf([HttpStatusCode.Forbidden, HttpStatusCode.NotFound], await otherInit.Content.ReadAsStringAsync());
 
-        var admin = await orgAdmin.PutAsJsonAsync($"api/BranchRequestSettings/{branch2SettingId}", Update(branch2SettingId));
+        var admin = await orgAdmin.PutAsJsonAsync($"api/BranchRequestSettings/{branch2SettingId}", Update(branch2Setting));
         admin.StatusCode.Should().Be(HttpStatusCode.OK, await admin.Content.ReadAsStringAsync());
 
-        (await dm.PutAsJsonAsync($"api/BranchRequestSettings/{branch1SettingId}", Update(branch1SettingId)))
+        (await dm.PutAsJsonAsync($"api/BranchRequestSettings/{branch1SettingId}", Update(branch1Setting)))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await orgAdmin.PutAsJsonAsync($"api/EmployeeRequests/branches/{a.Branch1.Id}/settings", Array.Empty<object>()))
             .StatusCode.Should().Be(HttpStatusCode.NotFound, "the duplicate settings endpoint is removed");
     }
 
-    private static object Update(Guid id) => new
+    private sealed record Setting(Guid Id, bool IsVisibleToEmployees, bool AllowEmployeesToSubmit, int? MaxOpenRequests, string? CustomInstructions);
+
+    /// <summary>The row's current values: the shared world's settings stay as they were (other tests submit requests).</summary>
+    private static object Update(Setting s) => new
     {
-        id,
-        isVisibleToEmployees = true,
-        requiresManagerApproval = true,
-        requireAttachment = false,
-        maxOpenRequests = (int?)null,
-        isActive = true
+        id = s.Id,
+        isVisibleToEmployees = s.IsVisibleToEmployees,
+        allowEmployeesToSubmit = s.AllowEmployeesToSubmit,
+        maxOpenRequests = s.MaxOpenRequests,
+        customInstructions = s.CustomInstructions
     };
 
-    private static async Task<(Guid Branch1, Guid Branch2)> SettingIdsAsync(SharedWorld shared)
+    private static async Task<(Setting Branch1, Setting Branch2)> SettingsAsync(SharedWorld shared)
     {
         using var scope = shared.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        async Task<Guid> For(Guid branchId) => await db.BranchRequestSettings.IgnoreQueryFilters()
-            .Where(s => s.BranchId == branchId && !s.IsDeleted).OrderBy(s => s.Id).Select(s => s.Id).FirstAsync();
+        async Task<Setting> For(Guid branchId) => await db.BranchRequestSettings.IgnoreQueryFilters()
+            .Where(s => s.BranchId == branchId && !s.IsDeleted).OrderBy(s => s.Id)
+            .Select(s => new Setting(s.Id, s.IsVisibleToEmployees, s.AllowEmployeesToSubmit, s.MaxOpenRequests, s.CustomInstructions))
+            .FirstAsync();
         return (await For(shared.World.A.Branch1.Id), await For(shared.World.A.Branch2.Id));
     }
 }

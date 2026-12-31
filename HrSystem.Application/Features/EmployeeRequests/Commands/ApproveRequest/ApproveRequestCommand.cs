@@ -26,7 +26,10 @@ public record ApproveRequestCommand(
     decimal? LoanAmount = null,
     int? LoanInstallmentMonths = null,
     decimal? LoanMonthlyDeduction = null,
-    DateTime? LoanStartDate = null
+    DateTime? LoanStartDate = null,
+    // 7.1: the budget HR approves for a training (defaults to the estimated cost) and HR's reply to a feedback.
+    decimal? TrainingApprovedBudget = null,
+    string? FeedbackResponse = null
 ) : IRequest<ErrorOr<GenericResponse<EmployeeRequestDto>>>;
 public class ApproveRequestCommandHandler
     : IRequestHandler<ApproveRequestCommand, ErrorOr<GenericResponse<EmployeeRequestDto>>>

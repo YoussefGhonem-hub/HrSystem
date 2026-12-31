@@ -42,6 +42,9 @@ public class CreateFeedbackRequestCommandHandler(ApplicationDbContext context, R
             .FirstOrDefaultAsync(t => t.Id == request.FeedbackTypeId, cancellationToken);
         if (!RequestSubmitter.IsUsable(feedbackType, "feedback", out var typeError))
             return typeError;
+        // 7.1: anonymous feedback only where the type allows it.
+        if (request.IsAnonymous && !feedbackType.IsAnonymousAllowed)
+            return Error.Validation("Feedback.AnonymousNotAllowed", "This feedback type does not accept anonymous feedback.");
 
         var created = await submitter.CreateAsync(draft, feedbackType,
             new RequestFields(request.Title, request.Description, null, null, request.Attachment), cancellationToken);

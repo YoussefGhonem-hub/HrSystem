@@ -74,6 +74,7 @@ public sealed class AuthorizationMatrixTests
         (@"/hr-approval$", Policies.RequestHrApprovers),
         (@"/manager-approval$", Policies.RequestManagerApprovers),
         (@"^POST api/EmployeeRequests/\{requestId:guid\}/cancel$", Policies.TenantMembers), // DEAD-02: owner before approval, HR after (handler)
+        (@"^POST api/EmployeeRequests/\{requestId:guid\}/training-completion$", Policies.HrStaff), // 7.1: HR of the branch (handler)
         (@"^GET api/EmployeeRequests/(employee/\{employeeId:guid\}|overview)$", Policies.TenantStaff),
         (@" api/EmployeeRequests", Policies.TenantMembers),
 
