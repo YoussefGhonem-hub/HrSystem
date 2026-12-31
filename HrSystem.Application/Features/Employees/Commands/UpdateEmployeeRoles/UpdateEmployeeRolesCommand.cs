@@ -1,5 +1,6 @@
-using ErrorOr;
+﻿using ErrorOr;
 using HrSystem.Application.Common.Security;
+using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -43,10 +44,7 @@ public class UpdateEmployeeRolesCommandHandler : IRequestHandler<UpdateEmployeeR
             .ToArray();
 
         // Authorization: HR/Admin only
-        var isHr = normalizedRoles.Any(r => string.Equals(r, RoleNames.HRManager, StringComparison.OrdinalIgnoreCase)) ||
-                   normalizedRoles.Any(r => string.Equals(r, RoleNames.HRSpecialist, StringComparison.OrdinalIgnoreCase)) ||
-                   normalizedRoles.Any(r => string.Equals(r, RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase)) ||
-                   normalizedRoles.Any(r => string.Equals(r, RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase));
+        var isHr = Actor.IsHrManagerOrAbove; // EMP-14
 
         if (!isHr)
         {
@@ -114,58 +112,10 @@ public class UpdateEmployeeRolesCommandHandler : IRequestHandler<UpdateEmployeeR
             return assignment.Errors;
         }
 
-        // Remove existing branch-scoped roles for this user/branch
-        var existingRoles = await _context.UserBranchRoles
-            .Where(ubr => ubr.UserId == employee.UserId.Value && ubr.BranchId == branchId.Value)
-            .ToListAsync(cancellationToken);
-
-        _context.UserBranchRoles.RemoveRange(existingRoles);
-
-        // Add new roles
-        foreach (var roleName in roleNames)
-        {
-            var userBranchRole = new UserBranchRole
-            {
-                Id = Guid.NewGuid(),
-                UserId = employee.UserId.Value,
-                BranchId = branchId.Value,
-                RoleName = roleName
-            };
-
-            await _context.UserBranchRoles.AddAsync(userBranchRole, cancellationToken);
-        }
-
+        // EMP-12 / EMP-18 / MT-14: the account's roles become exactly these, on the employee's branch; rows in
+        // other branches and stale Identity roles go in the same SaveChanges.
+        await EmployeeRoleAssignment.ReplaceAsync(_context, employee.UserId.Value, branchId.Value, roleNames, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
-
-        // MT-14: the account's Identity roles follow, so a demotion really removes the old role
-        // (login merges Identity roles with branch roles).
-        var account = await _userManager.FindByIdAsync(employee.UserId.Value.ToString());
-        if (account is not null)
-        {
-            var identityRoles = await _userManager.GetRolesAsync(account);
-            var wanted = roleNames.Select(RoleNames.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var toRemove = identityRoles
-                .Where(r => !wanted.Contains(RoleNames.Normalize(r))
-                            && !string.Equals(RoleNames.Normalize(r), RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            var toAdd = roleNames
-                .Where(r => !identityRoles.Any(existing => string.Equals(RoleNames.Normalize(existing), RoleNames.Normalize(r), StringComparison.OrdinalIgnoreCase)))
-                .ToList();
-
-            if (toRemove.Count > 0)
-            {
-                var removed = await _userManager.RemoveFromRolesAsync(account, toRemove);
-                if (!removed.Succeeded)
-                    return Error.Failure("User.RoleUpdateFailed", string.Join("; ", removed.Errors.Select(e => e.Description)));
-            }
-
-            if (toAdd.Count > 0)
-            {
-                var added = await _userManager.AddToRolesAsync(account, toAdd);
-                if (!added.Succeeded)
-                    return Error.Failure("User.RoleUpdateFailed", string.Join("; ", added.Errors.Select(e => e.Description)));
-            }
-        }
 
         return new GenericResponse<bool>
         {

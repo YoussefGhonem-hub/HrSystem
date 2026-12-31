@@ -1,3 +1,4 @@
+﻿using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
@@ -32,9 +33,7 @@ public class GetEmployeeDocumentsQueryHandler : IRequestHandler<GetEmployeeDocum
         GetEmployeeDocumentsQuery request,
         CancellationToken cancellationToken)
     {
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-               CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-               CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
+        var isHr = Actor.IsHrStaff; // EMP-14
 
         if (!isHr)
         {

@@ -1,3 +1,4 @@
+﻿using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Common.PaginatedList;
 using HrSystem.Domain.Enums;
@@ -34,7 +35,7 @@ public class GetHrVacationRequestsQueryHandler : IRequestHandler<GetHrVacationRe
     public async Task<ErrorOr<GenericResponse<PagedResult<VacationRequestListDto>>>> Handle(GetHrVacationRequestsQuery request, CancellationToken cancellationToken)
     {
         var roles = CurrentUser.Roles ?? Array.Empty<string>();
-        var isHr = roles.Contains(RoleNames.HRManager) || roles.Contains(RoleNames.OrganizationAdmin) || roles.Contains(RoleNames.HRSpecialist);
+        var isHr = Actor.IsHrStaff; // EMP-14
         if (!isHr)
         {
             return Error.Forbidden("Vacation.HROnly", "Only HR roles can access branch vacation requests");

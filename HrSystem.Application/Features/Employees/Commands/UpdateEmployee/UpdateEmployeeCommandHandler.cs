@@ -1,4 +1,5 @@
-using HrSystem.Application.Common.Security;
+﻿using HrSystem.Application.Common.Security;
+using HrSystem.Application.Features.Users.Common;
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
 using HrSystem.Domain.Entities.Account;
@@ -16,6 +17,7 @@ namespace HrSystem.Application.Features.Employees.Commands.UpdateEmployee;
 public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeCommand, ErrorOr<GenericResponse<EmployeeDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IUserAccountService _accounts;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly IEmployeeStatusService _statusService;
@@ -24,8 +26,10 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         ApplicationDbContext context,
         UserManager<ApplicationUser> userManager,
         RoleManager<ApplicationRole> roleManager,
-        IEmployeeStatusService statusService)
+        IEmployeeStatusService statusService,
+        IUserAccountService accounts)
     {
+        _accounts = accounts;
         _context = context;
         _userManager = userManager;
         _roleManager = roleManager;
@@ -44,25 +48,17 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
             return Error.NotFound(description: "Employee not found");
         }
 
-        var isSuperAdmin = CurrentUser.IsSuperAdmin;
-        var isAdmin = isSuperAdmin || CurrentUser.Roles.Any(r =>
-            r.Equals(RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase));
-
-        // Matrix: HR staff below the admins never edit their own record.
-        if (!isAdmin && Actor.IsSelf(employee.Id))
+        // EMP-14: one rule for "may edit this record" (no self edit below the admins, no admin profiles).
+        var editAccess = await EmployeeEditAuthorizationGuard.EnsureCanEditAsync(_context, employee.Id, employee.UserId, cancellationToken);
+        if (editAccess.IsError)
         {
-            return Error.Forbidden("Employee.SelfEditForbidden", "You cannot edit your own HR record.");
+            return editAccess.Errors;
         }
 
         // SEC-08: status (terminate, suspend, reactivate) is HRManager and above, through status-profile.
         if (request.StatusId != employee.StatusId && !Actor.IsHrManagerOrAbove)
         {
             return Error.Forbidden("Employee.StatusChangeForbidden", "Only an HR manager or admin can change an employee's status.");
-        }
-
-        if (!isSuperAdmin && await IsAdminProfileAsync(employee.UserId, cancellationToken))
-        {
-            return Error.Forbidden("Employee.AdminProfileEditForbidden", "You are not allowed to edit admin profiles.");
         }
 
         employee.FirstNameAr = request.FirstNameAr;
@@ -72,6 +68,11 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         employee.PassportNumber = request.PassportNumber;
         employee.MaritalStatusId = request.MaritalStatusId;
         employee.Email = request.Email;
+        var accountEmail = await _accounts.FollowEmployeeEmailAsync(employee.UserId, request.Email, cancellationToken); // EMP-10
+        if (accountEmail.IsError)
+        {
+            return accountEmail.Errors;
+        }
         employee.PhoneNumber = request.PhoneNumber;
         employee.MobileNumber = request.MobileNumber;
         employee.AddressAr = request.AddressAr;
@@ -80,6 +81,14 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         employee.Country = request.Country;
         employee.DepartmentId = request.DepartmentId;
         employee.JobTitleId = request.JobTitleId;
+        if (request.DirectManagerId != employee.DirectManagerId)
+        {
+            var managerCheck = await DirectManagerGuard.EnsureNoCycleAsync(_context, employee.Id, request.DirectManagerId, cancellationToken); // EMP-11
+            if (managerCheck.IsError)
+            {
+                return managerCheck.Errors;
+            }
+        }
         employee.DirectManagerId = request.DirectManagerId;
         await EmployeeBranchTransfer.ApplyAsync(_context, employee, request.BranchId, cancellationToken); // MT-14
         employee.ContractTypeId = request.ContractTypeId;
@@ -167,21 +176,4 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         };
     }
 
-    private async Task<bool> IsAdminProfileAsync(Guid? userId, CancellationToken cancellationToken)
-    {
-        if (!userId.HasValue)
-            return false;
-
-        var roleNames = await _context.UserRoles
-            .Where(ur => ur.UserId == userId.Value)
-            .Join(_context.Roles,
-                ur => ur.RoleId,
-                role => role.Id,
-                (_, role) => role.Name)
-            .ToListAsync(cancellationToken);
-
-        return roleNames.Any(name =>
-            string.Equals(name, RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase));
-    }
 }

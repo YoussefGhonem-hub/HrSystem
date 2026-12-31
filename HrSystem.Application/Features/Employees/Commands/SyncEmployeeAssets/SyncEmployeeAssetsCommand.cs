@@ -1,3 +1,4 @@
+﻿using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeDetails;
 using HrSystem.Domain.Entities.Lifecycle;
@@ -140,10 +141,7 @@ public class SyncEmployeeAssetsCommandHandler : IRequestHandler<SyncEmployeeAsse
         }
 
         // Authorization check
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
+        var isHr = Actor.IsHrStaff; // EMP-14
 
         if (!isHr)
         {

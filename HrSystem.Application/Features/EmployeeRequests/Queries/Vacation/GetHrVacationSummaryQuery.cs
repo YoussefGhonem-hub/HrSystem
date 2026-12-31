@@ -1,3 +1,4 @@
+﻿using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
@@ -25,7 +26,7 @@ public class GetHrVacationSummaryQueryHandler : IRequestHandler<GetHrVacationSum
     {
         var branchId = CurrentUser.BranchId;
         var roles = CurrentUser.Roles ?? Array.Empty<string>();
-        var isHr = roles.Contains(RoleNames.HRManager) || roles.Contains(RoleNames.OrganizationAdmin) || roles.Contains(RoleNames.HRSpecialist);
+        var isHr = Actor.IsHrStaff; // EMP-14
 
         if (!isHr)
         {

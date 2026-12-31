@@ -1,3 +1,4 @@
+﻿using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Application.Features.Attendance.Queries.GetAttendanceById;
@@ -32,9 +33,7 @@ public class QuickCheckInOutCommandHandler
         QuickCheckInOutCommand request,
         CancellationToken cancellationToken)
     {
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true;
+        var isHr = Actor.IsHrStaff; // EMP-14
 
         if (!isHr)
             return Error.Forbidden("Attendance.Forbidden", "Only HR Manager and HR Specialist can use quick check-in/out.");

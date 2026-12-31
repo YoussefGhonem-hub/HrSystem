@@ -1,3 +1,4 @@
+﻿using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Queries.GetMyDocuments;
 using HrSystem.Domain.Entities.Employee;
@@ -45,10 +46,7 @@ public class UploadEmployeeDocumentCommandHandler : IRequestHandler<UploadEmploy
             return Error.NotFound("Employee.NotFound", "Employee not found");
         }
 
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-               CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-               CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-               CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
+        var isHr = Actor.IsHrStaff; // EMP-14
 
         if (!isHr)
         {

@@ -1,4 +1,5 @@
-using ErrorOr;
+﻿using ErrorOr;
+using HrSystem.Application.Common.Security;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
@@ -6,6 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.Employees.Commands;
 
+/// <summary>
+/// EMP-14 / DEAD-17: the single "may the caller edit this employee's HR record" rule. Every employee write uses it.
+/// </summary>
 internal static class EmployeeEditAuthorizationGuard
 {
     public static async Task<ErrorOr<Success>> EnsureCanEditAsync(
@@ -16,11 +20,7 @@ internal static class EmployeeEditAuthorizationGuard
     {
         // Matrix: HR staff below the admins never edit their own HR record (salary, leave balance, documents,
         // assets, attendance profile, roles); an employee's own changes go through the me/ endpoints (D-07).
-        var isAdmin = CurrentUser.Roles.Any(r =>
-            r.Equals(RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase) ||
-            r.Equals(RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase));
-
-        if (!isAdmin && CurrentUser.EmployeeId.HasValue && CurrentUser.EmployeeId.Value == targetEmployeeId)
+        if (!Actor.IsAdmin && Actor.IsSelf(targetEmployeeId))
         {
             return Error.Forbidden("Employee.SelfEditForbidden", "You cannot edit your own HR record.");
         }
@@ -33,7 +33,8 @@ internal static class EmployeeEditAuthorizationGuard
         return Result.Success;
     }
 
-    private static async Task<bool> IsAdminProfileAsync(
+    /// <summary>True when the account holds OrganizationAdmin or SuperAdmin.</summary>
+    public static async Task<bool> IsAdminProfileAsync(
         ApplicationDbContext context,
         Guid? userId,
         CancellationToken cancellationToken)

@@ -1,3 +1,4 @@
+﻿using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Features.Employees.Queries.GetMyDocuments;
@@ -51,10 +52,7 @@ public class UpdateEmployeeDocumentCommandHandler : IRequestHandler<UpdateEmploy
         }
 
         // Authorization check - HR roles or document owner
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
+        var isHr = Actor.IsHrStaff; // EMP-14
 
         if (!isHr)
         {

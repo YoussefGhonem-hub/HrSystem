@@ -29,6 +29,7 @@ using HrSystem.Application.Features.LeaveBalances.Commands.UpsertEmployeeLeaveBa
 using HrSystem.Domain.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
+using HrSystem.Application.Features.Users.Queries.GetAccountSettings;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HrSystem.API.Controllers;
@@ -77,6 +78,20 @@ public class EmployeesController : APIBaseController
             errors => Problem(errors)
         );
     }
+    /// <summary>
+    /// Account settings of the employee's user (employee details → Settings tab; EMP-09)
+    /// </summary>
+    [HttpGet("{id:guid}/account-settings")]
+    [Authorize(Policy = Policies.HrManagers)]
+    public async Task<IActionResult> GetEmployeeAccountSettings(Guid id)
+    {
+        var result = await _mediator.Send(new GetAccountSettingsQuery(id, AccountSettingsTarget.Employee));
+        return result.Match(
+            response => Ok(response),
+            errors => Problem(errors)
+        );
+    }
+
     [HttpGet("{id:guid}")]
     [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> GetEmployeeById(Guid id)

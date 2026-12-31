@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.IntegrationTests.Infrastructure;
 using HrSystem.Shared.Constants;
@@ -35,6 +35,7 @@ public sealed class E2ESeedTests
         var connectionString = SqlServerFixture.ConnectionStringFor(server, Database);
         TenantWorld world;
         TestUser mustChange;
+        TestUser terminate;
         await using (var factory = new HrApiFactory(connectionString, "Testing", seedDemoFlag: false))
         {
             factory.Start();
@@ -47,6 +48,26 @@ public sealed class E2ESeedTests
             var account = await userManager.FindByIdAsync(mustChange.UserId.ToString());
             account!.MustChangePassword = true;
             await userManager.UpdateAsync(account);
+
+            // P4: a department and job title in A / branch 1 (the employee wizard needs them), and an employee
+            // account for the terminate → login flow.
+            var structure = await TenantFixture.AddEmployeeWithoutAccountAsync(factory, world.A);
+            terminate = await TenantFixture.AddUserAsync(factory, world.A, RoleNames.Employee);
+            await using var db = scope.ServiceProvider.GetRequiredService<HrSystem.Infrustructure.Persistence.ApplicationDbContext>();
+            HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = true;
+            try
+            {
+                var employee = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
+                    Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Employees),
+                    e => e.Id == terminate.EmployeeId);
+                employee.DepartmentId = structure.DepartmentId;
+                employee.JobTitleId = structure.JobTitleId;
+                await db.SaveChangesAsync();
+            }
+            finally
+            {
+                HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = false;
+            }
         }
 
         SqlConnection.ClearAllPools();
@@ -68,7 +89,8 @@ public sealed class E2ESeedTests
                 connectionString,
                 jwtKey = HrApiFactory.TestJwtKey,
                 users,
-                mustChange = new { username = mustChange.Username, password = mustChange.Password }
+                mustChange = new { username = mustChange.Username, password = mustChange.Password },
+                terminate = new { username = terminate.Username, password = terminate.Password }
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
     }

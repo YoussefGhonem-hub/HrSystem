@@ -1,5 +1,6 @@
-using HrSystem.Application.Common.Security;
+﻿using HrSystem.Application.Common.Security;
 using ErrorOr;
+using HrSystem.Application.Features.Users.Common;
 using HrSystem.Application.Features.Users.Queries.GetAccountSettings;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure.Persistence;
@@ -7,7 +8,6 @@ using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.Users.Commands.UpdateAccountSettings;
@@ -41,14 +41,12 @@ public record UpdateAccountSettingsCommand : IRequest<ErrorOr<GenericResponse<Ac
 public class UpdateAccountSettingsCommandHandler : IRequestHandler<UpdateAccountSettingsCommand, ErrorOr<GenericResponse<AccountSettingsDto>>>
 {
     private readonly ApplicationDbContext _context;
-    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IUserAccountService _accounts;
 
-    public UpdateAccountSettingsCommandHandler(
-        ApplicationDbContext context,
-        UserManager<ApplicationUser> userManager)
+    public UpdateAccountSettingsCommandHandler(ApplicationDbContext context, IUserAccountService accounts)
     {
         _context = context;
-        _userManager = userManager;
+        _accounts = accounts;
     }
 
     public async Task<ErrorOr<GenericResponse<AccountSettingsDto>>> Handle(
@@ -62,10 +60,7 @@ public class UpdateAccountSettingsCommandHandler : IRequestHandler<UpdateAccount
         }
 
         // Authorization: Only HR/Admin or self can update
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
+        var isHr = Actor.IsHrStaff; // EMP-14
 
         var isSelf = CurrentUser.Id == request.UserId;
 
@@ -91,36 +86,33 @@ public class UpdateAccountSettingsCommandHandler : IRequestHandler<UpdateAccount
             return manage.Errors;
         }
 
-        // Update username if provided
-        if (!string.IsNullOrWhiteSpace(request.UserName) && request.UserName != user.UserName)
+        // EMP-01 / EMP-10 / EMP-13 / SEC-25: one implementation for every account edit.
+        if (!string.IsNullOrWhiteSpace(request.UserName))
         {
-            // Check if username is already taken
-            var existingUser = await _userManager.FindByNameAsync(request.UserName);
-            if (existingUser != null && existingUser.Id != user.Id)
+            var renamed = await _accounts.RenameAsync(user, request.UserName, cancellationToken);
+            if (renamed.IsError)
             {
-                return Error.Conflict(code: "User.UserNameTaken", description: "Username is already taken");
+                return renamed.Errors;
             }
-            user.UserName = request.UserName;
-            user.NormalizedUserName = request.UserName.ToUpperInvariant();
         }
 
-        // Update email if provided
-        if (!string.IsNullOrWhiteSpace(request.WorkEmail) && request.WorkEmail != user.Email)
+        if (!string.IsNullOrWhiteSpace(request.WorkEmail))
         {
-            // Check if email is already taken
-            var existingEmail = await _userManager.FindByEmailAsync(request.WorkEmail);
-            if (existingEmail != null && existingEmail.Id != user.Id)
+            var email = await _accounts.ChangeEmailAsync(user, request.WorkEmail, syncEmployee: true, cancellationToken);
+            if (email.IsError)
             {
-                return Error.Conflict(code: "User.EmailTaken", description: "Email is already taken");
+                return email.Errors;
             }
-            user.Email = request.WorkEmail;
-            user.NormalizedEmail = request.WorkEmail.ToUpperInvariant();
         }
 
-        // Update account status if provided (only HR/Admin can change status)
         if (!string.IsNullOrWhiteSpace(request.AccountStatus) && isHr)
         {
-            user.IsActive = request.AccountStatus.Equals("Active", StringComparison.OrdinalIgnoreCase);
+            var active = await _accounts.SetActiveAsync(
+                user, request.AccountStatus.Equals("Active", StringComparison.OrdinalIgnoreCase), cancellationToken);
+            if (active.IsError)
+            {
+                return active.Errors;
+            }
         }
 
         user.ModifiedDate = DateTimeOffset.UtcNow;

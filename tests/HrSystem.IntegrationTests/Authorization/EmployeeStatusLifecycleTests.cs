@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
@@ -38,7 +38,7 @@ public sealed class EmployeeStatusLifecycleTests
 
         var response = path switch
         {
-            "put" => await hr.PutAsJsonAsync($"api/Employees/{employee.EmployeeId}", UpdateBody(employee, EmployeeStatusIds.Terminated)),
+            "put" => await hr.PutAsJsonAsync($"api/Employees/{employee.EmployeeId}", UpdateBody(employee, EmployeeStatusIds.Terminated, user.Username)),
             "delete" => await hr.DeleteAsync($"api/Employees/{employee.EmployeeId}"),
             _ => await StatusProfileAsync(hr, employee.EmployeeId, EmployeeStatusIds.Terminated, null, "Misconduct")
         };
@@ -354,12 +354,13 @@ public sealed class EmployeeStatusLifecycleTests
         return client.PostAsync($"api/Employees/{employeeId}/status-profile", form);
     }
 
-    private static object UpdateBody(TenantFixture.AccountlessEmployee employee, Guid statusId) => new
+    /// <summary>The PUT form; <paramref name="email"/> is the employee's current one (a new e-mail moves the login, EMP-10).</summary>
+    private static object UpdateBody(TenantFixture.AccountlessEmployee employee, Guid statusId, string email) => new
     {
         id = employee.EmployeeId,
         firstNameAr = "Extra", lastNameAr = "T", firstNameEn = "Extra", lastNameEn = "T",
         maritalStatusId = MaritalStatusIds.Single,
-        email = $"extra.{employee.EmployeeId:N}@test.local", phoneNumber = "01000000000", addressAr = "-",
+        email, phoneNumber = "01000000000", addressAr = "-",
         departmentId = employee.DepartmentId, jobTitleId = employee.JobTitleId, branchId = employee.BranchId,
         contractTypeId = ContractTypeIds.Permanent, statusId
     };

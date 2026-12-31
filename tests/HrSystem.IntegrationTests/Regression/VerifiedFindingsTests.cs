@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using System.Net.Http.Json;
 using FluentAssertions;
@@ -39,8 +39,14 @@ public sealed class VerifiedFindingsTests
             response.StatusCode.Should().Be(HttpStatusCode.NotFound, await response.Content.ReadAsStringAsync());
         }
 
-        var own = await hr.GetAsync($"api/Users/{shared.World.A.User(RoleNames.Employee).EmployeeId!.Value}/account-settings");
-        own.StatusCode.Should().Be(HttpStatusCode.OK, "control: an employee of the caller's branch");
+        // EMP-09: Users/{id} takes a user id; an employee id goes to Employees/{id}/account-settings.
+        var own = shared.World.A.User(RoleNames.Employee);
+        (await hr.GetAsync($"api/Users/{own.UserId}/account-settings")).StatusCode
+            .Should().Be(HttpStatusCode.OK, "control: a user of the caller's branch");
+        (await hr.GetAsync($"api/Employees/{own.EmployeeId!.Value}/account-settings")).StatusCode
+            .Should().Be(HttpStatusCode.OK, "control: an employee of the caller's branch");
+        (await hr.GetAsync($"api/Employees/{otherTenantEmployee}/account-settings")).StatusCode
+            .Should().Be(HttpStatusCode.NotFound);
     }
 
     // ── V-01 (ORG-01): onboarding a company fails with a retrying execution strategy ──────────

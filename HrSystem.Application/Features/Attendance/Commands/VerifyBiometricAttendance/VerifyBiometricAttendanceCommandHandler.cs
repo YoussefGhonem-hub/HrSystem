@@ -1,3 +1,4 @@
+﻿using HrSystem.Application.Common.Security;
 using System.Security.Cryptography;
 using System.Text;
 using ErrorOr;
@@ -43,10 +44,7 @@ public class VerifyBiometricAttendanceCommandHandler : IRequestHandler<VerifyBio
             employeeId = currentEmployeeId.Value;
         }
 
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-                   CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
+        var isHr = Actor.IsHrStaff; // EMP-14
 
         if (!isHr && CurrentUser.EmployeeId != employeeId)
         {

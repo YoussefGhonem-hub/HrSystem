@@ -1,4 +1,5 @@
-using ErrorOr;
+﻿using ErrorOr;
+using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -23,9 +24,10 @@ public class AssignDirectManagerCommandHandler : IRequestHandler<AssignDirectMan
         AssignDirectManagerCommand request,
         CancellationToken cancellationToken)
     {
-        if (request.EmployeeId == request.DirectManagerId)
+        var managerCheck = await DirectManagerGuard.EnsureNoCycleAsync(_context, request.EmployeeId, request.DirectManagerId, cancellationToken); // EMP-11
+        if (managerCheck.IsError)
         {
-            return Error.Validation("Employee.SelfManager", "An employee cannot be their own direct manager");
+            return managerCheck.Errors;
         }
 
         var employee = await _context.Employees

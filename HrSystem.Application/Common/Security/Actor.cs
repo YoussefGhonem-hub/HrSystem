@@ -1,4 +1,4 @@
-using HrSystem.Shared.Constants;
+﻿using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 
 namespace HrSystem.Application.Common.Security;
@@ -14,6 +14,9 @@ public static class Actor
 
     /// <summary>SuperAdmin, OrganizationAdmin or HRManager.</summary>
     public static bool IsHrManagerOrAbove => Has(RoleNames.SuperAdmin, RoleNames.OrganizationAdmin, RoleNames.HRManager);
+
+    /// <summary>SuperAdmin or OrganizationAdmin.</summary>
+    public static bool IsAdmin => Has(RoleNames.SuperAdmin, RoleNames.OrganizationAdmin);
 
     /// <summary>DepartmentManager.</summary>
     public static bool IsDepartmentManager => Has(RoleNames.DepartmentManager);

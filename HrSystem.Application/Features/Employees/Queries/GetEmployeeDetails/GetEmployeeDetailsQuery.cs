@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using ErrorOr;
+using HrSystem.Application.Features.Employees.Commands;
 using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
@@ -45,7 +46,7 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
         }
 
         var isSelf = Actor.IsSelf(employee.Id);
-        if (!CurrentUser.IsSuperAdmin && !isSelf && await IsAdminProfileAsync(employee.UserId, cancellationToken))
+        if (!CurrentUser.IsSuperAdmin && !isSelf && await EmployeeEditAuthorizationGuard.IsAdminProfileAsync(_context, employee.UserId, cancellationToken))
         {
             return Error.Forbidden("Employee.AdminProfileViewForbidden", "You are not allowed to view admin profiles.");
         }
@@ -162,25 +163,6 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
         return roles;
     }
 
-    private async Task<bool> IsAdminProfileAsync(Guid? userId, CancellationToken cancellationToken)
-    {
-        if (!userId.HasValue)
-        {
-            return false;
-        }
-
-        var roleNames = await _context.UserRoles
-            .Where(ur => ur.UserId == userId.Value)
-            .Join(_context.Roles,
-                ur => ur.RoleId,
-                role => role.Id,
-                (_, role) => role.Name)
-            .ToListAsync(cancellationToken);
-
-        return roleNames.Any(name =>
-            string.Equals(name, RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase));
-    }
 
     private async Task<string?> ResolveProfileImageUrl(string? storedValue, CancellationToken cancellationToken)
     {

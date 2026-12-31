@@ -1,3 +1,4 @@
+﻿using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -37,9 +38,7 @@ public class GetEmployeeDocumentDownloadUrlQueryHandler : IRequestHandler<GetEmp
             return Error.NotFound("Documents.NotFound", "Document not found");
         }
 
-        var isHr = CurrentUser.Roles?.Contains(RoleNames.HRManager) == true ||
-               CurrentUser.Roles?.Contains(RoleNames.OrganizationAdmin) == true ||
-               CurrentUser.Roles?.Contains(RoleNames.SuperAdmin) == true;
+        var isHr = Actor.IsHrStaff; // EMP-14
 
         if (!isHr)
         {

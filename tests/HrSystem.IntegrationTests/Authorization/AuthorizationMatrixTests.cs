@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using HrSystem.API.Authorization;
@@ -87,6 +87,7 @@ public sealed class AuthorizationMatrixTests
         (@"^POST api/Employees/\{id:guid\}/salaries$", Policies.HrManagers), // SEC-05
         (@"^PUT api/Employees/\{employeeId:guid\}/payroll$", Policies.HrManagers), // SEC-05
         (@"^POST api/Employees/\{employeeId:guid\}/status-profile$", Policies.HrManagers), // status, terminate
+        (@"^GET api/Employees/\{id:guid\}/account-settings$", Policies.HrManagers), // EMP-09
         (@"^PUT api/Employees/\{id:guid\}/roles$", Policies.HrManagers), // roles assignment (hierarchy in the handler)
         (@"^DELETE api/Employees/", Policies.HrManagers),
         (@" api/Employees", Policies.HrStaff), // create, update, documents, assets, job info, leave balances

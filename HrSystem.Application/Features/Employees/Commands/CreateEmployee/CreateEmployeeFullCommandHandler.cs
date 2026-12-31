@@ -1,4 +1,4 @@
-using ErrorOr;
+﻿using ErrorOr;
 using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
@@ -76,10 +76,39 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         if (job.DirectManagerId.HasValue && !await _context.Employees.AnyAsync(e => e.Id == job.DirectManagerId.Value, cancellationToken))
             return Error.NotFound("Employee.ManagerNotFound", "Direct manager not found");
 
+        // EMP-13: Identity e-mails and user names are global (every organization), so check them here and
+        // answer 409 before anything is written.
+        if (request.JobInfo.RoleId.HasValue && request.JobInfo.RoleId.Value != Guid.Empty)
+        {
+            var normalized = _userManager.NormalizeEmail(request.PersonalInfo.Email);
+            var normalizedName = _userManager.NormalizeName(request.PersonalInfo.Email);
+            if (await _context.Users.AnyAsync(u => u.NormalizedEmail == normalized || u.NormalizedUserName == normalizedName, cancellationToken))
+            {
+                return Error.Conflict("User.EmailExists", $"A user account with email '{request.PersonalInfo.Email}' already exists");
+            }
+        }
+
         Employee employee = null!;
         string? temporaryPassword = null;
         var strategy = _context.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        try
+        {
+            await strategy.ExecuteAsync(async () =>
+            {
+                // DATA-17: a retried attempt starts clean: nothing tracked from the rolled-back attempt and no
+                // files left in storage from it.
+                _context.ChangeTracker.Clear();
+                await DeleteUploadedFilesAsync();
+                await CreateInTransactionAsync();
+            });
+        }
+        catch
+        {
+            await DeleteUploadedFilesAsync();
+            throw;
+        }
+
+        async Task CreateInTransactionAsync()
         {
             await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
             temporaryPassword = null;
@@ -126,7 +155,7 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
             }
 
             await transaction.CommitAsync(cancellationToken);
-        });
+        }
 
         var dto = await EmployeeCommandHelper.BuildEmployeeDtoAsync(_context, employee.Id, cancellationToken);
 
@@ -136,6 +165,25 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
             Message = "Employee created with payroll configuration",
             Data = dto with { TemporaryPassword = temporaryPassword }
         };
+    }
+
+    /// <summary>Keys uploaded by the current attempt; removed again if the attempt does not commit (DATA-17).</summary>
+    private readonly List<string> _uploadedKeys = new();
+
+    private async Task DeleteUploadedFilesAsync()
+    {
+        foreach (var key in _uploadedKeys)
+        {
+            try
+            {
+                await _storageService.Delete(key, CancellationToken.None);
+            }
+            catch
+            {
+                // best effort: a storage outage must not hide the original failure
+            }
+        }
+        _uploadedKeys.Clear();
     }
 
     private async Task<Employee> CreateEmployeeAsync(
@@ -258,6 +306,7 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
                 {
                     return Error.Failure("EmployeeDocuments.UploadFailed", "Failed to upload employee documents to storage");
                 }
+                _uploadedKeys.Add(stored.Key);
 
                 var fileUrl = await _storageService.DownloadFileUrl(stored.Key, cancellationToken);
                 var documentName = string.IsNullOrWhiteSpace(attachment.FileName)
@@ -400,6 +449,7 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
                 var stored = await _storageService.Upload(asset.Image, cancellationToken);
                 if (stored != null && !string.IsNullOrWhiteSpace(stored.Key))
                 {
+                    _uploadedKeys.Add(stored.Key);
                     imageKey = stored.Key;
                 }
             }

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.RateLimiting;
+﻿using Microsoft.AspNetCore.RateLimiting;
 using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Users.Commands.ActivateAccount;
@@ -163,7 +163,7 @@ public class UsersController : APIBaseController
     }
 
     /// <summary>
-    /// Get account settings for a specific user
+    /// Get account settings for a specific user (id is the user id; EMP-09)
     /// </summary>
     [HttpGet("{id:guid}/account-settings")]
     [Authorize(Policy = Policies.HrManagers)]
@@ -239,6 +239,20 @@ public class UsersController : APIBaseController
     public async Task<IActionResult> ChangeMyPassword([FromBody] ChangeMyPasswordCommand command)
     {
         var result = await _mediator.Send(command);
+        return result.Match(
+            response => Ok(response),
+            errors => Problem(errors)
+        );
+    }
+
+    /// <summary>
+    /// The caller's own account settings (profile security tab; EMP-09)
+    /// </summary>
+    [HttpGet("me/account-settings")]
+    [Authorize(Policy = Policies.AnyUser)]
+    public async Task<IActionResult> GetMyAccountSettings()
+    {
+        var result = await _mediator.Send(GetAccountSettingsQuery.Me());
         return result.Match(
             response => Ok(response),
             errors => Problem(errors)

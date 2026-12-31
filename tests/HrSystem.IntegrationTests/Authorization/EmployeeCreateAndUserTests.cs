@@ -102,15 +102,18 @@ public sealed class EmployeeCreateAndUserTests
         response.StatusCode.Should().Be(expected, await response.Content.ReadAsStringAsync());
     }
 
-    private static async Task<(HttpClient Hr, Dictionary<string, string> Fields)> WizardAsync(SharedWorld shared)
+    private static async Task<(HttpClient Hr, Dictionary<string, string> Fields)> WizardAsync(SharedWorld shared) =>
+        (await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager)), await WizardFieldsAsync(shared));
+
+    /// <summary>A valid employee wizard form (Employee role, no documents) for world A, branch 1.</summary>
+    internal static async Task<Dictionary<string, string>> WizardFieldsAsync(SharedWorld shared)
     {
         var structure = await TenantFixture.AddEmployeeWithoutAccountAsync(shared.Factory, shared.World.A);
-        var hr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
         var hire = DateTime.UtcNow.Date.AddMonths(-1).ToString("yyyy-MM-dd");
         var employeeRoleId = await WithDbAsync(shared, db =>
             db.Roles.Where(r => r.Name == RoleNames.Employee).Select(r => r.Id).SingleAsync());
 
-        return (hr, new Dictionary<string, string>
+        return new Dictionary<string, string>
         {
             ["PersonalInfo.FirstNameAr"] = "New",
             ["PersonalInfo.LastNameAr"] = "Hire",
@@ -136,10 +139,10 @@ public sealed class EmployeeCreateAndUserTests
             ["Payroll.IncludeSocialInsurance"] = "false",
             ["Attendance.OvertimeEligible"] = "false",
             ["Leaves.Annual"] = "21"
-        });
+        };
     }
 
-    private static MultipartFormDataContent Form(Dictionary<string, string> fields)
+    internal static MultipartFormDataContent Form(Dictionary<string, string> fields)
     {
         var form = new MultipartFormDataContent();
         foreach (var (key, value) in fields) form.Add(new StringContent(value), key);

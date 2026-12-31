@@ -1,4 +1,4 @@
-using ErrorOr;
+﻿using ErrorOr;
 using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.Employees.Commands.CreateEmployee;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeById;
@@ -45,23 +45,23 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
             return Error.NotFound(description: "Employee not found");
         }
 
-        var isSuperAdmin = CurrentUser.IsSuperAdmin;
-        var isAdmin = isSuperAdmin || CurrentUser.Roles.Any(r =>
-            r.Equals(RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase));
-
-        // Matrix: HR staff below the admins never edit their own record.
-        if (!isAdmin && Actor.IsSelf(employee.Id))
+        // EMP-14: one rule for "may edit this record" (no self edit below the admins, no admin profiles).
+        var editAccess = await EmployeeEditAuthorizationGuard.EnsureCanEditAsync(_context, employee.Id, employee.UserId, cancellationToken);
+        if (editAccess.IsError)
         {
-            return Error.Forbidden("Employee.SelfEditForbidden", "You cannot edit your own HR record.");
-        }
-
-        if (!isSuperAdmin && await IsAdminProfileAsync(employee.UserId, cancellationToken))
-        {
-            return Error.Forbidden("Employee.AdminProfileEditForbidden", "You are not allowed to edit admin profiles.");
+            return editAccess.Errors;
         }
 
         employee.DepartmentId = request.DepartmentId;
         employee.JobTitleId = request.JobTitleId;
+        if (request.DirectManagerId != employee.DirectManagerId)
+        {
+            var managerCheck = await DirectManagerGuard.EnsureNoCycleAsync(_context, employee.Id, request.DirectManagerId, cancellationToken); // EMP-11
+            if (managerCheck.IsError)
+            {
+                return managerCheck.Errors;
+            }
+        }
         employee.DirectManagerId = request.DirectManagerId;
         await EmployeeBranchTransfer.ApplyAsync(_context, employee, request.BranchId, cancellationToken); // MT-14
         employee.ContractTypeId = request.ContractTypeId;
@@ -74,9 +74,10 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
         // SEC-09 / SEC-22: check a role change before anything is saved. The job-info tab sends roleId on every
         // save, so the role it already has is not a change.
         var roleChange = false;
+        ApplicationRole? requestedRole = null;
         if (request.RoleId.HasValue && request.RoleId.Value != Guid.Empty)
         {
-            var requestedRole = await _roleManager.FindByIdAsync(request.RoleId.Value.ToString());
+            requestedRole = await _roleManager.FindByIdAsync(request.RoleId.Value.ToString());
             if (requestedRole == null)
             {
                 return Error.NotFound("Role.NotFound", "The specified role was not found");
@@ -97,49 +98,22 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
             }
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
-
-        // Handle role change if RoleId is provided
-        if (roleChange)
+        // EMP-12: the job info, the role change and a new account are written by one SaveChanges, so a failure
+        // leaves nothing half-applied.
+        if (roleChange && requestedRole is not null)
         {
-            var role = await _roleManager.FindByIdAsync(request.RoleId!.Value.ToString());
-            if (role == null)
-            {
-                return Error.NotFound("Role.NotFound", "The specified role was not found");
-            }
-
             if (employee.UserId.HasValue)
             {
-                var user = await _userManager.FindByIdAsync(employee.UserId.Value.ToString());
-                if (user != null)
-                {
-                    var currentRoles = await _userManager.GetRolesAsync(user);
-                    if (currentRoles.Count > 0)
-                        await _userManager.RemoveFromRolesAsync(user, currentRoles);
-                    await _userManager.AddToRoleAsync(user, role.Name!);
-
-                    var branchId = employee.BranchId ?? request.BranchId;
-                    if (branchId.HasValue)
-                    {
-                        var existingBranchRoles = await _context.UserBranchRoles
-                            .Where(r => r.UserId == user.Id && r.BranchId == branchId.Value)
-                            .ToListAsync(cancellationToken);
-                        _context.UserBranchRoles.RemoveRange(existingBranchRoles);
-                        _context.UserBranchRoles.Add(new UserBranchRole
-                        {
-                            UserId = user.Id,
-                            BranchId = branchId.Value,
-                            RoleName = role.Name!
-                        });
-                        await _context.SaveChangesAsync(cancellationToken);
-                    }
-                }
+                // EMP-18: every branch role of the account is replaced, not only the employee's current branch.
+                await EmployeeRoleAssignment.ReplaceAsync(
+                    _context, employee.UserId.Value, employee.BranchId, [requestedRole.Name!], cancellationToken);
             }
             else
             {
-                // Employee has no user account — create one
-                var existingUser = await _userManager.FindByEmailAsync(employee.Email);
-                if (existingUser != null)
+                // Employee has no user account: create one. Identity e-mails are global (EMP-13).
+                var normalizedEmail = _userManager.NormalizeEmail(employee.Email);
+                var normalizedName = _userManager.NormalizeName(employee.Email);
+                if (await _context.Users.AnyAsync(u => u.NormalizedEmail == normalizedEmail || u.NormalizedUserName == normalizedName, cancellationToken))
                 {
                     return Error.Conflict("User.EmailExists", $"A user with email '{employee.Email}' already exists");
                 }
@@ -151,7 +125,9 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
                 {
                     Id = Guid.NewGuid(),
                     UserName = employee.Email,
+                    NormalizedUserName = normalizedName,
                     Email = employee.Email,
+                    NormalizedEmail = normalizedEmail,
                     EmailConfirmed = true,
                     FullName = $"{employee.FirstNameEn} {employee.LastNameEn}".Trim(),
                     IsActive = true,
@@ -159,31 +135,20 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
                     BranchId = employee.BranchId ?? request.BranchId,
                     EmployeeId = employee.Id,
                     MustChangePassword = true,
+                    SecurityStamp = Guid.NewGuid().ToString("N").ToUpperInvariant(),
+                    ConcurrencyStamp = Guid.NewGuid().ToString(),
+                    LockoutEnabled = true
                 };
-
-                var createResult = await _userManager.CreateAsync(user, temporaryPassword);
-                if (!createResult.Succeeded)
-                {
-                    var errors = string.Join("; ", createResult.Errors.Select(e => e.Description));
-                    return Error.Failure("User.CreateFailed", errors);
-                }
-
-                await _userManager.AddToRoleAsync(user, role.Name!);
+                user.PasswordHash = _userManager.PasswordHasher.HashPassword(user, temporaryPassword);
+                _context.Users.Add(user);
                 employee.UserId = user.Id;
 
-                if (employee.BranchId.HasValue)
-                {
-                    _context.UserBranchRoles.Add(new UserBranchRole
-                    {
-                        UserId = user.Id,
-                        BranchId = employee.BranchId.Value,
-                        RoleName = role.Name!
-                    });
-                }
-
-                await _context.SaveChangesAsync(cancellationToken);
+                await EmployeeRoleAssignment.ReplaceAsync(
+                    _context, user.Id, employee.BranchId, [requestedRole.Name!], cancellationToken);
             }
         }
+
+        await _context.SaveChangesAsync(cancellationToken);
 
         var dto = await EmployeeCommandHelper.BuildEmployeeDtoAsync(_context, employee.Id, cancellationToken);
 
@@ -195,21 +160,4 @@ public class UpdateEmployeeJobInfoCommandHandler : IRequestHandler<UpdateEmploye
         };
     }
 
-    private async Task<bool> IsAdminProfileAsync(Guid? userId, CancellationToken cancellationToken)
-    {
-        if (!userId.HasValue)
-            return false;
-
-        var roleNames = await _context.UserRoles
-            .Where(ur => ur.UserId == userId.Value)
-            .Join(_context.Roles,
-                ur => ur.RoleId,
-                role => role.Id,
-                (_, role) => role.Name)
-            .ToListAsync(cancellationToken);
-
-        return roleNames.Any(name =>
-            string.Equals(name, RoleNames.OrganizationAdmin, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, RoleNames.SuperAdmin, StringComparison.OrdinalIgnoreCase));
-    }
 }
