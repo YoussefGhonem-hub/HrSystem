@@ -102,6 +102,11 @@ public class ApproveRequestCommandHandler
             // The request has no manager step (organization setting or sub-type, e.g. Loan) → HR handles directly
             level = ApprovalLevel.HR;
         }
+        else if (employeeRequest.Status == EmployeeRequestStatus.Pending && !isHR && !RequiresManagerApproval(employeeRequest))
+        {
+            // REQ-08: no manager step means the manager has nothing to approve; the request waits for HR
+            return Error.Forbidden(description: "This request has no manager approval step; HR decides it.");
+        }
         else if (employeeRequest.Status == EmployeeRequestStatus.Pending && isManager && !isHR && !isDirectManager)
         {
             // A department manager may only act on requests of their own direct reports

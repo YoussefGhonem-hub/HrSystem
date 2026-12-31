@@ -278,6 +278,20 @@ public sealed class RequestApprovalTests
         (await LoadAsync(shared, requestId)).Status.Should().Be(EmployeeRequestStatus.Approved);
     }
 
+    [Fact]
+    public async Task Direct_Manager_Cannot_Approve_A_Request_Without_A_Manager_Step()
+    {
+        var shared = await _sql.WorldAsync();
+        var (dm, owner) = await TeamAsync(shared);
+        var requestId = await SeedLoanAsync(shared, owner.EmployeeId!.Value);
+
+        // REQ-08: RequiresManagerApproval = false, so the direct manager has no step to take.
+        var managerStep = await (await shared.Api.AsAsync(dm))
+            .PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval", new { isApproved = true });
+        managerStep.StatusCode.Should().Be(HttpStatusCode.Forbidden, await managerStep.Content.ReadAsStringAsync());
+        (await LoadAsync(shared, requestId)).Status.Should().Be(EmployeeRequestStatus.Pending);
+    }
+
     private static Task<decimal> UsedDaysAsync(SharedWorld shared, Guid employeeId, Guid vacationTypeId, int year) =>
         QueryAsync(shared, db => db.EmployeeLeaveBalances.IgnoreQueryFilters()
             .Where(b => b.EmployeeId == employeeId && b.VacationTypeId == vacationTypeId && b.Year == year)

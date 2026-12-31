@@ -33,6 +33,12 @@ public record CreatePermissionRequestCommand(
 public class CreatePermissionRequestCommandHandler(ApplicationDbContext context, RequestSubmitter submitter)
     : IRequestHandler<CreatePermissionRequestCommand, ErrorOr<GenericResponse<EmployeeRequestDto>>>
 {
+    private static readonly EmployeeRequestStatus[] CountedStatuses =
+    [
+        EmployeeRequestStatus.Pending, EmployeeRequestStatus.ManagerApproved,
+        EmployeeRequestStatus.Approved, EmployeeRequestStatus.Completed
+    ];
+
     public async Task<ErrorOr<GenericResponse<EmployeeRequestDto>>> Handle(
         CreatePermissionRequestCommand request,
         CancellationToken cancellationToken)
@@ -47,83 +53,49 @@ public class CreatePermissionRequestCommandHandler(ApplicationDbContext context,
         if (!RequestSubmitter.IsUsable(permissionType, "permission", out var typeError))
             return typeError;
 
-        // Prepare date range for current month
-        var currentMonth = request.PermissionDate.Month;
-        var currentYear = request.PermissionDate.Year;
-        var startOfMonth = new DateTime(currentYear, currentMonth, 1);
-        var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
+        // Hours come from the times when both are sent; TotalHours is only for a request without times.
+        var totalHours = request.FromTime.HasValue && request.ToTime.HasValue
+            ? (decimal)Math.Round((request.ToTime.Value - request.FromTime.Value).TotalHours, 2)
+            : request.TotalHours;
+        if (totalHours <= 0)
+            return Error.Validation("Permission.InvalidHours", "The permission must be longer than zero hours.");
 
-        // FIRST: Check global permission hours limit (all types combined)
-        var globalLimit = await context.EmployeeGlobalPermissionLimits
-            .AsNoTracking()
+        // REQ-07: every limit is counted in the permission's own month, global (all types) first, then per type.
+        var monthStart = new DateTime(request.PermissionDate.Year, request.PermissionDate.Month, 1);
+        var nextMonth = monthStart.AddMonths(1);
+        var monthHours = await context.PermissionRequestDetails.AsNoTracking()
+            .Where(pd => pd.EmployeeRequest.EmployeeId == request.EmployeeId
+                         && pd.PermissionDate >= monthStart && pd.PermissionDate < nextMonth
+                         && CountedStatuses.Contains(pd.EmployeeRequest.Status))
+            .GroupBy(pd => pd.PermissionTypeId)
+            .Select(g => new { TypeId = g.Key, Hours = g.Sum(pd => pd.TotalHours) })
+            .ToListAsync(cancellationToken);
+        var usedAllTypes = monthHours.Sum(h => h.Hours);
+        var usedThisType = monthHours.Where(h => h.TypeId == request.PermissionTypeId).Sum(h => h.Hours);
+
+        var globalLimit = await context.EmployeeGlobalPermissionLimits.AsNoTracking()
             .Where(gl => gl.EmployeeId == request.EmployeeId)
             .Select(gl => gl.TotalMonthlyHours)
             .FirstOrDefaultAsync(cancellationToken);
+        if (globalLimit.HasValue && usedAllTypes + totalHours > globalLimit.Value)
+            return Error.Validation("Permission.GlobalLimitExceeded",
+                $"Permission request exceeds total monthly limit. You have {Math.Max(0, globalLimit.Value - usedAllTypes):F2} hours remaining for ALL permission types in {monthStart:yyyy-MM} (Total limit: {globalLimit:F2} hours, Used: {usedAllTypes:F2} hours).");
 
-        if (globalLimit.HasValue)
-        {
-            // Calculate total hours used across ALL permission types this month
-            var totalUsedHoursAllTypes = await context.PermissionRequestDetails
-                .AsNoTracking()
-                .Where(pd => pd.EmployeeRequest.EmployeeId == request.EmployeeId
-                            && pd.PermissionDate >= startOfMonth
-                            && pd.PermissionDate <= endOfMonth
-                            && (pd.EmployeeRequest.Status == EmployeeRequestStatus.Pending
-                                || pd.EmployeeRequest.Status == EmployeeRequestStatus.ManagerApproved
-                                || pd.EmployeeRequest.Status == EmployeeRequestStatus.Approved
-                                || pd.EmployeeRequest.Status == EmployeeRequestStatus.Completed))
-                .SumAsync(pd => pd.TotalHours, cancellationToken);
-
-            var remainingGlobalHours = globalLimit.Value - totalUsedHoursAllTypes;
-
-            if (request.TotalHours > remainingGlobalHours)
-            {
-                return Error.Validation(
-                    description: $"Permission request exceeds total monthly limit. You have {remainingGlobalHours:F2} hours remaining for ALL permission types this month (Total limit: {globalLimit:F2} hours, Used: {totalUsedHoursAllTypes:F2} hours)."
-                );
-            }
-        }
-
-        // SECOND: Validate per-type monthly hours limit (if global check passed)
-        // Get employee-specific limit or fall back to permission type default
-        var employeeLimit = await context.EmployeePermissionLimits
-            .AsNoTracking()
-            .Where(epl => epl.EmployeeId == request.EmployeeId 
-                       && epl.PermissionTypeId == request.PermissionTypeId)
+        // The employee's own limit, else the type's default.
+        var employeeLimit = await context.EmployeePermissionLimits.AsNoTracking()
+            .Where(epl => epl.EmployeeId == request.EmployeeId && epl.PermissionTypeId == request.PermissionTypeId)
             .Select(epl => epl.MaxHoursPerMonth)
             .FirstOrDefaultAsync(cancellationToken);
-
         var maxHoursPerMonth = employeeLimit ?? permissionType.DefaultMonthlyHours;
-
-        if (maxHoursPerMonth.HasValue)
-        {
-            var currentMonthHours = await context.PermissionRequestDetails
-                .AsNoTracking()
-                .Where(pd => pd.PermissionTypeId == request.PermissionTypeId
-                            && pd.EmployeeRequest.EmployeeId == request.EmployeeId
-                            && pd.PermissionDate >= startOfMonth
-                            && pd.PermissionDate <= endOfMonth
-                            && (pd.EmployeeRequest.Status == EmployeeRequestStatus.Pending
-                                || pd.EmployeeRequest.Status == EmployeeRequestStatus.ManagerApproved
-                                || pd.EmployeeRequest.Status == EmployeeRequestStatus.Approved
-                                || pd.EmployeeRequest.Status == EmployeeRequestStatus.Completed))
-                .SumAsync(pd => pd.TotalHours, cancellationToken);
-
-            var remainingHours = maxHoursPerMonth.Value - currentMonthHours;
-
-            if (request.TotalHours > remainingHours)
-            {
-                return Error.Validation(
-                    description: $"Permission request exceeds monthly limit. You have {remainingHours:F2} hours remaining for this month (Limit: {maxHoursPerMonth:F2} hours)."
-                );
-            }
-        }
+        if (maxHoursPerMonth.HasValue && usedThisType + totalHours > maxHoursPerMonth.Value)
+            return Error.Validation("Permission.LimitExceeded",
+                $"Permission request exceeds monthly limit. You have {Math.Max(0, maxHoursPerMonth.Value - usedThisType):F2} hours remaining in {monthStart:yyyy-MM} (Limit: {maxHoursPerMonth:F2} hours).");
 
         var created = await submitter.CreateAsync(draft, permissionType, new RequestFields(
             request.Title,
             request.Description,
             request.PermissionDate.Date.Add(request.FromTime ?? TimeSpan.Zero),
-            request.PermissionDate.Date.Add(request.ToTime ?? TimeSpan.FromHours((double)request.TotalHours)),
+            request.PermissionDate.Date.Add(request.ToTime ?? TimeSpan.FromHours((double)totalHours)),
             request.Attachment), cancellationToken);
         if (created.IsError)
             return created.Errors;
@@ -135,7 +107,7 @@ public class CreatePermissionRequestCommandHandler(ApplicationDbContext context,
             PermissionDate = request.PermissionDate.Date,
             FromTime = request.FromTime,
             ToTime = request.ToTime,
-            TotalHours = request.TotalHours,
+            TotalHours = totalHours,
             Reason = request.Reason.Trim(),
             ManagerId = draft.Employee.DirectManagerId,
         };
