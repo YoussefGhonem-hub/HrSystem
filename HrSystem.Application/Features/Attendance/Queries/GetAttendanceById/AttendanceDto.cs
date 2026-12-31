@@ -26,4 +26,22 @@ public record AttendanceDto
     public string? Notes { get; init; }
     public string? ApprovedBy { get; init; }
     public DateTime? ApprovedDate { get; init; }
+
+    // 7.1: where and how the day was punched.
+    public string? CheckInMethod { get; init; }
+    public string? CheckOutMethod { get; init; }
+    public double? CheckInLatitude { get; init; }
+    public double? CheckInLongitude { get; init; }
+    public double? CheckOutLatitude { get; init; }
+    public double? CheckOutLongitude { get; init; }
+    public Guid? CheckInPointId { get; init; }
+    public string? CheckInPointNameEn { get; init; }
+    public string? CheckInPointNameAr { get; init; }
+
+    /// <summary>ATT-04: every punch of the day, oldest first.</summary>
+    public List<AttendancePunchDto> Punches { get; init; } = new();
 }
+
+public record AttendancePunchDto(
+    string PunchType, DateTime LocalDateTime, string Method, double? Latitude, double? Longitude,
+    string? CheckInPointNameEn, string? CheckInPointNameAr, string? DeviceName);

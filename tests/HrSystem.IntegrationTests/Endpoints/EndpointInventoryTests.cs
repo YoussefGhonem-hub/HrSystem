@@ -20,7 +20,9 @@ public sealed class EndpointInventoryTests
         "POST api/Auth/login",
         // P4: the refresh token is the credential (rotated, revoked by status/password changes).
         "POST api/Auth/refresh",
-        "POST api/Auth/logout"
+        "POST api/Auth/logout",
+        // SEC-10: a registered attendance device; its own API key (X-Device-Key) is the credential, rate limited.
+        "POST api/Attendance/devices/punch"
     };
 
     private readonly SqlServerFixture _sql;

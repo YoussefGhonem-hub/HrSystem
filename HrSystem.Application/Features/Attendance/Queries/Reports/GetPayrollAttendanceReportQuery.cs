@@ -1,187 +1,145 @@
 using ErrorOr;
+using HrSystem.Application.Common.Time;
+using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
-using HrSystem.Shared.Constants;
-using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.Attendance.Queries.Reports;
 
+/// <summary>Month and year default to the current month in the user's branch.</summary>
 public record GetPayrollAttendanceReportQuery(
-    int Month,
-    int Year,
+    int? Month = null,
+    int? Year = null,
     Guid? DepartmentId = null,
-    Guid? EmployeeId = null
+    Guid? EmployeeId = null,
+    int? PageNumber = null,
+    int? PageSize = null
 ) : IRequest<ErrorOr<GenericResponse<PayrollAttendanceReportDto>>>;
 
+/// <summary>
+/// ATT-10: days from <see cref="AttendanceLedger"/>; money with payroll's formulas: daily rate = prorated basic /
+/// working days of the month in employment, hourly rate = basic / 240, overtime = approved overtime requests.
+/// </summary>
 public class GetPayrollAttendanceReportQueryHandler
     : IRequestHandler<GetPayrollAttendanceReportQuery, ErrorOr<GenericResponse<PayrollAttendanceReportDto>>>
 {
-    private readonly ApplicationDbContext _context;
+    public const decimal MonthlyHours = 240m;
 
-    public GetPayrollAttendanceReportQueryHandler(ApplicationDbContext context) => _context = context;
+    private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
+
+    public GetPayrollAttendanceReportQueryHandler(ApplicationDbContext context, IClock clock)
+    {
+        _context = context;
+        _clock = clock;
+    }
 
     public async Task<ErrorOr<GenericResponse<PayrollAttendanceReportDto>>> Handle(
         GetPayrollAttendanceReportQuery request,
         CancellationToken cancellationToken)
     {
-        if (request.Month < 1 || request.Month > 12)
+        var today = await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
+        var month = request.Month ?? today.Month;
+        var year = request.Year ?? today.Year;
+        if (month < 1 || month > 12)
             return Error.Validation(description: "Month must be between 1 and 12.");
-        if (request.Year < 2000 || request.Year > 2100)
+        if (year < 2000 || year > 2100)
             return Error.Validation(description: "Invalid year.");
 
-        var fromDate = new DateTime(request.Year, request.Month, 1);
+        var fromDate = new DateTime(year, month, 1);
         var toDate = fromDate.AddMonths(1).AddDays(-1);
+        var daysInMonth = (toDate - fromDate).Days + 1;
 
-        var isSuperOrOrgAdmin = CurrentUser.IsOrganizationAdmin || CurrentUser.IsSuperAdmin;
-        var branchId = isSuperOrOrgAdmin ? (Guid?)null : CurrentUser.BranchId;
+        var page = await AttendanceReportScope.EmployeesAsync(
+            _context, request.DepartmentId, request.EmployeeId, request.PageNumber, request.PageSize, cancellationToken);
+        var employeeIds = page.Employees.Select(e => e.Id).ToList();
+        var ledger = await AttendanceLedger.BuildAsync(
+            _context, _clock, page.Employees.Select(e => e.ForLedger()).ToList(), fromDate, toDate, cancellationToken);
 
-        // Get BranchWorkSchedule to calculate working days
-        var schedule = branchId.HasValue
-            ? await _context.BranchWorkSchedules.AsNoTracking()
-                .FirstOrDefaultAsync(s => s.BranchId == branchId.Value && s.IsActive && !s.IsDeleted, cancellationToken)
-            : null;
+        var salaries = (await _context.Salaries.AsNoTracking()
+                .Where(s => employeeIds.Contains(s.EmployeeId) && s.IsCurrent && !s.IsDeleted)
+                .Select(s => new { s.EmployeeId, s.BasicSalary, s.OvertimeMultiplier, s.EffectiveDate })
+                .ToListAsync(cancellationToken))
+            .GroupBy(s => s.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.EffectiveDate).First());
 
-        var holidays = await _context.BranchHolidays.AsNoTracking()
-            .Where(h => !h.IsDeleted && h.IsActive
-                && ((h.Year == request.Year && h.Date.Month == request.Month)
-                    || (h.IsRecurring && h.RecurringMonth == request.Month)))
-            .Select(h => h.Date.Date)
-            .ToListAsync(cancellationToken);
-
-        int totalWorkingDays = CountWorkingDays(fromDate, toDate, schedule, holidays);
-
-        // Start from all active employees to include those with no check-in records.
-        var empQuery = _context.Employees
-            .AsNoTracking()
-            .Include(e => e.Department)
-            .Include(e => e.Salaries)
-            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
-
-        if (branchId.HasValue)
-            empQuery = empQuery.Where(e => e.BranchId == branchId);
-
-        if (request.DepartmentId.HasValue)
-            empQuery = empQuery.Where(e => e.DepartmentId == request.DepartmentId);
-
-        if (request.EmployeeId.HasValue)
-            empQuery = empQuery.Where(e => e.Id == request.EmployeeId);
-
-        var employees = await empQuery.ToListAsync(cancellationToken);
-        var employeeIds = employees.Select(e => e.Id).ToList();
-
-        // Attendance records for the month
-        var records = await _context.Attendances
-            .AsNoTracking()
-            .Where(a => !a.IsDeleted
-                && !a.IsConfigurationRecord
-                && a.Date.Date >= fromDate
-                && a.Date.Date <= toDate
-                && employeeIds.Contains(a.EmployeeId))
-            .ToListAsync(cancellationToken);
-
-        var recordsByEmployee = records
-            .GroupBy(a => a.EmployeeId)
+        var overtime = (await _context.EmployeeRequests.AsNoTracking()
+                .Where(r => employeeIds.Contains(r.EmployeeId) && !r.IsDeleted
+                            && r.RequestTypeRef != null && r.RequestTypeRef.Code == "OverTime"
+                            && r.Status == EmployeeRequestStatus.Approved
+                            && r.OvertimeDetail != null
+                            && r.OvertimeDetail.OvertimeDate >= fromDate && r.OvertimeDetail.OvertimeDate <= toDate)
+                .Select(r => new { r.EmployeeId, r.OvertimeDetail!.PlannedHours, r.OvertimeDetail.ActualHours, r.OvertimeDetail.Multiplier })
+                .ToListAsync(cancellationToken))
+            .GroupBy(o => o.EmployeeId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        var rows = employees.Select(emp =>
+        var rows = page.Employees.Select(e =>
+        {
+            var s = ledger.Summarize(e.Id);
+            salaries.TryGetValue(e.Id, out var salary);
+            var basic = salary?.BasicSalary ?? 0m;
+            var multiplier = salary?.OvertimeMultiplier ?? 1.5m;
+
+            // Proration by calendar days employed in the month, as payroll does for a monthly cycle.
+            var employedFrom = e.HiringDate.HasValue && e.HiringDate.Value.Date > fromDate ? e.HiringDate.Value.Date : fromDate;
+            var employedTo = e.TerminationDate.HasValue && e.TerminationDate.Value.Date < toDate ? e.TerminationDate.Value.Date : toDate;
+            var payableDays = Math.Max(0, (employedTo - employedFrom).Days + 1);
+            var proratedBasic = Math.Round(basic * Math.Min(1m, Math.Round(payableDays / (decimal)daysInMonth, 6)), 2);
+            var expectedDays = ledger.CalendarWorkingDays(e.Id);
+            var dailyRate = expectedDays > 0 ? proratedBasic / expectedDays : 0m;
+            var hourlyRate = basic / MonthlyHours;
+
+            var absentDeduction = Math.Min(proratedBasic, s.AbsentDays * dailyRate);
+            var lateDeduction = (decimal)(s.LateMinutes / 60.0) * hourlyRate;
+
+            overtime.TryGetValue(e.Id, out var otRequests);
+            var otHours = 0d;
+            var otAmount = 0m;
+            foreach (var ot in otRequests ?? [])
             {
-                recordsByEmployee.TryGetValue(emp.Id, out var empRecords);
-                empRecords ??= new List<Domain.Entities.Attendance.Attendance>();
+                var hours = (ot.ActualHours ?? ot.PlannedHours).TotalHours;
+                otHours += hours;
+                otAmount += Math.Round((decimal)hours * hourlyRate * ot.Multiplier, 2);
+            }
 
-                var currentSalary = emp.Salaries
-                    .Where(s => s.IsCurrent && !s.IsDeleted)
-                    .OrderByDescending(s => s.EffectiveDate)
-                    .FirstOrDefault();
-
-                var basicSalary = currentSalary?.BasicSalary ?? 0m;
-                var overtimeMultiplier = currentSalary?.OvertimeMultiplier ?? 1.5m;
-                var workedDays = empRecords.Count(a => a.StatusId == AttendanceStatusIds.Present || a.StatusId == AttendanceStatusIds.Late);
-                var absentDays = empRecords.Count(a => a.StatusId == AttendanceStatusIds.Absent);
-                var totalLateMin = empRecords.Sum(a => a.LateMinutes.HasValue ? a.LateMinutes.Value.TotalMinutes : 0);
-                var otHours = empRecords.Sum(a => a.OvertimeHours.HasValue ? a.OvertimeHours.Value.TotalHours : 0);
-
-                var dailyRate = totalWorkingDays > 0 ? basicSalary / totalWorkingDays : 0m;
-                var hourlyRate = dailyRate / 8m;
-
-                var absentDeduction = absentDays * dailyRate;
-                var lateDeduction = (decimal)(totalLateMin / 60.0) * hourlyRate;
-                var otAmount = (decimal)otHours * hourlyRate * overtimeMultiplier;
-                var netImpact = otAmount - absentDeduction - lateDeduction;
-
-                return new PayrollAttendanceRowDto
-                {
-                    EmployeeCode = emp.EmployeeCode,
-                    EmployeeName = emp.FirstNameEn + " " + emp.LastNameEn,
-                    Department = emp.Department?.NameEn ?? string.Empty,
-                    BasicSalary = basicSalary,
-                    TotalWorkingDays = totalWorkingDays,
-                    WorkedDays = workedDays,
-                    AbsentDays = absentDays,
-                    LateMinutes = Math.Round(totalLateMin, 1),
-                    DailyRate = Math.Round(dailyRate, 2),
-                    AbsentDeductionAmount = Math.Round(absentDeduction, 2),
-                    LateDeductionAmount = Math.Round(lateDeduction, 2),
-                    OvertimeHours = Math.Round(otHours, 2),
-                    OvertimeRate = overtimeMultiplier,
-                    OvertimeAmount = Math.Round(otAmount, 2),
-                    NetSalaryImpact = Math.Round(netImpact, 2)
-                };
-            })
-            .OrderBy(r => r.Department).ThenBy(r => r.EmployeeName)
-            .ToList();
+            return new PayrollAttendanceRowDto
+            {
+                EmployeeCode = e.Code,
+                EmployeeName = e.Name,
+                Department = e.Department,
+                BasicSalary = basic,
+                TotalWorkingDays = s.WorkingDays,
+                WorkedDays = s.PresentDays,
+                AbsentDays = s.FullAbsentDays,
+                HalfDays = s.HalfDays,
+                LeaveDays = s.LeaveDays,
+                DeductibleAbsentDays = s.AbsentDays,
+                LateMinutes = s.LateMinutes,
+                DailyRate = Math.Round(dailyRate, 2),
+                AbsentDeductionAmount = Math.Round(absentDeduction, 2),
+                LateDeductionAmount = Math.Round(lateDeduction, 2),
+                OvertimeHours = Math.Round(otHours, 2),
+                OvertimeRate = multiplier,
+                OvertimeAmount = Math.Round(otAmount, 2),
+                NetSalaryImpact = Math.Round(otAmount - absentDeduction - lateDeduction, 2)
+            };
+        }).ToList();
 
         var dto = new PayrollAttendanceReportDto
         {
-            Meta = new AttendanceReportMeta
-            {
-                ReportType = "Payroll Attendance Report",
-                GeneratedAt = DateTime.UtcNow,
-                FromDate = fromDate,
-                ToDate = toDate
-            },
-            Month = request.Month,
-            Year = request.Year,
-            TotalWorkingDays = totalWorkingDays,
+            Meta = AttendanceReportScope.Meta("Payroll Attendance Report", fromDate, toDate, page, _clock),
+            Month = month,
+            Year = year,
+            TotalWorkingDays = rows.Count > 0 ? rows.Max(r => r.TotalWorkingDays) : 0,
             TotalLateDeductions = rows.Sum(r => r.LateDeductionAmount),
             TotalOvertimeAmounts = rows.Sum(r => r.OvertimeAmount),
             Rows = rows
         };
 
         return GenericResponse<PayrollAttendanceReportDto>.SuccessResult(dto, "Payroll attendance report generated successfully.");
-    }
-
-    private static int CountWorkingDays(
-        DateTime from, DateTime to,
-        Domain.Entities.Organization.BranchWorkSchedule? schedule,
-        List<DateTime> holidays)
-    {
-        int count = 0;
-        for (var day = from.Date; day <= to.Date; day = day.AddDays(1))
-        {
-            if (IsWorkingDay(day, schedule) && !holidays.Contains(day.Date))
-                count++;
-        }
-        return count;
-    }
-
-    private static bool IsWorkingDay(DateTime day, Domain.Entities.Organization.BranchWorkSchedule? schedule)
-    {
-        if (schedule == null)
-            return day.DayOfWeek != DayOfWeek.Friday && day.DayOfWeek != DayOfWeek.Saturday;
-
-        return day.DayOfWeek switch
-        {
-            DayOfWeek.Sunday => schedule.IsSunday,
-            DayOfWeek.Monday => schedule.IsMonday,
-            DayOfWeek.Tuesday => schedule.IsTuesday,
-            DayOfWeek.Wednesday => schedule.IsWednesday,
-            DayOfWeek.Thursday => schedule.IsThursday,
-            DayOfWeek.Friday => schedule.IsFriday,
-            DayOfWeek.Saturday => schedule.IsSaturday,
-            _ => false
-        };
     }
 }

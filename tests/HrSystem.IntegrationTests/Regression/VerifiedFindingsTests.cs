@@ -76,19 +76,19 @@ public sealed class VerifiedFindingsTests
     // ── V-02 (ATT-18): self check-in and HR quick-check store the same moment differently ─────
 
     [Fact]
-    [Trait(KnownFailure.Name, "true"), Trait(KnownFailure.Phase, "P6")]
     public async Task SelfCheckIn_And_QuickCheck_Same_Moment_Store_Same_Time()
     {
         var shared = await _sql.WorldAsync();
         var tenant = shared.World.B;
-        var self = tenant.User(RoleNames.Employee, branch: 2);
-        var other = tenant.Coworker(branch: 2);
-        var hr = tenant.User(RoleNames.HRManager, branch: 2);
+        // Fresh employees: a shared user may already have punched today in another test.
+        var self = await TenantFixture.AddUserAsync(shared.Factory, tenant, RoleNames.Employee, branch: 1);
+        var other = await TenantFixture.AddUserAsync(shared.Factory, tenant, RoleNames.Employee, branch: 1);
+        var hr = tenant.User(RoleNames.HRManager, branch: 1);
+        await AttendanceTestData.EnsureCheckInPointAsync(shared, tenant, tenant.Branch1.Id);
 
-        // The employee checks in from the app: no time is sent, the server decides.
+        // The employee checks in from the app (location): no time is sent, the server decides.
         var employeeClient = await shared.Api.AsAsync(self);
-        var selfResponse = await employeeClient.PostAsJsonAsync("/api/Attendance/check",
-            new { employeeId = (Guid?)null, punchType = 1, method = 4 }); // Fingerprint: Manual is HR-only since SEC-10 (ATT-13)
+        var selfResponse = await employeeClient.PostAsJsonAsync("/api/Attendance/check", AttendanceTestData.LocationPunch(1));
         selfResponse.IsSuccessStatusCode.Should().BeTrue(await selfResponse.Content.ReadAsStringAsync());
 
         // At the same moment HR records a coworker's check-in; the front end sends the branch's local time.
@@ -113,7 +113,7 @@ public sealed class VerifiedFindingsTests
         var gap = (quickAt.Date + quickAt.CheckInTime!.Value) - (selfAt.Date + selfAt.CheckInTime!.Value);
 
         gap.Duration().Should().BeLessThan(TimeSpan.FromMinutes(5),
-            "both punches happened at the same moment; today the self check-in is stored in UTC and the quick-check in local time");
+            "both punches happened at the same moment, so both are stored in the branch's local time");
     }
 
     // ── V-03 (ORG-08): work schedules and holidays check the company but not the branch ───────

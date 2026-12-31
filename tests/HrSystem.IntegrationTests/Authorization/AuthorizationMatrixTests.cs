@@ -33,7 +33,8 @@ public sealed class AuthorizationMatrixTests
     {
         "POST api/Auth/login",
         "POST api/Auth/refresh", // P4: the refresh token is the credential
-        "POST api/Auth/logout"
+        "POST api/Auth/logout",
+        "POST api/Attendance/devices/punch" // SEC-10: the device key is the credential
     };
 
     /// <summary>
@@ -45,6 +46,8 @@ public sealed class AuthorizationMatrixTests
         // Attendance: check-in S; edits B (HRS without delete); settings and check-in points HRM; reports and dashboard D.
         (@"^DELETE api/Attendance/", Policies.HrManagers),
         (@"^GET api/Attendance/dashboard$", Policies.HrStaffAndManagers),
+        (@"^(GET|POST) api/Attendance/devices$", Policies.HrManagers), // SEC-10: register and list fingerprint devices
+        (@"^POST api/Attendance/maintenance/", Policies.PlatformAdmin), // ATT-18 one-time data fix
         (@"^GET api/Attendance", Policies.AnyUser), // own records and history, check-in points and settings for check-in
         (@"^POST api/Attendance/(check|biometrics/enroll|biometrics/verify)$", Policies.TenantMembers),
         (@"^POST api/Attendance/branches/\{branchId:guid\}/check-in-points$", Policies.HrManagers),

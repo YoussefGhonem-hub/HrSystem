@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.IntegrationTests.Infrastructure;
 using HrSystem.Shared.Constants;
@@ -38,6 +38,7 @@ public sealed class E2ESeedTests
         (TestUser User, string Code) terminate;
         (TestUser User, string Code) editTarget;
         (TestUser User, string Name, TestUser Manager) managed;
+        (TestUser User, string Name, string Code) attendanceSelf, attendanceBlocked, attendanceQuick;
         await using (var factory = new HrApiFactory(connectionString, "Testing", seedDemoFlag: false))
         {
             factory.Start();
@@ -59,6 +60,12 @@ public sealed class E2ESeedTests
 
             // P5: an employee whose direct manager is A's department manager (branch 1), for manager → HR approvals.
             managed = await AddManagedEmployeeAsync(factory, world.A);
+
+            // P6: A / branch 1 allows location check-in at one point; three employees who have not punched yet.
+            await AddCheckInPointAsync(factory, world.A);
+            attendanceSelf = await AddNamedEmployeeAsync(factory, world.A);
+            attendanceBlocked = await AddNamedEmployeeAsync(factory, world.A);
+            attendanceQuick = await AddNamedEmployeeAsync(factory, world.A);
         }
 
         SqlConnection.ClearAllPools();
@@ -89,8 +96,71 @@ public sealed class E2ESeedTests
                     password = managed.User.Password,
                     employeeName = managed.Name,
                     manager = new { username = managed.Manager.Username, password = managed.Manager.Password }
+                },
+                attendance = new
+                {
+                    point = new { latitude = AttendanceTestData.Latitude, longitude = AttendanceTestData.Longitude },
+                    self = Named(attendanceSelf),
+                    blocked = Named(attendanceBlocked),
+                    quick = Named(attendanceQuick)
                 }
             }, new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    private static object Named((TestUser User, string Name, string Code) e) => new
+    {
+        username = e.User.Username,
+        password = e.User.Password,
+        employeeName = e.Name,
+        employeeCode = e.Code
+    };
+
+    private static async Task AddCheckInPointAsync(HrApiFactory factory, TestTenant tenant)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HrSystem.Infrustructure.Persistence.ApplicationDbContext>();
+        HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var setting = new HrSystem.Domain.Entities.Attendance.BranchAttendanceSetting
+            {
+                BranchId = tenant.Branch1.Id, TenantId = tenant.OrganizationId, AllowLocation = true, AllowManual = true,
+                MinCheckInDurationMinutes = 0
+            };
+            db.BranchAttendanceSettings.Add(setting);
+            db.BranchCheckInPoints.Add(new HrSystem.Domain.Entities.Attendance.BranchCheckInPoint
+            {
+                BranchAttendanceSettingId = setting.Id, BranchId = tenant.Branch1.Id, TenantId = tenant.OrganizationId,
+                NameEn = AttendanceTestData.PointName, NameAr = AttendanceTestData.PointName,
+                Latitude = AttendanceTestData.Latitude, Longitude = AttendanceTestData.Longitude, RadiusMeters = 300,
+                IsActive = true, IsCheckInPoint = true, IsCheckOutPoint = true
+            });
+            await db.SaveChangesAsync();
+        }
+        finally
+        {
+            HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = false;
+        }
+    }
+
+    /// <summary>An Employee account in A / branch 1 and its display name.</summary>
+    private static async Task<(TestUser User, string Name, string Code)> AddNamedEmployeeAsync(HrApiFactory factory, TestTenant tenant)
+    {
+        var user = await TenantFixture.AddUserAsync(factory, tenant, RoleNames.Employee);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HrSystem.Infrustructure.Persistence.ApplicationDbContext>();
+        HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var employee = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Employees),
+                e => e.Id == user.EmployeeId);
+            return (user, $"{employee.FirstNameEn} {employee.LastNameEn}", employee.EmployeeCode);
+        }
+        finally
+        {
+            HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = false;
         }
     }
 

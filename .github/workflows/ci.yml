@@ -77,6 +77,27 @@ jobs:
           name: test-results
           path: TestResults
 
+  attendance-time-zones:
+    # P6 acceptance: the attendance calculator and branch-time rules must not depend on the server's zone.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        tz: ["UTC", "Africa/Cairo"]
+    env:
+      TZ: ${{ matrix.tz }}
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Attendance unit tests (TZ=${{ matrix.tz }})
+        run: >
+          dotnet test tests/HrSystem.UnitTests -nologo
+          --filter "FullyQualifiedName~HrSystem.UnitTests.Attendance"
+
   secrets-scan:
     # The working tree must hold no secrets (SEC-01). Old commits still contain the rotated ones:
     # the history rewrite is the owner's call (PHASES_ROADMAP.md SEC-01), so only the tree is scanned here.

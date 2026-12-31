@@ -142,7 +142,7 @@
     <value>Attendance dashboard retrieved successfully</value>
   </data>
   <data name="Attendance date cannot be in the future." xml:space="preserve">
-    <value>Attendance date cannot be in the future.</value>
+    <value>لا يمكن أن يكون تاريخ الحضور في المستقبل.</value>
   </data>
   <data name="Attendance record created successfully" xml:space="preserve">
     <value>Attendance record created successfully</value>
@@ -244,7 +244,7 @@
     <value>Check-in point deleted successfully.</value>
   </data>
   <data name="Check-in point not found." xml:space="preserve">
-    <value>Check-in point not found.</value>
+    <value>نقطة تسجيل الحضور غير موجودة.</value>
   </data>
   <data name="Check-in point updated successfully." xml:space="preserve">
     <value>Check-in point updated successfully.</value>
@@ -346,13 +346,13 @@
     <value>Employee already checked in</value>
   </data>
   <data name="Employee already checked in today." xml:space="preserve">
-    <value>Employee already checked in today.</value>
+    <value>سجّل الموظف حضوره اليوم بالفعل.</value>
   </data>
   <data name="Employee already checked out" xml:space="preserve">
     <value>Employee already checked out</value>
   </data>
   <data name="Employee already checked out today." xml:space="preserve">
-    <value>Employee already checked out today.</value>
+    <value>سجّل الموظف انصرافه اليوم بالفعل.</value>
   </data>
   <data name="Employee asset created successfully" xml:space="preserve">
     <value>Employee asset created successfully</value>
@@ -574,7 +574,7 @@
     <value>Goal updated successfully</value>
   </data>
   <data name="GPS coordinates are required for location-based attendance." xml:space="preserve">
-    <value>GPS coordinates are required for location-based attendance.</value>
+    <value>إحداثيات الموقع مطلوبة لتسجيل الحضور بالموقع.</value>
   </data>
   <data name="Holiday ID is required for deletion" xml:space="preserve">
     <value>Holiday ID is required for deletion</value>
@@ -1292,5 +1292,50 @@
   </data>
   <data name="Training completed." xml:space="preserve">
     <value>تم تسجيل إتمام التدريب.</value>
+  </data>
+  <data name="FaceId check-in is temporarily disabled. Please use location check-in." xml:space="preserve">
+    <value>تسجيل الحضور ببصمة الوجه متوقف مؤقتاً. استخدم تسجيل الحضور بالموقع.</value>
+  </data>
+  <data name="Fingerprint attendance is accepted only from a registered device." xml:space="preserve">
+    <value>لا يُقبل الحضور ببصمة الإصبع إلا من جهاز مسجّل.</value>
+  </data>
+  <data name="You are not within the allowed check-in area." xml:space="preserve">
+    <value>أنت لست داخل نطاق تسجيل الحضور المسموح.</value>
+  </data>
+  <data name="A device key is required." xml:space="preserve">
+    <value>مفتاح الجهاز مطلوب.</value>
+  </data>
+  <data name="The device key is not valid." xml:space="preserve">
+    <value>مفتاح الجهاز غير صالح.</value>
+  </data>
+  <data name="Device name is required (up to 200 characters)." xml:space="preserve">
+    <value>اسم الجهاز مطلوب (حتى 200 حرف).</value>
+  </data>
+  <data name="Device not found." xml:space="preserve">
+    <value>الجهاز غير موجود.</value>
+  </data>
+  <data name="Punch type must be 1 (check-in) or 2 (check-out)." xml:space="preserve">
+    <value>نوع البصمة يجب أن يكون 1 (حضور) أو 2 (انصراف).</value>
+  </data>
+  <data name="Employee code is required." xml:space="preserve">
+    <value>كود الموظف مطلوب.</value>
+  </data>
+  <data name="No employee with this code in the device's branch." xml:space="preserve">
+    <value>لا يوجد موظف بهذا الكود في فرع الجهاز.</value>
+  </data>
+  <data name="Fingerprint attendance is not enabled for this branch." xml:space="preserve">
+    <value>الحضور ببصمة الإصبع غير مفعّل لهذا الفرع.</value>
+  </data>
+  <data name="Attendance time cannot be in the future." xml:space="preserve">
+    <value>لا يمكن أن يكون وقت الحضور في المستقبل.</value>
+  </data>
+  <data name="Punches older than 7 days must be imported by HR." xml:space="preserve">
+    <value>البصمات الأقدم من 7 أيام تستوردها الموارد البشرية.</value>
+  </data>
+  <data name="Only SuperAdmin can run data fixes." xml:space="preserve">
+    <value>تصحيح البيانات متاح لمدير المنصة فقط.</value>
+  </data>
+  <data name="A grace period is minutes after the shift start (or before its end) and cannot exceed 240 minutes." xml:space="preserve">
+    <value>فترة السماح عدد دقائق بعد بداية الوردية (أو قبل نهايتها) ولا يمكن أن تتجاوز 240 دقيقة.</value>
   </data>
 </root>

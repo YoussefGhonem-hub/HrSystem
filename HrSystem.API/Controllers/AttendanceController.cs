@@ -5,13 +5,11 @@ using HrSystem.Application.Features.Attendance.Commands.CreateAttendance;
 using HrSystem.Application.Features.Attendance.Commands.CreateCheckInPoint;
 using HrSystem.Application.Features.Attendance.Commands.DeleteAttendance;
 using HrSystem.Application.Features.Attendance.Commands.DeleteCheckInPoint;
-using HrSystem.Application.Features.Attendance.Commands.EnrollEmployeeBiometric;
 using HrSystem.Application.Features.Attendance.Commands.ImportAttendanceExcel;
 using HrSystem.Application.Features.Attendance.Commands.QuickCheckInOut;
 using HrSystem.Application.Features.Attendance.Commands.UpdateAttendance;
 using HrSystem.Application.Features.Attendance.Commands.UpdateCheckInPoint;
 using HrSystem.Application.Features.Attendance.Commands.UpsertBranchAttendanceSetting;
-using HrSystem.Application.Features.Attendance.Commands.VerifyBiometricAttendance;
 using HrSystem.Application.Features.Attendance.Queries.GetAttendanceById;
 using HrSystem.Application.Features.Attendance.Queries.GetAttendancesList;
 using HrSystem.Application.Features.Attendance.Queries.GetAttendanceDashboard;
@@ -197,34 +195,22 @@ public class AttendanceController : APIBaseController
     }
 
     /// <summary>
-    /// Enroll biometric template for an employee (HR or owner)
+    /// Retired (SEC-10 / D-03): the template-hash enrolment accepted a replayed photo. FaceId comes back
+    /// in P6-F with liveness and a server-side match; fingerprints come from registered devices.
     /// </summary>
     [HttpPost("biometrics/enroll")]
     [Authorize(Policy = Policies.TenantMembers)]
-    public async Task<IActionResult> EnrollBiometric([FromBody] EnrollEmployeeBiometricCommand command)
-    {
-        var result = await _mediator.Send(command);
+    public IActionResult EnrollBiometric() => BiometricsGone();
 
-        return result.Match(
-            response => Ok(response),
-            errors => Problem(errors)
-        );
-    }
-
-    /// <summary>
-    /// Verify biometric and record attendance (check-in/out)
-    /// </summary>
+    /// <summary>Retired (SEC-10): use POST api/Attendance/check (location) or a registered device.</summary>
     [HttpPost("biometrics/verify")]
     [Authorize(Policy = Policies.TenantMembers)]
-    public async Task<IActionResult> VerifyBiometric([FromBody] VerifyBiometricAttendanceCommand command)
-    {
-        var result = await _mediator.Send(command);
+    public IActionResult VerifyBiometric() => BiometricsGone();
 
-        return result.Match(
-            response => Ok(response),
-            errors => Problem(errors)
-        );
-    }
+    private ObjectResult BiometricsGone() => Problem(
+        statusCode: StatusCodes.Status410Gone,
+        title: "Biometric.Disabled",
+        detail: "FaceId and app fingerprint attendance are disabled. Use location check-in or a registered fingerprint device.");
 
     // ══════════════════════════════════════════════════════════
     //  CHECK-IN / CHECK-OUT (Multi-method: FaceId, Location, Manual)
@@ -380,8 +366,9 @@ public class AttendanceController : APIBaseController
 
     /// <summary>
     /// Import attendance records from an Excel/CSV file (fingerprint device export).
-    /// Expected columns: EmployeeCode, Date, CheckInTime, CheckOutTime.
-    /// Supports .xlsx, .xls, and .csv formats.
+    /// Expected columns: EmployeeCode, Date, CheckInTime, CheckOutTime (branch wall-clock time).
+    /// Supports .xlsx and .csv; old .xls files are refused with a "save as .xlsx" message.
+    /// skipDuplicates=false updates days that already exist.
     /// </summary>
     [HttpPost("branches/{branchId:guid}/import")]
     [Authorize(Policy = Policies.HrStaff)]

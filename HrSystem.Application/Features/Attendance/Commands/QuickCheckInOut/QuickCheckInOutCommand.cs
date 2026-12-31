@@ -1,12 +1,11 @@
-﻿using HrSystem.Application.Common.Security;
+using HrSystem.Application.Common.Security;
+using HrSystem.Application.Common.Time;
 using ErrorOr;
 using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Application.Features.Attendance.Queries.GetAttendanceById;
-using AttendanceEntity = HrSystem.Domain.Entities.Attendance.Attendance;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
-using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -23,10 +22,14 @@ public class QuickCheckInOutCommandHandler
     : IRequestHandler<QuickCheckInOutCommand, ErrorOr<GenericResponse<AttendanceDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
+    private readonly AttendancePunchRecorder _recorder;
 
-    public QuickCheckInOutCommandHandler(ApplicationDbContext context)
+    public QuickCheckInOutCommandHandler(ApplicationDbContext context, IClock clock, AttendancePunchRecorder recorder)
     {
         _context = context;
+        _clock = clock;
+        _recorder = recorder;
     }
 
     public async Task<ErrorOr<GenericResponse<AttendanceDto>>> Handle(
@@ -42,7 +45,8 @@ public class QuickCheckInOutCommandHandler
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == request.EmployeeId && !e.IsDeleted, cancellationToken);
 
-        if (employee is null)
+        // ATT-14 / SEC-10: HR records punches only for employees in its own scope.
+        if (employee is null || !await EmployeeScope.CanViewAsync(_context, employee, cancellationToken))
             return Error.NotFound("Employee.NotFound", "Employee not found.");
 
         if (!employee.BranchId.HasValue || employee.BranchId.Value == Guid.Empty)
@@ -52,10 +56,13 @@ public class QuickCheckInOutCommandHandler
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.BranchId == employee.BranchId.Value && !s.IsDeleted, cancellationToken);
 
-        var eventDate = request.EventDateTime.Date;
-        var eventTime = request.EventDateTime.TimeOfDay;
+        // ATT-18/ATT-19: an instant (Z or offset) is converted to branch time; a bare value is
+        // already branch wall-clock time. "Future" is judged on the branch's own calendar.
+        var zone = await BranchTime.ForBranchAsync(_context, employee.BranchId, cancellationToken);
+        var local = BranchTime.FromClient(request.EventDateTime, zone);
+        var eventDate = local.Date;
 
-        if (eventDate > DateTime.UtcNow.Date)
+        if (eventDate > BranchTime.Today(_clock, zone))
         {
             return Error.Validation(
                 "Attendance.FutureDateNotAllowed",
@@ -70,74 +77,20 @@ public class QuickCheckInOutCommandHandler
                 $"Attendance date cannot be before employee joining date ({joiningDate}).");
         }
 
+        var recorded = await _recorder.RecordAsync(new PunchInput(
+            request.EmployeeId, employee.TenantId, employee.BranchId.Value, request.PunchType,
+            BranchTime.ToUtc(local, zone), local, AttendanceMethod.Manual, CurrentUser.Id ?? Guid.Empty, setting),
+            cancellationToken);
+        if (recorded.IsError)
+            return recorded.Errors;
+
+        var attendanceId = recorded.Value.Id;
         var attendance = await _context.Attendances
+            .IgnoreQueryFilters()
+            .AsNoTracking()
             .Include(a => a.Employee)
             .Include(a => a.Status)
-            .FirstOrDefaultAsync(a =>
-                !a.IsDeleted &&
-                !a.IsConfigurationRecord &&
-                a.EmployeeId == request.EmployeeId &&
-                a.Date == eventDate,
-                cancellationToken);
-
-        if (attendance is null)
-        {
-            attendance = new AttendanceEntity
-            {
-                EmployeeId = request.EmployeeId,
-                Date = eventDate,
-                StatusId = AttendanceStatusIds.Present,
-                BranchId = employee.BranchId,
-                TenantId = employee.TenantId
-            };
-
-            attendance.MarkAsCreated(CurrentUser.Id ?? Guid.Empty);
-            _context.Attendances.Add(attendance);
-        }
-
-        if (request.PunchType == AttendancePunchType.CheckIn)
-        {
-            if (attendance.CheckInTime.HasValue && setting?.AllowMultipleCheckInsPerDay != true)
-                return Error.Conflict("Attendance.AlreadyCheckedIn", "Employee already checked in today.");
-
-            attendance.CheckInTime = eventTime;
-            attendance.CheckInMethod = AttendanceMethod.Manual;
-        }
-        else
-        {
-            if (attendance.CheckOutTime.HasValue && setting?.AllowMultipleCheckInsPerDay != true)
-                return Error.Conflict("Attendance.AlreadyCheckedOut", "Employee already checked out today.");
-
-            if (attendance.CheckInTime.HasValue && setting?.MinCheckInDurationMinutes > 0)
-            {
-                var duration = eventTime - attendance.CheckInTime.Value;
-                if (duration.TotalMinutes < setting.MinCheckInDurationMinutes)
-                {
-                    return Error.Validation("Attendance.TooShort",
-                        $"Minimum time between check-in and check-out is {setting.MinCheckInDurationMinutes} minutes.");
-                }
-            }
-
-            attendance.CheckOutTime = eventTime;
-            attendance.CheckOutMethod = AttendanceMethod.Manual;
-        }
-
-        if (attendance.CheckInTime.HasValue && attendance.CheckOutTime.HasValue)
-            attendance.WorkedHours = attendance.CheckOutTime.Value - attendance.CheckInTime.Value;
-
-        await AttendanceMetricsCalculator.ApplyAsync(_context, attendance, employee.BranchId, cancellationToken);
-        if (attendance.StatusId == Guid.Empty)
-        {
-            attendance.StatusId = AttendanceStatusIds.Present;
-        }
-        attendance.MarkAsModified(CurrentUser.Id ?? Guid.Empty);
-
-        await _context.SaveChangesAsync(cancellationToken);
-
-        attendance = await _context.Attendances
-            .Include(a => a.Employee)
-            .Include(a => a.Status)
-            .FirstAsync(a => a.Id == attendance.Id, cancellationToken);
+            .FirstAsync(a => a.Id == attendanceId, cancellationToken);
 
         var dto = new AttendanceDto
         {

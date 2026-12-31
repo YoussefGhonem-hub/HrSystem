@@ -61,6 +61,11 @@ public class BranchAttendanceSetting : BaseAuditableEntity
     /// </summary>
     public TimeSpan? AutoCheckoutTime { get; set; }
 
+    /// <summary>
+    /// PAY-17: how a past day with a check-in and no check-out counts. Never absent.
+    /// </summary>
+    public MissingCheckoutPolicy MissingCheckoutPolicy { get; set; } = MissingCheckoutPolicy.Present;
+
     // ── FaceId Settings ──────────────────────────────────────
     /// <summary>
     /// Minimum confidence threshold for FaceId verification (0.0 - 1.0).

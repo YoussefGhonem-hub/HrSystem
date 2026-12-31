@@ -2,6 +2,7 @@ using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Constants;
 using Microsoft.EntityFrameworkCore;
 using AttendanceEntity = HrSystem.Domain.Entities.Attendance.Attendance;
+using BranchWorkSchedule = HrSystem.Domain.Entities.Organization.BranchWorkSchedule;
 
 namespace HrSystem.Application.Features.Attendance.Common;
 
@@ -30,20 +31,36 @@ public static class AttendanceMetricsCalculator
     };
 
     /// <summary>
-    /// Recomputes WorkedHours from the punch times (null when either is missing
-    /// or the check-out is before the check-in).
+    /// Recomputes WorkedHours from the punch times (null when either is missing).
+    /// ATT-03: a check-out earlier than the check-in belongs to the next day (overnight shift),
+    /// so 22:00 → 06:00 is 8 hours, not negative.
     /// </summary>
     public static void RecalculateWorkedHours(AttendanceEntity attendance)
     {
-        if (attendance.CheckInTime.HasValue && attendance.CheckOutTime.HasValue
-            && attendance.CheckOutTime.Value >= attendance.CheckInTime.Value)
-        {
-            attendance.WorkedHours = attendance.CheckOutTime.Value - attendance.CheckInTime.Value;
-        }
-        else
-        {
-            attendance.WorkedHours = null;
-        }
+        attendance.WorkedHours = WorkedSpan(attendance.CheckInTime, attendance.CheckOutTime);
+    }
+
+    public static TimeSpan? WorkedSpan(TimeSpan? checkIn, TimeSpan? checkOut)
+    {
+        if (!checkIn.HasValue || !checkOut.HasValue)
+            return null;
+
+        var span = checkOut.Value - checkIn.Value;
+        return span < TimeSpan.Zero ? span + TimeSpan.FromDays(1) : span;
+    }
+
+    /// <summary>
+    /// Signed distance from <paramref name="expected"/> to <paramref name="actual"/> on a 24h clock,
+    /// in (-12h, +12h]. Works for shifts that cross midnight (09:10 vs 09:00 = +10m, 23:50 vs 00:05 = -15m).
+    /// </summary>
+    public static TimeSpan ClockDelta(TimeSpan actual, TimeSpan expected)
+    {
+        var delta = actual - expected;
+        var day = TimeSpan.FromDays(1);
+        var half = TimeSpan.FromHours(12);
+        while (delta > half) delta -= day;
+        while (delta <= -half) delta += day;
+        return delta;
     }
 
     /// <summary>
@@ -60,6 +77,32 @@ public static class AttendanceMetricsCalculator
         CancellationToken cancellationToken,
         Guid? preserveStatusId = null)
     {
+        var schedule = await LoadScheduleAsync(context, branchId, cancellationToken);
+        Apply(attendance, schedule, preserveStatusId);
+    }
+
+    /// <summary>The branch's active work schedule (default first), or null.</summary>
+    public static async Task<BranchWorkSchedule?> LoadScheduleAsync(
+        ApplicationDbContext context, Guid? branchId, CancellationToken cancellationToken)
+    {
+        if (!branchId.HasValue || branchId.Value == Guid.Empty)
+            return null;
+
+        return await context.BranchWorkSchedules
+            .IgnoreQueryFilters() // device punches have no user; the branch filter below is explicit
+            .AsNoTracking()
+            .Where(s => s.BranchId == branchId.Value && s.IsActive && !s.IsDeleted)
+            .OrderByDescending(s => s.IsDefault)
+            .ThenBy(s => s.StartTime)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Applies an already loaded schedule (null = no schedule). Bulk paths (Excel import) load the
+    /// schedule once and call this for every row.
+    /// </summary>
+    public static void Apply(AttendanceEntity attendance, BranchWorkSchedule? schedule, Guid? preserveStatusId = null)
+    {
         RecalculateWorkedHours(attendance);
 
         attendance.IsLate = false;
@@ -70,20 +113,6 @@ public static class AttendanceMetricsCalculator
         attendance.OvertimeHours = null;
 
         var keepManualStatus = preserveStatusId.HasValue && ManualStatuses.Contains(preserveStatusId.Value);
-
-        if (!branchId.HasValue || branchId.Value == Guid.Empty)
-        {
-            attendance.HalfDayRule = DescribeWithoutSchedule(attendance);
-            attendance.StatusId = keepManualStatus ? preserveStatusId!.Value : AttendanceStatusIds.Present;
-            return;
-        }
-
-        var schedule = await context.BranchWorkSchedules
-            .AsNoTracking()
-            .Where(s => s.BranchId == branchId.Value && s.IsActive && !s.IsDeleted)
-            .OrderByDescending(s => s.IsDefault)
-            .ThenBy(s => s.StartTime)
-            .FirstOrDefaultAsync(cancellationToken);
 
         if (schedule == null)
         {
@@ -102,58 +131,51 @@ public static class AttendanceMetricsCalculator
             attendance.WorkedHours = effectiveWorkedHours;
         }
 
-        var checkInWindowClosed = false;
-        if (attendance.CheckInTime.HasValue && schedule.CheckInWindowMinutes.HasValue && schedule.CheckInWindowMinutes.Value > 0)
-        {
-            var checkInWindowEnd = schedule.StartTime.Add(TimeSpan.FromMinutes(schedule.CheckInWindowMinutes.Value));
-            checkInWindowClosed = attendance.CheckInTime.Value > checkInWindowEnd;
-        }
-
+        // ATT-07: a check-in after the window is late (and flagged), it no longer turns a worked
+        // day into an absence. The status below comes from the hours actually worked.
         if (attendance.CheckInTime.HasValue)
         {
             var allowedCheckIn = ResolveLateCutoff(schedule.StartTime, schedule.GracePeriodLate);
-            if (attendance.CheckInTime.Value > allowedCheckIn)
+            var late = ClockDelta(attendance.CheckInTime.Value, allowedCheckIn);
+            if (late > TimeSpan.Zero)
             {
                 attendance.IsLate = true;
-                attendance.LateMinutes = attendance.CheckInTime.Value - allowedCheckIn;
+                attendance.LateMinutes = late;
             }
         }
 
         if (attendance.CheckOutTime.HasValue)
         {
             var allowedCheckOut = ResolveEarlyLeaveCutoff(schedule.EndTime, schedule.GracePeriodEarlyLeave);
-            if (attendance.CheckOutTime.Value < allowedCheckOut)
+            var early = ClockDelta(allowedCheckOut, attendance.CheckOutTime.Value);
+            if (early > TimeSpan.Zero)
             {
                 attendance.IsEarlyLeave = true;
-                attendance.EarlyLeaveMinutes = allowedCheckOut - attendance.CheckOutTime.Value;
+                attendance.EarlyLeaveMinutes = early;
             }
         }
 
         Guid derivedStatusId;
 
-        if (checkInWindowClosed)
-        {
-            derivedStatusId = AttendanceStatusIds.Absent;
-            attendance.HalfDayRule = "ABSENT";
-        }
-        else if (hasCompletePunch)
+        if (hasCompletePunch)
         {
             var workedHours = (decimal)effectiveWorkedHours.TotalHours;
 
-            if (workedHours >= schedule.MinimumFullDayHours)
+            // Same thresholds as payroll: below AbsentThresholdHours is absent, below a full day is a half day.
+            if (workedHours < schedule.AbsentThresholdHours)
             {
-                derivedStatusId = AttendanceStatusIds.Present;
-                attendance.HalfDayRule = "FULL_DAY";
+                derivedStatusId = AttendanceStatusIds.Absent;
+                attendance.HalfDayRule = "ABSENT";
             }
-            else if (workedHours >= schedule.MinimumHalfDayHours)
+            else if (workedHours < schedule.MinimumFullDayHours)
             {
                 derivedStatusId = AttendanceStatusIds.Present;
                 attendance.HalfDayRule = "HALF_DAY";
             }
             else
             {
-                derivedStatusId = AttendanceStatusIds.Absent;
-                attendance.HalfDayRule = "ABSENT";
+                derivedStatusId = AttendanceStatusIds.Present;
+                attendance.HalfDayRule = "FULL_DAY";
             }
 
             if (schedule.IsOvertimeEnabled && workedHours > schedule.OvertimeStartsAfterHours)
@@ -183,30 +205,20 @@ public static class AttendanceMetricsCalculator
     }
 
     /// <summary>
-    /// Backward compatible: values like 00:15 are treated as an offset from shift start.
-    /// Values like 09:00 are treated as an absolute check-in cutoff time.
+    /// ATT-08: the grace period is always an offset (minutes after the shift start).
+    /// Old absolute values were converted by the P6 migration.
     /// </summary>
     public static TimeSpan ResolveLateCutoff(TimeSpan shiftStartTime, TimeSpan? gracePeriodLate)
-    {
-        if (!gracePeriodLate.HasValue)
-            return shiftStartTime;
+        => Wrap(shiftStartTime + (gracePeriodLate ?? TimeSpan.Zero));
 
-        return gracePeriodLate.Value >= TimeSpan.FromHours(2)
-            ? gracePeriodLate.Value
-            : shiftStartTime + gracePeriodLate.Value;
-    }
-
-    /// <summary>
-    /// Backward compatible: values like 00:15 are treated as an offset before shift end.
-    /// Values like 13:00 are treated as an absolute minimum checkout time.
-    /// </summary>
+    /// <summary>ATT-08: minutes before the shift end that still count as a normal check-out.</summary>
     public static TimeSpan ResolveEarlyLeaveCutoff(TimeSpan shiftEndTime, TimeSpan? gracePeriodEarlyLeave)
-    {
-        if (!gracePeriodEarlyLeave.HasValue)
-            return shiftEndTime;
+        => Wrap(shiftEndTime - (gracePeriodEarlyLeave ?? TimeSpan.Zero));
 
-        return gracePeriodEarlyLeave.Value >= TimeSpan.FromHours(2)
-            ? gracePeriodEarlyLeave.Value
-            : shiftEndTime - gracePeriodEarlyLeave.Value;
+    private static TimeSpan Wrap(TimeSpan value)
+    {
+        var day = TimeSpan.FromDays(1);
+        value = TimeSpan.FromTicks(value.Ticks % day.Ticks);
+        return value < TimeSpan.Zero ? value + day : value;
     }
 }

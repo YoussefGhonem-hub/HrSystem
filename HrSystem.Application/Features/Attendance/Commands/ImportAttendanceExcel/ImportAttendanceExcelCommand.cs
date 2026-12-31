@@ -20,6 +20,8 @@ public record ImportAttendanceResultDto
     public int TotalRows { get; init; }
     public int SuccessCount { get; init; }
     public int SkippedCount { get; init; }
+    /// <summary>Extra file rows folded into another row of the same employee and day.</summary>
+    public int MergedCount { get; init; }
     public int ErrorCount { get; init; }
     public List<ImportAttendanceErrorDto> Errors { get; init; } = new();
 }

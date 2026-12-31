@@ -36,6 +36,8 @@ public class CreateCheckInPointCommandHandler
     public async Task<ErrorOr<GenericResponse<CheckInPointDto>>> Handle(
         CreateCheckInPointCommand request, CancellationToken cancellationToken)
     {
+        var branchGuard = HrSystem.Application.Common.Security.BranchGuard.EnsureOwnBranch(request.BranchId); // D-09: HRM edits its own branch only
+        if (branchGuard.IsError) return branchGuard.Errors;
         // Validate branch exists
         var branch = await _context.Branches
             .FirstOrDefaultAsync(b => b.Id == request.BranchId && !b.IsDeleted, cancellationToken);

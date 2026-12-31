@@ -36,9 +36,12 @@ public class AttendanceReportsController : APIBaseController
         [FromQuery] DateTime? date = null,
         [FromQuery] Guid? departmentId = null,
         [FromQuery] Guid? employeeId = null,
+        [FromQuery] int? pageNumber = null,
+        [FromQuery] int? pageSize = null,
         [FromQuery] string format = "json")
     {
-        var result = await _mediator.Send(new GetDailyAttendanceReportQuery(date, departmentId, employeeId));
+        var (pn, ps) = PageFor(format, pageNumber, pageSize);
+        var result = await _mediator.Send(new GetDailyAttendanceReportQuery(date, departmentId, employeeId, pn, ps));
 
         return result.Match(
             response =>
@@ -77,14 +80,14 @@ public class AttendanceReportsController : APIBaseController
         [FromQuery] int? year = null,
         [FromQuery] Guid? departmentId = null,
         [FromQuery] Guid? employeeId = null,
+        [FromQuery] int? pageNumber = null,
+        [FromQuery] int? pageSize = null,
         [FromQuery] string format = "json")
     {
-        var now = DateTime.UtcNow;
-        var effectiveMonth = month ?? now.Month;
-        var effectiveYear = year ?? now.Year;
-
+        // Month/year default to the current month in the user's branch (resolved by the handler).
+        var (pn, ps) = PageFor(format, pageNumber, pageSize);
         var result = await _mediator.Send(
-            new GetMonthlyAttendanceSummaryReportQuery(effectiveMonth, effectiveYear, departmentId, employeeId));
+            new GetMonthlyAttendanceSummaryReportQuery(month, year, departmentId, employeeId, pn, ps));
 
         return result.Match(
             response =>
@@ -94,13 +97,13 @@ public class AttendanceReportsController : APIBaseController
                     var bytes = AttendanceReportExcelExporter.ExportMonthlySummary(response.Data!);
                     return File(bytes,
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        $"monthly-summary-{effectiveYear}-{effectiveMonth:D2}.xlsx");
+                        $"monthly-summary-{response.Data!.Year}-{response.Data!.Month:D2}.xlsx");
                 }
                 if (format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
                 {
                     var bytes = AttendanceReportPdfExporter.ExportMonthlySummary(response.Data!);
                     return File(bytes, "application/pdf",
-                        $"monthly-summary-{effectiveYear}-{effectiveMonth:D2}.pdf");
+                        $"monthly-summary-{response.Data!.Year}-{response.Data!.Month:D2}.pdf");
                 }
                 return Ok(response);
             },
@@ -124,14 +127,14 @@ public class AttendanceReportsController : APIBaseController
         [FromQuery] int? year = null,
         [FromQuery] Guid? departmentId = null,
         [FromQuery] Guid? employeeId = null,
+        [FromQuery] int? pageNumber = null,
+        [FromQuery] int? pageSize = null,
         [FromQuery] string format = "json")
     {
-        var now = DateTime.UtcNow;
-        var effectiveMonth = month ?? now.Month;
-        var effectiveYear = year ?? now.Year;
-
+        // Month/year default to the current month in the user's branch (resolved by the handler).
+        var (pn, ps) = PageFor(format, pageNumber, pageSize);
         var result = await _mediator.Send(
-            new GetPayrollAttendanceReportQuery(effectiveMonth, effectiveYear, departmentId, employeeId));
+            new GetPayrollAttendanceReportQuery(month, year, departmentId, employeeId, pn, ps));
 
         return result.Match(
             response =>
@@ -141,13 +144,13 @@ public class AttendanceReportsController : APIBaseController
                     var bytes = AttendanceReportExcelExporter.ExportPayrollAttendance(response.Data!);
                     return File(bytes,
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        $"payroll-attendance-{effectiveYear}-{effectiveMonth:D2}.xlsx");
+                        $"payroll-attendance-{response.Data!.Year}-{response.Data!.Month:D2}.xlsx");
                 }
                 if (format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
                 {
                     var bytes = AttendanceReportPdfExporter.ExportPayrollAttendance(response.Data!);
                     return File(bytes, "application/pdf",
-                        $"payroll-attendance-{effectiveYear}-{effectiveMonth:D2}.pdf");
+                        $"payroll-attendance-{response.Data!.Year}-{response.Data!.Month:D2}.pdf");
                 }
                 return Ok(response);
             },
@@ -172,11 +175,7 @@ public class AttendanceReportsController : APIBaseController
         [FromQuery] Guid? employeeId = null,
         [FromQuery] string format = "json")
     {
-        var now = DateTime.UtcNow;
-        var from = fromDate ?? now.AddDays(-30);
-        var to = toDate ?? now;
-
-        var result = await _mediator.Send(new GetLateArrivalsReportQuery(from, to, departmentId, employeeId));
+        var result = await _mediator.Send(new GetLateArrivalsReportQuery(fromDate, toDate, departmentId, employeeId));
 
         return result.Match(
             response =>
@@ -186,13 +185,13 @@ public class AttendanceReportsController : APIBaseController
                     var bytes = AttendanceReportExcelExporter.ExportLateArrivals(response.Data!);
                     return File(bytes,
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        $"late-arrivals-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}.xlsx");
+                        $"late-arrivals-{response.Data!.Meta.FromDate:yyyy-MM-dd}-to-{response.Data!.Meta.ToDate:yyyy-MM-dd}.xlsx");
                 }
                 if (format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
                 {
                     var bytes = AttendanceReportPdfExporter.ExportLateArrivals(response.Data!);
                     return File(bytes, "application/pdf",
-                        $"late-arrivals-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}.pdf");
+                        $"late-arrivals-{response.Data!.Meta.FromDate:yyyy-MM-dd}-to-{response.Data!.Meta.ToDate:yyyy-MM-dd}.pdf");
                 }
                 return Ok(response);
             },
@@ -215,14 +214,12 @@ public class AttendanceReportsController : APIBaseController
         [FromQuery] DateTime? toDate = null,
         [FromQuery] Guid? departmentId = null,
         [FromQuery] Guid? employeeId = null,
+        [FromQuery] int? pageNumber = null,
+        [FromQuery] int? pageSize = null,
         [FromQuery] string format = "json")
     {
-        var now = DateTime.UtcNow;
-        var firstOfMonth = new DateTime(now.Year, now.Month, 1);
-        var from = fromDate ?? firstOfMonth;
-        var to = toDate ?? now;
-
-        var result = await _mediator.Send(new GetAbsenteeismReportQuery(from, to, departmentId, employeeId));
+        var (pn, ps) = PageFor(format, pageNumber, pageSize);
+        var result = await _mediator.Send(new GetAbsenteeismReportQuery(fromDate, toDate, departmentId, employeeId, pn, ps));
 
         return result.Match(
             response =>
@@ -232,13 +229,13 @@ public class AttendanceReportsController : APIBaseController
                     var bytes = AttendanceReportExcelExporter.ExportAbsenteeism(response.Data!);
                     return File(bytes,
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        $"absenteeism-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}.xlsx");
+                        $"absenteeism-{response.Data!.Meta.FromDate:yyyy-MM-dd}-to-{response.Data!.Meta.ToDate:yyyy-MM-dd}.xlsx");
                 }
                 if (format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
                 {
                     var bytes = AttendanceReportPdfExporter.ExportAbsenteeism(response.Data!);
                     return File(bytes, "application/pdf",
-                        $"absenteeism-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}.pdf");
+                        $"absenteeism-{response.Data!.Meta.FromDate:yyyy-MM-dd}-to-{response.Data!.Meta.ToDate:yyyy-MM-dd}.pdf");
                 }
                 return Ok(response);
             },
@@ -263,12 +260,7 @@ public class AttendanceReportsController : APIBaseController
         [FromQuery] Guid? employeeId = null,
         [FromQuery] string format = "json")
     {
-        var now = DateTime.UtcNow;
-        var firstOfMonth = new DateTime(now.Year, now.Month, 1);
-        var from = fromDate ?? firstOfMonth;
-        var to = toDate ?? now;
-
-        var result = await _mediator.Send(new GetOvertimeReportQuery(from, to, departmentId, employeeId));
+        var result = await _mediator.Send(new GetOvertimeReportQuery(fromDate, toDate, departmentId, employeeId));
 
         return result.Match(
             response =>
@@ -278,13 +270,13 @@ public class AttendanceReportsController : APIBaseController
                     var bytes = AttendanceReportExcelExporter.ExportOvertime(response.Data!);
                     return File(bytes,
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        $"overtime-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}.xlsx");
+                        $"overtime-{response.Data!.Meta.FromDate:yyyy-MM-dd}-to-{response.Data!.Meta.ToDate:yyyy-MM-dd}.xlsx");
                 }
                 if (format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
                 {
                     var bytes = AttendanceReportPdfExporter.ExportOvertime(response.Data!);
                     return File(bytes, "application/pdf",
-                        $"overtime-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}.pdf");
+                        $"overtime-{response.Data!.Meta.FromDate:yyyy-MM-dd}-to-{response.Data!.Meta.ToDate:yyyy-MM-dd}.pdf");
                 }
                 return Ok(response);
             },
@@ -308,12 +300,7 @@ public class AttendanceReportsController : APIBaseController
         [FromQuery] Guid? departmentId = null,
         [FromQuery] string format = "json")
     {
-        var now = DateTime.UtcNow;
-        var firstOfMonth = new DateTime(now.Year, now.Month, 1);
-        var from = fromDate ?? firstOfMonth;
-        var to = toDate ?? now;
-
-        var result = await _mediator.Send(new GetDepartmentAttendanceReportQuery(from, to, departmentId));
+        var result = await _mediator.Send(new GetDepartmentAttendanceReportQuery(fromDate, toDate, departmentId));
 
         return result.Match(
             response =>
@@ -323,17 +310,21 @@ public class AttendanceReportsController : APIBaseController
                     var bytes = AttendanceReportExcelExporter.ExportDepartmentAttendance(response.Data!);
                     return File(bytes,
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        $"department-attendance-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}.xlsx");
+                        $"department-attendance-{response.Data!.Meta.FromDate:yyyy-MM-dd}-to-{response.Data!.Meta.ToDate:yyyy-MM-dd}.xlsx");
                 }
                 if (format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
                 {
                     var bytes = AttendanceReportPdfExporter.ExportDepartmentAttendance(response.Data!);
                     return File(bytes, "application/pdf",
-                        $"department-attendance-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}.pdf");
+                        $"department-attendance-{response.Data!.Meta.FromDate:yyyy-MM-dd}-to-{response.Data!.Meta.ToDate:yyyy-MM-dd}.pdf");
                 }
                 return Ok(response);
             },
             errors => Problem(errors)
         );
     }
+
+    /// <summary>ATT-12: JSON can be paged by employee; Excel and PDF exports always hold every employee.</summary>
+    private static (int? PageNumber, int? PageSize) PageFor(string format, int? pageNumber, int? pageSize) =>
+        format.Equals("json", StringComparison.OrdinalIgnoreCase) ? (pageNumber, pageSize) : (null, null);
 }

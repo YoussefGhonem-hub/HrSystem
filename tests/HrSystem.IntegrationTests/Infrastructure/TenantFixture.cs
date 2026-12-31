@@ -106,7 +106,7 @@ public static class TenantFixture
     /// expire its trial or subscription, delete (P4 login tests). <paramref name="configure"/> runs before save.
     /// </summary>
     public static async Task<(Guid OrganizationId, TestUser User)> AddOrganizationWithUserAsync(
-        HrApiFactory factory, Action<Organization>? configure = null)
+        HrApiFactory factory, Action<Organization>? configure = null, string role = RoleNames.Employee)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
@@ -141,8 +141,37 @@ public static class TenantFixture
             await db.SaveChangesAsync();
 
             var employee = NewEmployee(org.Id, branch.Id, genderId, maritalId, n, "XoEmployee", $"XO{n}");
-            var user = await CreateUserAsync(db, users, RoleNames.Employee, $"xo{n}.employee@test.local", org.Id, branch.Id, employee);
+            var user = await CreateUserAsync(db, users, role, $"xo{n}.{role.ToLowerInvariant()}@test.local", org.Id, branch.Id, employee);
             return (org.Id, user);
+        }
+        finally
+        {
+            CurrentUser.BypassScopeFilters = false;
+        }
+    }
+
+    /// <summary>Plain employees (no accounts) in a branch of an extra organization; returns (Id, EmployeeCode).</summary>
+    public static async Task<List<(Guid Id, string Code)>> AddEmployeesToBranchAsync(
+        HrApiFactory factory, Guid orgId, Guid branchId, int count)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var genderId = await db.Genders.IgnoreQueryFilters().Select(g => g.Id).FirstAsync();
+            var maritalId = await db.MaritalStatuses.IgnoreQueryFilters().Select(m => m.Id).FirstAsync();
+            var created = new List<EmployeeEntity>();
+            for (var i = 0; i < count; i++)
+            {
+                var n = Interlocked.Increment(ref _extraCounter);
+                var employee = NewEmployee(orgId, branchId, genderId, maritalId, n, "BranchEmployee", "BE");
+                db.Employees.Add(employee);
+                created.Add(employee);
+            }
+            await db.SaveChangesAsync();
+            return created.Select(e => (e.Id, e.EmployeeCode)).ToList();
         }
         finally
         {

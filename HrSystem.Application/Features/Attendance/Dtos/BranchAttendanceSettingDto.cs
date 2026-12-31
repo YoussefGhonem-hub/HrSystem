@@ -37,6 +37,8 @@ public record BranchAttendanceSettingDto
     public bool AllowMultipleCheckInsPerDay { get; init; }
     public int MinCheckInDurationMinutes { get; init; }
     public string? Notes { get; init; }
+    /// <summary>PAY-17: Present, HalfDay or FlagForHr.</summary>
+    public string MissingCheckoutPolicy { get; init; } = "Present";
 
     // Check-in Points
     public List<CheckInPointDto> CheckInPoints { get; init; } = new();

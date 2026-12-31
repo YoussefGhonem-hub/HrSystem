@@ -38,7 +38,7 @@ public class UpdateCheckInPointCommandHandler
         var point = await _context.BranchCheckInPoints
             .FirstOrDefaultAsync(p => p.Id == request.Id && !p.IsDeleted, cancellationToken);
 
-        if (point is null)
+        if (point is null || !HrSystem.Application.Common.Security.BranchGuard.InScope(point.BranchId))
             return Error.NotFound("CheckInPoint.NotFound", "Check-in point not found.");
 
         point.NameAr = request.NameAr;

@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Common.Time;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.CurrentUser;
@@ -8,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace HrSystem.Application.Features.Attendance.Queries.Reports;
 
 public record GetOvertimeReportQuery(
-    DateTime FromDate,
-    DateTime ToDate,
+    DateTime? FromDate = null,
+    DateTime? ToDate = null,
     Guid? DepartmentId = null,
     Guid? EmployeeId = null
 ) : IRequest<ErrorOr<GenericResponse<OvertimeReportDto>>>;
@@ -19,14 +20,22 @@ public class GetOvertimeReportQueryHandler
 {
     private readonly ApplicationDbContext _context;
 
-    public GetOvertimeReportQueryHandler(ApplicationDbContext context) => _context = context;
+    private readonly IClock _clock;
+
+    public GetOvertimeReportQueryHandler(ApplicationDbContext context, IClock clock)
+    {
+        _context = context;
+        _clock = clock;
+    }
 
     public async Task<ErrorOr<GenericResponse<OvertimeReportDto>>> Handle(
         GetOvertimeReportQuery request,
         CancellationToken cancellationToken)
     {
-        var from = request.FromDate.Date;
-        var to = request.ToDate.Date;
+        // Defaults: first of the current month up to today, in the user's branch.
+        var today = await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
+        var from = (request.FromDate ?? new DateTime(today.Year, today.Month, 1)).Date;
+        var to = (request.ToDate ?? today).Date;
 
         if (from > to)
             return Error.Validation(description: "FromDate must be before or equal to ToDate.");
@@ -76,8 +85,8 @@ public class GetOvertimeReportQueryHandler
                 var basicSalary = currentSalary?.BasicSalary ?? 0m;
                 var multiplier = currentSalary?.OvertimeMultiplier ?? 1.5m;
 
-                // Assume 22 working days per month × 8 hours for hourly rate
-                var hourlyRate = basicSalary > 0 ? basicSalary / 22m / 8m : 0m;
+                // ATT-10: payroll's hourly rate (monthly basic / 240 hours), not a fixed 22 days × 8 hours.
+                var hourlyRate = basicSalary / GetPayrollAttendanceReportQueryHandler.MonthlyHours;
 
                 var regularHours = g.Sum(a => a.WorkedHours.HasValue
                     ? a.WorkedHours.Value.TotalHours - (a.OvertimeHours?.TotalHours ?? 0)
@@ -117,7 +126,7 @@ public class GetOvertimeReportQueryHandler
             Meta = new AttendanceReportMeta
             {
                 ReportType = "Overtime Report",
-                GeneratedAt = DateTime.UtcNow,
+                GeneratedAt = _clock.UtcNow.UtcDateTime,
                 FromDate = from,
                 ToDate = to
             },

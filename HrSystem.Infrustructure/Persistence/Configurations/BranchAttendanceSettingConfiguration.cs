@@ -8,6 +8,7 @@ public class BranchAttendanceSettingConfiguration : IEntityTypeConfiguration<Bra
 {
     public void Configure(EntityTypeBuilder<BranchAttendanceSetting> builder)
     {
+        builder.Property(x => x.MissingCheckoutPolicy).HasConversion<string>().HasMaxLength(20);
         builder.ToTable("BranchAttendanceSettings", "Attendance");
 
         builder.HasKey(x => x.Id);

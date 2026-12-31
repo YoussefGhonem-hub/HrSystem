@@ -1,6 +1,5 @@
 using HrSystem.Application.Common.Security;
-using System.Security.Cryptography;
-using System.Text;
+using HrSystem.Application.Common.Time;
 using ErrorOr;
 using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Application.Features.Attendance.Queries.GetAttendanceById;
@@ -8,7 +7,6 @@ using AttendanceEntity = HrSystem.Domain.Entities.Attendance.Attendance;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
-using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -19,10 +17,14 @@ public class CheckInOutCommandHandler
     : IRequestHandler<CheckInOutCommand, ErrorOr<GenericResponse<AttendanceDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
+    private readonly AttendancePunchRecorder _recorder;
 
-    public CheckInOutCommandHandler(ApplicationDbContext context)
+    public CheckInOutCommandHandler(ApplicationDbContext context, IClock clock, AttendancePunchRecorder recorder)
     {
         _context = context;
+        _clock = clock;
+        _recorder = recorder;
     }
 
     public async Task<ErrorOr<GenericResponse<AttendanceDto>>> Handle(
@@ -68,16 +70,22 @@ public class CheckInOutCommandHandler
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.BranchId == branchId && !s.IsDeleted, cancellationToken);
 
+        // SEC-10 / D-03: FaceId stays off until P6-F rebuilds it (liveness + server-side match),
+        // and fingerprints come only from a registered device (POST api/Attendance/devices/punch).
+        if (request.Method == AttendanceMethod.FaceId)
+            return Error.Validation("Attendance.FaceIdDisabled",
+                "FaceId check-in is temporarily disabled. Please use location check-in.");
+        if (request.Method == AttendanceMethod.Fingerprint)
+            return Error.Validation("Attendance.FingerprintDeviceOnly",
+                "Fingerprint attendance is accepted only from a registered device.");
+
         // Validate method is allowed for this branch
         if (setting is not null)
         {
             var methodAllowed = request.Method switch
             {
-                AttendanceMethod.FaceId => setting.AllowFaceId,
                 AttendanceMethod.Location => setting.AllowLocation,
-                AttendanceMethod.Fingerprint => setting.AllowFingerprint,
                 AttendanceMethod.Manual => setting.AllowManual && isHr,
-                AttendanceMethod.ExcelImport => false, // Excel import uses a different endpoint
                 _ => false
             };
 
@@ -85,56 +93,27 @@ public class CheckInOutCommandHandler
                 return Error.Validation("Attendance.MethodNotAllowed",
                     $"Attendance method '{request.Method}' is not enabled for this branch.");
         }
-        else if (request.Method == AttendanceMethod.Manual && !isHr)
+        else if (request.Method != AttendanceMethod.Location && !(request.Method == AttendanceMethod.Manual && isHr))
         {
             // ATT-13: without a settings row every method used to be allowed, Manual included.
             return Error.Validation("Attendance.MethodNotAllowed",
                 $"Attendance method '{request.Method}' is not enabled for this branch.");
         }
 
-        // ── 4) FaceId verification ───────────────────────────
-        if (request.Method == AttendanceMethod.FaceId)
-        {
-            if (string.IsNullOrWhiteSpace(request.FaceTemplateBase64))
-                return Error.Validation("Attendance.FaceIdRequired", "Face template is required for FaceId check-in.");
-
-            var templateHash = ComputeTemplateHash(request.FaceTemplateBase64);
-            var biometric = await _context.EmployeeBiometrics
-                .AsNoTracking()
-                .FirstOrDefaultAsync(b => b.EmployeeId == employeeId
-                    && b.BiometricType == BiometricType.FaceId
-                    && b.IsActive, cancellationToken);
-
-            if (biometric is null)
-                return Error.NotFound("Biometric.NotFound", "No FaceId enrolled for this employee.");
-
-            if (!string.Equals(biometric.TemplateHash, templateHash, StringComparison.OrdinalIgnoreCase))
-                return Error.Forbidden("Biometric.NotMatched", "FaceId verification failed.");
-        }
-
-        // ── 5) Location / geofence validation ────────────────
+        // ── 4) Location / geofence validation ────────────────
+        // SEC-30: coordinates are taken exactly as sent (no lat/lng swapping), and the error
+        // never says how far the nearest point is or how large its radius is.
         Guid? matchedCheckInPointId = null;
-
-        // Normalize user coordinates — some front-end / mobile clients swap lat/lng.
         var userLat = request.Latitude;
         var userLng = request.Longitude;
-        if (userLat.HasValue && userLng.HasValue && Math.Abs(userLat.Value) > 90 && Math.Abs(userLng.Value) <= 90)
-        {
-            (userLat, userLng) = (userLng, userLat);
-        }
 
-        bool requireLocation = setting?.RequireLocationValidation == true
-            && (request.Method == AttendanceMethod.Location
-                || request.Method == AttendanceMethod.FaceId);
-
-        if (requireLocation || request.Method == AttendanceMethod.Location)
+        if (request.Method == AttendanceMethod.Location)
         {
-            if (!userLat.HasValue || !userLng.HasValue)
+            if (!userLat.HasValue || !userLng.HasValue
+                || Math.Abs(userLat.Value) > 90 || Math.Abs(userLng.Value) > 180)
                 return Error.Validation("Attendance.LocationRequired",
                     "GPS coordinates are required for location-based attendance.");
-            // Load active check-in points for this branch.
-            // Use IgnoreQueryFilters to avoid global tenant filter excluding points
-            // that belong to this branch — the explicit BranchId filter is sufficient.
+
             var checkInPoints = await _context.BranchCheckInPoints
                 .IgnoreQueryFilters()
                 .AsNoTracking()
@@ -147,144 +126,47 @@ public class CheckInOutCommandHandler
                     "No check-in points configured for this branch. Please contact your administrator.");
 
             var defaultRadius = setting?.DefaultGeofenceRadiusMeters ?? 200;
-
-            // Find the nearest check-in point within geofence.
-            // Try both original and swapped lat/lng to handle clients that
-            // send coordinates in the wrong order (both values within [-90,90]).
-            BranchCheckInPointMatch? bestMatch = null;
-            var nearestPointInfo = new List<string>();
-
-            foreach (var point in checkInPoints)
-            {
-                var distance = CalculateDistanceMeters(userLat.Value, userLng.Value, point.Latitude, point.Longitude);
-
-                // If both user values are within [-90,90], the swap above can't detect
-                // the error. Try swapped orientation and use whichever is closer.
-                if (Math.Abs(userLat.Value) <= 90 && Math.Abs(userLng.Value) <= 90)
-                {
-                    var swappedDistance = CalculateDistanceMeters(userLng.Value, userLat.Value, point.Latitude, point.Longitude);
-                    if (swappedDistance < distance)
-                        distance = swappedDistance;
-                }
-
-                var allowedRadius = point.RadiusMeters ?? defaultRadius;
-
-                nearestPointInfo.Add($"{point.NameEn ?? point.NameAr ?? "Point"}: {distance:F2}m away (allowed: {allowedRadius}m)");
-
-                if (distance <= allowedRadius)
-                {
-                    if (bestMatch is null || distance < bestMatch.Distance)
-                    {
-                        bestMatch = new BranchCheckInPointMatch(point.Id, distance);
-                    }
-                }
-            }
+            var bestMatch = checkInPoints
+                .Select(p => new BranchCheckInPointMatch(p.Id,
+                    CalculateDistanceMeters(userLat.Value, userLng.Value, p.Latitude, p.Longitude),
+                    p.RadiusMeters ?? defaultRadius))
+                .Where(m => m.Distance <= m.Radius)
+                .OrderBy(m => m.Distance)
+                .FirstOrDefault();
 
             if (bestMatch is null)
-            {
-                var errorMessage = checkInPoints.Count == 1
-                    ? $"You are not within the allowed check-in area. {nearestPointInfo[0]}"
-                    : $"You are not within the allowed check-in area. Nearest points: {string.Join("; ", nearestPointInfo)}";
-
-                return Error.Validation("Attendance.OutOfRange", errorMessage);
-            }
+                return Error.Validation("Attendance.OutOfRange", "You are not within the allowed check-in area.");
 
             matchedCheckInPointId = bestMatch.PointId;
         }
 
-        // ── 6) Create or update attendance record ────────────
+        // ── 5) Record the punch ──────────────────────────────
         // SEC-10: the server decides the time of a self punch; only HR recording someone else may send one.
-        var eventTime = isHr && !isSelf ? request.EventTime ?? DateTime.UtcNow : DateTime.UtcNow;
-        var date = eventTime.Date;
-        var time = eventTime.TimeOfDay;
+        // ATT-02/ATT-18: rows hold the branch's local wall-clock time, whoever records the punch.
+        var zone = await BranchTime.ForBranchAsync(_context, branchId, cancellationToken);
+        var nowUtc = _clock.UtcNow;
+        var branchNow = BranchTime.ToLocal(nowUtc, zone);
+        var hrSetsTime = isHr && !isSelf && request.EventTime.HasValue;
+        var localTime = hrSetsTime ? BranchTime.FromClient(request.EventTime!.Value, zone) : branchNow;
+        if (localTime.Date > branchNow.Date)
+            return Error.Validation("Attendance.FutureDateNotAllowed", "Attendance date cannot be in the future.");
+        var occurredAt = hrSetsTime ? BranchTime.ToUtc(localTime, zone) : nowUtc;
 
+        var recorded = await _recorder.RecordAsync(new PunchInput(
+            employeeId, employee.TenantId, branchId.Value, request.PunchType, occurredAt, localTime,
+            request.Method, CurrentUser.Id ?? Guid.Empty, setting,
+            DeviceId: request.DeviceId, Latitude: userLat, Longitude: userLng,
+            CheckInPointId: matchedCheckInPointId, Notes: request.Notes), cancellationToken);
+        if (recorded.IsError)
+            return recorded.Errors;
+
+        var attendanceId = recorded.Value.Id;
         var attendance = await _context.Attendances
             .IgnoreQueryFilters()
+            .AsNoTracking()
             .Include(a => a.Employee)
             .Include(a => a.Status)
-            .FirstOrDefaultAsync(a => !a.IsDeleted && !a.IsConfigurationRecord
-                && a.EmployeeId == employeeId && a.Date == date, cancellationToken);
-
-        if (attendance is null)
-        {
-            attendance = new AttendanceEntity
-            {
-                EmployeeId = employeeId,
-                Date = date,
-                StatusId = AttendanceStatusIds.Present,
-                DeviceId = request.DeviceId,
-                TenantId = employee.TenantId,
-                BranchId = branchId
-            };
-            attendance.MarkAsCreated(CurrentUser.Id ?? Guid.Empty);
-            _context.Attendances.Add(attendance);
-        }
-
-        if (request.PunchType == AttendancePunchType.CheckIn)
-        {
-            // Check for duplicate check-in (unless multiple check-ins allowed)
-            if (attendance.CheckInTime.HasValue && setting?.AllowMultipleCheckInsPerDay != true)
-                return Error.Conflict("Attendance.AlreadyCheckedIn", "Employee already checked in today.");
-
-            attendance.CheckInTime = time;
-            attendance.CheckInDeviceId = request.DeviceId;
-            attendance.CheckInLatitude = userLat;
-            attendance.CheckInLongitude = userLng;
-            attendance.CheckInPointId = matchedCheckInPointId;
-            attendance.CheckInMethod = request.Method;
-            attendance.DeviceId ??= request.DeviceId;
-        }
-        else
-        {
-            if (attendance.CheckOutTime.HasValue && setting?.AllowMultipleCheckInsPerDay != true)
-                return Error.Conflict("Attendance.AlreadyCheckedOut", "Employee already checked out today.");
-
-            // Validate minimum check-in duration
-            if (attendance.CheckInTime.HasValue && setting?.MinCheckInDurationMinutes > 0)
-            {
-                var duration = time - attendance.CheckInTime.Value;
-                if (duration.TotalMinutes < setting.MinCheckInDurationMinutes)
-                    return Error.Validation("Attendance.TooShort",
-                        $"Minimum time between check-in and check-out is {setting.MinCheckInDurationMinutes} minutes.");
-            }
-
-            attendance.CheckOutTime = time;
-            attendance.CheckOutDeviceId = request.DeviceId;
-            attendance.CheckOutLatitude = userLat;
-            attendance.CheckOutLongitude = userLng;
-            attendance.CheckOutPointId = matchedCheckInPointId;
-            attendance.CheckOutMethod = request.Method;
-            attendance.DeviceId ??= request.DeviceId;
-        }
-
-        // Recalculate worked hours
-        if (attendance.CheckInTime.HasValue && attendance.CheckOutTime.HasValue)
-        {
-            attendance.WorkedHours = attendance.CheckOutTime.Value - attendance.CheckInTime.Value;
-        }
-
-        if (!string.IsNullOrEmpty(request.Notes))
-        {
-            attendance.Notes = string.IsNullOrEmpty(attendance.Notes)
-                ? request.Notes
-                : $"{attendance.Notes}; {request.Notes}";
-        }
-
-        await AttendanceMetricsCalculator.ApplyAsync(_context, attendance, branchId, cancellationToken);
-        if (attendance.StatusId == Guid.Empty)
-        {
-            attendance.StatusId = AttendanceStatusIds.Present;
-        }
-        attendance.MarkAsModified(CurrentUser.Id ?? Guid.Empty);
-
-        await _context.SaveChangesAsync(cancellationToken);
-
-        // Re-query for response DTO with navigations
-        attendance = await _context.Attendances
-            .IgnoreQueryFilters()
-            .Include(a => a.Employee)
-            .Include(a => a.Status)
-            .FirstAsync(a => a.Id == attendance.Id && !a.IsDeleted && !a.IsConfigurationRecord, cancellationToken);
+            .FirstAsync(a => a.Id == attendanceId, cancellationToken);
 
         var dto = new AttendanceDto
         {
@@ -344,13 +226,5 @@ public class CheckInOutCommandHandler
 
     private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180.0;
 
-    private static string ComputeTemplateHash(string templateBase64)
-    {
-        using var sha = SHA256.Create();
-        var bytes = Encoding.UTF8.GetBytes(templateBase64.Trim());
-        var hash = sha.ComputeHash(bytes);
-        return Convert.ToHexString(hash);
-    }
-
-    private record BranchCheckInPointMatch(Guid PointId, double Distance);
+    private sealed record BranchCheckInPointMatch(Guid PointId, double Distance, int Radius);
 }

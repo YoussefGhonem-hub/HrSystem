@@ -1,4 +1,7 @@
 using ErrorOr;
+using HrSystem.Application.Common.Time;
+using HrSystem.Application.Features.Attendance.Common;
+using HrSystem.Application.Features.Attendance.Queries.Reports;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
@@ -8,96 +11,85 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.Attendance.Queries.GetAttendanceDashboard;
 
+/// <summary>The date defaults to today in the user's branch.</summary>
 public record GetAttendanceDashboardQuery(DateTime? Date = null) : IRequest<ErrorOr<GenericResponse<AttendanceDashboardDto>>>;
 
+/// <summary>
+/// ATT-11: the dashboard reads days from <see cref="AttendanceLedger"/>, so weekends, holidays and approved
+/// leave are never counted as absences, and the numbers match the daily report.
+/// </summary>
 public class GetAttendanceDashboardQueryHandler : IRequestHandler<GetAttendanceDashboardQuery, ErrorOr<GenericResponse<AttendanceDashboardDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
 
-    public GetAttendanceDashboardQueryHandler(ApplicationDbContext context)
+    public GetAttendanceDashboardQueryHandler(ApplicationDbContext context, IClock clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<ErrorOr<GenericResponse<AttendanceDashboardDto>>> Handle(GetAttendanceDashboardQuery request, CancellationToken cancellationToken)
     {
-        var date = request.Date?.Date ?? DateTime.UtcNow.Date;
+        var date = request.Date?.Date ?? await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
         var yesterday = date.AddDays(-1);
         var sameDayLastWeek = date.AddDays(-7);
-
         var branchId = CurrentUser.BranchId;
 
-        // Helper to scope a query by date + branch
-        IQueryable<HrSystem.Domain.Entities.Attendance.Attendance> BuildQuery(DateTime targetDate)
-        {
-            var q = _context.Attendances
-                .Include(a => a.Employee)
-                .Where(a => a.Date.Date == targetDate)
-                .AsQueryable();
-
-            if (branchId.HasValue)
-                q = q.Where(a => a.Employee.BranchId == branchId);
-
-            return q;
-        }
-
-        // --- Today ---
-        var todayQuery = BuildQuery(date);
-        var totalPresent = await todayQuery.CountAsync(a => a.StatusId == AttendanceStatusIds.Present, cancellationToken);
-        var lateToday = await todayQuery.CountAsync(a => a.IsLate, cancellationToken);
-        var onLeaveToday = await todayQuery.CountAsync(a => a.StatusId == AttendanceStatusIds.OnLeave, cancellationToken);
-
-        // Count employees with an explicit Absent record
-        var explicitAbsent = await todayQuery.CountAsync(a => a.StatusId == AttendanceStatusIds.Absent, cancellationToken);
-
-        // Count active employees who have NO attendance record at all today — they are effectively absent
-        var activeEmployeesQuery = _context.Employees
+        var employeesQuery = _context.Employees.AsNoTracking()
             .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
         if (branchId.HasValue)
-            activeEmployeesQuery = activeEmployeesQuery.Where(e => e.BranchId == branchId);
-        var totalActive = await activeEmployeesQuery.CountAsync(cancellationToken);
+            employeesQuery = employeesQuery.Where(e => e.BranchId == branchId);
+        var employees = await employeesQuery
+            .Select(e => new AttendanceLedger.Employee(e.Id, e.BranchId, e.HiringDate, e.TerminationDate))
+            .ToListAsync(cancellationToken);
 
-        var employeesWithRecordToday = await _context.Attendances
-            .Where(a => a.Date.Date == date && (!branchId.HasValue || a.Employee.BranchId == branchId))
-            .Select(a => a.EmployeeId)
-            .Distinct()
-            .CountAsync(cancellationToken);
+        var ledger = await AttendanceLedger.BuildAsync(_context, _clock, employees, sameDayLastWeek, date, cancellationToken);
 
-        var absentToday = explicitAbsent + Math.Max(0, totalActive - employeesWithRecordToday);
+        Counts CountsOn(DateTime day)
+        {
+            int present = 0, late = 0, absent = 0, onLeave = 0;
+            foreach (var employee in employees)
+            {
+                var d = ledger.DayOf(employee.Id, day);
+                if (d is null) continue;
+                switch (d.Kind)
+                {
+                    case AttendanceLedger.DayKind.Present:
+                    case AttendanceLedger.DayKind.HalfDay:
+                        present++;
+                        if (d.IsLate) late++;
+                        break;
+                    case AttendanceLedger.DayKind.Absent:
+                        absent++;
+                        break;
+                    case AttendanceLedger.DayKind.Leave:
+                        onLeave++;
+                        break;
+                }
+            }
+            return new Counts(present, late, absent, onLeave);
+        }
 
-        // --- Yesterday (for present & on-leave percentage change) ---
-        var yesterdayQuery = BuildQuery(yesterday);
-        var presentYesterday = await yesterdayQuery.CountAsync(a => a.StatusId == AttendanceStatusIds.Present, cancellationToken);
-        var onLeaveYesterday = await yesterdayQuery.CountAsync(a => a.StatusId == AttendanceStatusIds.OnLeave, cancellationToken);
-
-        // --- Same day last week (for late & absent absolute change) ---
-        var lastWeekQuery = BuildQuery(sameDayLastWeek);
-        var lateLastWeek = await lastWeekQuery.CountAsync(a => a.IsLate, cancellationToken);
-        var absentLastWeek = await lastWeekQuery.CountAsync(a => a.StatusId == AttendanceStatusIds.Absent, cancellationToken);
-
-        // Calculate comparison values
-        double presentChangePercent = presentYesterday > 0
-            ? Math.Round((double)(totalPresent - presentYesterday) / presentYesterday * 100, 1)
-            : 0;
-
-        int lateChange = lateToday - lateLastWeek;
-        int absentChange = absentToday - absentLastWeek;
-
-        double onLeaveChangePercent = onLeaveYesterday > 0
-            ? Math.Round((double)(onLeaveToday - onLeaveYesterday) / onLeaveYesterday * 100, 1)
-            : 0;
+        var today = CountsOn(date);
+        var before = CountsOn(yesterday);
+        var lastWeek = CountsOn(sameDayLastWeek);
 
         var dto = new AttendanceDashboardDto
         {
             Date = date,
-            TotalPresent = totalPresent,
-            TotalPresentChangePercent = presentChangePercent,
-            LateArrivalToday = lateToday,
-            LateArrivalChangeFromLastWeek = lateChange,
-            AbsentToday = absentToday,
-            AbsentChangeFromLastWeek = absentChange,
-            OnLeaveToday = onLeaveToday,
-            OnLeaveChangePercent = onLeaveChangePercent
+            TotalPresent = today.Present,
+            TotalPresentChangePercent = before.Present > 0
+                ? Math.Round((double)(today.Present - before.Present) / before.Present * 100, 1)
+                : 0,
+            LateArrivalToday = today.Late,
+            LateArrivalChangeFromLastWeek = today.Late - lastWeek.Late,
+            AbsentToday = today.Absent,
+            AbsentChangeFromLastWeek = today.Absent - lastWeek.Absent,
+            OnLeaveToday = today.OnLeave,
+            OnLeaveChangePercent = before.OnLeave > 0
+                ? Math.Round((double)(today.OnLeave - before.OnLeave) / before.OnLeave * 100, 1)
+                : 0
         };
 
         return new GenericResponse<AttendanceDashboardDto>
@@ -107,4 +99,6 @@ public class GetAttendanceDashboardQueryHandler : IRequestHandler<GetAttendanceD
             Data = dto
         };
     }
+
+    private sealed record Counts(int Present, int Late, int Absent, int OnLeave);
 }

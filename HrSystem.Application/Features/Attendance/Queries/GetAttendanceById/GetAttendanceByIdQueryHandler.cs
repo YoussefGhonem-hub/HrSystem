@@ -20,6 +20,7 @@ public class GetAttendanceByIdQueryHandler : IRequestHandler<GetAttendanceByIdQu
         var attendance = await _context.Attendances
             .Include(a => a.Employee)
             .Include(a => a.Status)
+            .Include(a => a.CheckInPoint)
             .FirstOrDefaultAsync(a => a.Id == request.Id, cancellationToken);
 
         // SEC-10: own record, or an employee the caller may read (EmployeeScope); anything else is 404.
@@ -28,6 +29,23 @@ public class GetAttendanceByIdQueryHandler : IRequestHandler<GetAttendanceByIdQu
         {
             return Error.NotFound(description: "Attendance record not found");
         }
+
+        var punches = await _context.AttendancePunches.AsNoTracking()
+            .Where(p => p.AttendanceId == attendance.Id && !p.IsDeleted)
+            .OrderBy(p => p.LocalDateTime)
+            .Select(p => new
+            {
+                p.PunchType, p.LocalDateTime, p.Method, p.Latitude, p.Longitude, p.CheckInPointId, p.AttendanceDeviceId
+            })
+            .ToListAsync(cancellationToken);
+        var pointIds = punches.Where(p => p.CheckInPointId.HasValue).Select(p => p.CheckInPointId!.Value).Distinct().ToList();
+        var points = await _context.BranchCheckInPoints.AsNoTracking()
+            .Where(p => pointIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => new { p.NameEn, p.NameAr }, cancellationToken);
+        var deviceIds = punches.Where(p => p.AttendanceDeviceId.HasValue).Select(p => p.AttendanceDeviceId!.Value).Distinct().ToList();
+        var devices = await _context.AttendanceDevices.AsNoTracking()
+            .Where(d => deviceIds.Contains(d.Id))
+            .ToDictionaryAsync(d => d.Id, d => d.Name, cancellationToken);
 
         var dto = new AttendanceDto
         {
@@ -54,7 +72,23 @@ public class GetAttendanceByIdQueryHandler : IRequestHandler<GetAttendanceByIdQu
             HalfDayRule = attendance.HalfDayRule,
             Notes = attendance.Notes,
             ApprovedBy = attendance.ApprovedBy,
-            ApprovedDate = attendance.ApprovedDate
+            ApprovedDate = attendance.ApprovedDate,
+            CheckInMethod = attendance.CheckInMethod?.ToString(),
+            CheckOutMethod = attendance.CheckOutMethod?.ToString(),
+            CheckInLatitude = attendance.CheckInLatitude,
+            CheckInLongitude = attendance.CheckInLongitude,
+            CheckOutLatitude = attendance.CheckOutLatitude,
+            CheckOutLongitude = attendance.CheckOutLongitude,
+            CheckInPointId = attendance.CheckInPointId,
+            CheckInPointNameEn = attendance.CheckInPoint?.NameEn,
+            CheckInPointNameAr = attendance.CheckInPoint?.NameAr,
+            Punches = punches.Select(p =>
+            {
+                var point = p.CheckInPointId.HasValue && points.TryGetValue(p.CheckInPointId.Value, out var found) ? found : null;
+                var device = p.AttendanceDeviceId.HasValue && devices.TryGetValue(p.AttendanceDeviceId.Value, out var name) ? name : null;
+                return new AttendancePunchDto(p.PunchType.ToString(), p.LocalDateTime, p.Method.ToString(),
+                    p.Latitude, p.Longitude, point?.NameEn, point?.NameAr, device);
+            }).ToList()
         };
 
         return new GenericResponse<AttendanceDto>

@@ -1,213 +1,113 @@
 using ErrorOr;
-using HrSystem.Domain.Enums;
+using HrSystem.Application.Common.Time;
+using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
-using HrSystem.Shared.Constants;
-using HrSystem.Shared.CurrentUser;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
-using System.Collections.Generic;
 
 namespace HrSystem.Application.Features.Attendance.Queries.Reports;
 
+/// <summary>The range defaults to the first of the current month up to today, in the user's branch.</summary>
 public record GetAbsenteeismReportQuery(
-    DateTime FromDate,
-    DateTime ToDate,
+    DateTime? FromDate = null,
+    DateTime? ToDate = null,
     Guid? DepartmentId = null,
-    Guid? EmployeeId = null
+    Guid? EmployeeId = null,
+    int? PageNumber = null,
+    int? PageSize = null
 ) : IRequest<ErrorOr<GenericResponse<AbsenteeismReportDto>>>;
 
+/// <summary>
+/// ATT-20: absences from <see cref="AttendanceLedger"/>: working days only (no weekends or holidays), counted
+/// from the hiring date, approved Vacation days (also ones crossing the range edges) are authorized and never
+/// absent; other request types (overtime, …) do not excuse anything.
+/// </summary>
 public class GetAbsenteeismReportQueryHandler
     : IRequestHandler<GetAbsenteeismReportQuery, ErrorOr<GenericResponse<AbsenteeismReportDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
 
-    public GetAbsenteeismReportQueryHandler(ApplicationDbContext context) => _context = context;
+    public GetAbsenteeismReportQueryHandler(ApplicationDbContext context, IClock clock)
+    {
+        _context = context;
+        _clock = clock;
+    }
 
     public async Task<ErrorOr<GenericResponse<AbsenteeismReportDto>>> Handle(
         GetAbsenteeismReportQuery request,
         CancellationToken cancellationToken)
     {
-        var from = request.FromDate.Date;
-        var to = request.ToDate.Date;
-
+        var today = await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
+        var from = (request.FromDate ?? new DateTime(today.Year, today.Month, 1)).Date;
+        var to = (request.ToDate ?? today).Date;
         if (from > to)
             return Error.Validation(description: "FromDate must be before or equal to ToDate.");
+        if ((to - from).TotalDays > 366)
+            return Error.Validation(description: "The range can be at most one year.");
 
-        var isSuperOrOrgAdmin = CurrentUser.IsOrganizationAdmin || CurrentUser.IsSuperAdmin;
-        var branchId = isSuperOrOrgAdmin ? (Guid?)null : CurrentUser.BranchId;
+        var page = await AttendanceReportScope.EmployeesAsync(
+            _context, request.DepartmentId, request.EmployeeId, request.PageNumber, request.PageSize, cancellationToken);
+        var ledger = await AttendanceLedger.BuildAsync(
+            _context, _clock, page.Employees.Select(e => e.ForLedger()).ToList(), from, to, cancellationToken);
 
-        // Load absent attendance records
-        var absenceQuery = _context.Attendances
-            .AsNoTracking()
-            .Include(a => a.Employee)
-                .ThenInclude(e => e.Department)
-            .Where(a => !a.IsDeleted
-                && !a.IsConfigurationRecord
-                && a.StatusId == AttendanceStatusIds.Absent
-                && a.Date.Date >= from
-                && a.Date.Date <= to);
+        var perEmployee = page.Employees.Select(e =>
+        {
+            var days = ledger.Days(e.Id).ToList();
+            var s = AttendanceLedger.Summarize(days);
+            var reasons = days
+                .Where(d => d.Kind == AttendanceLedger.DayKind.Absent && !string.IsNullOrWhiteSpace(d.Record?.Notes))
+                .Select(d => d.Record!.Notes!.Trim())
+                .Distinct()
+                .ToList();
+            if (s.LeaveDays > 0) reasons.Insert(0, "Approved Leave");
+            return (Employee: e, Summary: s, Reasons: reasons);
+        }).ToList();
 
-        if (branchId.HasValue)
-            absenceQuery = absenceQuery.Where(a => a.Employee.BranchId == branchId);
-
-        if (request.DepartmentId.HasValue)
-            absenceQuery = absenceQuery.Where(a => a.Employee.DepartmentId == request.DepartmentId);
-
-        if (request.EmployeeId.HasValue)
-            absenceQuery = absenceQuery.Where(a => a.EmployeeId == request.EmployeeId);
-
-        var absences = await absenceQuery.ToListAsync(cancellationToken);
-
-        // Employees who have no attendance record at all in the range are implicitly absent.
-        var allEmployeesInRange = await _context.Employees
-            .AsNoTracking()
-            .Include(e => e.Department)
-            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation))
-            .Where(e => !branchId.HasValue || e.BranchId == branchId)
-            .Where(e => !request.DepartmentId.HasValue || e.DepartmentId == request.DepartmentId)
-            .Where(e => !request.EmployeeId.HasValue || e.Id == request.EmployeeId)
-            .ToListAsync(cancellationToken);
-
-        var employeesWithAnyRecord = (await _context.Attendances
-            .AsNoTracking()
-            .Where(a => !a.IsDeleted && !a.IsConfigurationRecord
-                && a.Date.Date >= from && a.Date.Date <= to)
-            .Where(a => !branchId.HasValue || a.Employee.BranchId == branchId)
-            .Select(a => a.EmployeeId)
-            .Distinct()
-            .ToListAsync(cancellationToken))
-            .ToHashSet();
-
-        // Load approved leave requests in the range to detect authorized absences
-        var approvedLeaveReqs = await _context.EmployeeRequests
-            .AsNoTracking()
-            .Where(r => !r.IsDeleted
-                && r.Status == EmployeeRequestStatus.Approved
-                && r.StartDate.HasValue && r.StartDate.Value.Date >= from
-                && r.EndDate.HasValue && r.EndDate.Value.Date <= to)
-            .Select(r => new { r.EmployeeId, r.StartDate, r.EndDate, r.Title })
-            .ToListAsync(cancellationToken);
-
-        // Calculate total possible attendance days in range per employee
-        var totalDaysInRange = (to - from).Days + 1;
-
-        var rows = absences
-            .GroupBy(a => new
+        var rows = perEmployee
+            .Where(x => x.Summary.FullAbsentDays > 0 || x.Summary.LeaveDays > 0)
+            .Select(x => new AbsenteeismRowDto
             {
-                a.EmployeeId,
-                Code = a.Employee.EmployeeCode,
-                Name = a.Employee.FirstNameEn + " " + a.Employee.LastNameEn,
-                Dept = a.Employee.Department?.NameEn ?? string.Empty
+                EmployeeCode = x.Employee.Code,
+                EmployeeName = x.Employee.Name,
+                Department = x.Employee.Department,
+                WorkingDays = x.Summary.WorkingDays,
+                AbsentDays = x.Summary.FullAbsentDays,
+                AuthorizedAbsenceDays = x.Summary.LeaveDays,
+                UnauthorizedAbsenceDays = x.Summary.FullAbsentDays,
+                AbsenceRate = x.Summary.WorkingDays > 0
+                    ? Math.Round((double)x.Summary.FullAbsentDays / x.Summary.WorkingDays * 100, 2)
+                    : 0,
+                AbsenceReasons = x.Reasons
             })
-            .Select(g =>
-            {
-                var absentDays = g.Count();
-                var authorized = 0;
-                var reasons = new List<string>();
-
-                foreach (var absence in g)
-                {
-                    var coveringLeave = approvedLeaveReqs.FirstOrDefault(r =>
-                        r.EmployeeId == absence.EmployeeId
-                        && absence.Date.Date >= r.StartDate!.Value.Date
-                        && absence.Date.Date <= r.EndDate!.Value.Date);
-
-                    if (coveringLeave != null)
-                    {
-                        authorized++;
-                        var reason = coveringLeave.Title ?? "Approved Leave";
-                        if (!reasons.Contains(reason))
-                            reasons.Add(reason);
-                    }
-                    else if (!string.IsNullOrWhiteSpace(absence.Notes))
-                    {
-                        var note = absence.Notes!.Trim();
-                        if (!reasons.Contains(note))
-                            reasons.Add(note);
-                    }
-                }
-
-                var absenceRate = totalDaysInRange > 0
-                    ? Math.Round((double)absentDays / totalDaysInRange * 100, 2)
-                    : 0;
-
-                return new AbsenteeismRowDto
-                {
-                    EmployeeCode = g.Key.Code,
-                    EmployeeName = g.Key.Name,
-                    Department = g.Key.Dept,
-                    AbsentDays = absentDays,
-                    AuthorizedAbsenceDays = authorized,
-                    UnauthorizedAbsenceDays = absentDays - authorized,
-                    AbsenceRate = absenceRate,
-                    AbsenceReasons = reasons
-                };
-            })
-            .OrderByDescending(r => r.AbsentDays)
+            .OrderByDescending(r => r.AbsentDays).ThenBy(r => r.EmployeeName)
             .ToList();
 
-        // Add implicit absentees (no records whatsoever in the date range).
-        var implicitAbsentRows = allEmployeesInRange
-            .Where(e => !employeesWithAnyRecord.Contains(e.Id))
-            .Select(e => new AbsenteeismRowDto
-            {
-                EmployeeCode = e.EmployeeCode,
-                EmployeeName = e.FirstNameEn + " " + e.LastNameEn,
-                Department = e.Department?.NameEn ?? string.Empty,
-                AbsentDays = totalDaysInRange,
-                AuthorizedAbsenceDays = 0,
-                UnauthorizedAbsenceDays = totalDaysInRange,
-                AbsenceRate = 100,
-                AbsenceReasons = new List<string>()
-            });
-
-        rows = rows.Concat(implicitAbsentRows).OrderByDescending(r => r.AbsentDays).ToList();
-
-        // Department summary
-        var deptSummary = rows
-            .GroupBy(r => r.Department)
+        var deptSummary = perEmployee
+            .GroupBy(x => x.Employee.Department)
             .Select(g =>
             {
-                // Count distinct employees in this department from original absence records
-                var deptEmployeeCount = absences
-                    .Where(a => (a.Employee.Department?.NameEn ?? string.Empty) == g.Key)
-                    .Select(a => a.EmployeeId)
-                    .Distinct()
-                    .Count();
-
-                var totalAbsent = g.Sum(r => r.AbsentDays);
-                var possibleDays = deptEmployeeCount * totalDaysInRange;
-                var rate = possibleDays > 0 ? Math.Round((double)totalAbsent / possibleDays * 100, 2) : 0;
-
+                var working = g.Sum(x => x.Summary.WorkingDays);
+                var absent = g.Sum(x => x.Summary.FullAbsentDays);
                 return new DepartmentAbsenceSummaryDto
                 {
                     DepartmentName = g.Key,
-                    TotalEmployees = deptEmployeeCount,
-                    TotalAbsentDays = totalAbsent,
-                    AbsenceRate = rate
+                    TotalEmployees = g.Count(),
+                    TotalAbsentDays = absent,
+                    AbsenceRate = working > 0 ? Math.Round((double)absent / working * 100, 2) : 0
                 };
             })
             .OrderByDescending(d => d.AbsenceRate)
             .ToList();
 
-        var totalAbsentDays = rows.Sum(r => r.AbsentDays);
-        var allEmployees = rows.Select(r => r.EmployeeCode).Distinct().Count();
-        var overallRate = allEmployees > 0 && totalDaysInRange > 0
-            ? Math.Round((double)totalAbsentDays / (allEmployees * totalDaysInRange) * 100, 2)
-            : 0;
+        var totalWorking = perEmployee.Sum(x => x.Summary.WorkingDays);
+        var totalAbsent = perEmployee.Sum(x => x.Summary.FullAbsentDays);
 
         var dto = new AbsenteeismReportDto
         {
-            Meta = new AttendanceReportMeta
-            {
-                ReportType = "Absenteeism Report",
-                GeneratedAt = DateTime.UtcNow,
-                FromDate = from,
-                ToDate = to
-            },
-            TotalAbsentDays = totalAbsentDays,
-            OverallAbsenceRate = overallRate,
+            Meta = AttendanceReportScope.Meta("Absenteeism Report", from, to, page, _clock),
+            TotalAbsentDays = totalAbsent,
+            OverallAbsenceRate = totalWorking > 0 ? Math.Round((double)totalAbsent / totalWorking * 100, 2) : 0,
             Rows = rows,
             DepartmentSummary = deptSummary
         };

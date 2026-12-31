@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Common.Time;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.CurrentUser;
@@ -8,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace HrSystem.Application.Features.Attendance.Queries.Reports;
 
 public record GetLateArrivalsReportQuery(
-    DateTime FromDate,
-    DateTime ToDate,
+    DateTime? FromDate = null,
+    DateTime? ToDate = null,
     Guid? DepartmentId = null,
     Guid? EmployeeId = null
 ) : IRequest<ErrorOr<GenericResponse<LateArrivalsReportDto>>>;
@@ -19,14 +20,22 @@ public class GetLateArrivalsReportQueryHandler
 {
     private readonly ApplicationDbContext _context;
 
-    public GetLateArrivalsReportQueryHandler(ApplicationDbContext context) => _context = context;
+    private readonly IClock _clock;
+
+    public GetLateArrivalsReportQueryHandler(ApplicationDbContext context, IClock clock)
+    {
+        _context = context;
+        _clock = clock;
+    }
 
     public async Task<ErrorOr<GenericResponse<LateArrivalsReportDto>>> Handle(
         GetLateArrivalsReportQuery request,
         CancellationToken cancellationToken)
     {
-        var from = request.FromDate.Date;
-        var to = request.ToDate.Date;
+        // Defaults: the last 30 days up to today, in the user's branch.
+        var today = await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
+        var from = (request.FromDate ?? today.AddDays(-30)).Date;
+        var to = (request.ToDate ?? today).Date;
 
         if (from > to)
             return Error.Validation(description: "FromDate must be before or equal to ToDate.");
@@ -108,7 +117,7 @@ public class GetLateArrivalsReportQueryHandler
             Meta = new AttendanceReportMeta
             {
                 ReportType = "Late Arrivals Report",
-                GeneratedAt = DateTime.UtcNow,
+                GeneratedAt = _clock.UtcNow.UtcDateTime,
                 FromDate = from,
                 ToDate = to
             },

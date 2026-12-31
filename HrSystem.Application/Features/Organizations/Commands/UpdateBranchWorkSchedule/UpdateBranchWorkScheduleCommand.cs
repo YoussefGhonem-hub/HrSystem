@@ -165,6 +165,12 @@ public class UpdateBranchWorkScheduleCommandHandler
 
         foreach (var input in request.Schedules)
         {
+            // ATT-08: a grace period is an offset in minutes from the shift start/end, never a clock time.
+            var maxGrace = TimeSpan.FromHours(4);
+            if (input.GetGracePeriodLate() > maxGrace || input.GetGracePeriodEarlyLeave() > maxGrace)
+                return Error.Validation("Schedule.GracePeriodTooLong",
+                    "A grace period is minutes after the shift start (or before its end) and cannot exceed 240 minutes.");
+
             switch (input.Action)
             {
                 case ScheduleAction.Add:

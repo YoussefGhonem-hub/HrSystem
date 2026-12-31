@@ -81,6 +81,7 @@ public class GetBranchAttendanceSettingQueryHandler
             AllowMultipleCheckInsPerDay = setting.AllowMultipleCheckInsPerDay,
             MinCheckInDurationMinutes = setting.MinCheckInDurationMinutes,
             Notes = setting.Notes,
+            MissingCheckoutPolicy = setting.MissingCheckoutPolicy.ToString(),
             CheckInPoints = setting.CheckInPoints
                 .OrderBy(p => p.DisplayOrder)
                 .Select(p => new CheckInPointDto

@@ -27,7 +27,8 @@ public record UpsertBranchAttendanceSettingCommand(
     string? ExcelDateFormat,
     bool AllowMultipleCheckInsPerDay,
     int MinCheckInDurationMinutes,
-    string? Notes
+    string? Notes,
+    MissingCheckoutPolicy? MissingCheckoutPolicy = null
 ) : IRequest<ErrorOr<GenericResponse<BranchAttendanceSettingDto>>>;
 
 public class UpsertBranchAttendanceSettingCommandHandler
@@ -43,6 +44,8 @@ public class UpsertBranchAttendanceSettingCommandHandler
     public async Task<ErrorOr<GenericResponse<BranchAttendanceSettingDto>>> Handle(
         UpsertBranchAttendanceSettingCommand request, CancellationToken cancellationToken)
     {
+        var branchGuard = HrSystem.Application.Common.Security.BranchGuard.EnsureOwnBranch(request.BranchId); // D-09: HRM edits its own branch only
+        if (branchGuard.IsError) return branchGuard.Errors;
         // Validate branch exists
         var branch = await _context.Branches
             .FirstOrDefaultAsync(b => b.Id == request.BranchId && !b.IsDeleted, cancellationToken);
@@ -67,7 +70,8 @@ public class UpsertBranchAttendanceSettingCommandHandler
 
         // Map request to entity
         setting!.PrimaryMethod = request.PrimaryMethod;
-        setting.AllowFaceId = request.AllowFaceId;
+        // SEC-10 / D-03: FaceId stays off until P6-F, whatever the client sends.
+        setting.AllowFaceId = false;
         setting.AllowLocation = request.AllowLocation;
         setting.AllowExcelImport = request.AllowExcelImport;
         setting.AllowFingerprint = request.AllowFingerprint;
@@ -83,6 +87,8 @@ public class UpsertBranchAttendanceSettingCommandHandler
         setting.AllowMultipleCheckInsPerDay = request.AllowMultipleCheckInsPerDay;
         setting.MinCheckInDurationMinutes = request.MinCheckInDurationMinutes;
         setting.Notes = request.Notes;
+        if (request.MissingCheckoutPolicy.HasValue && Enum.IsDefined(request.MissingCheckoutPolicy.Value))
+            setting.MissingCheckoutPolicy = request.MissingCheckoutPolicy.Value;
 
         if (isNew)
             _context.BranchAttendanceSettings.Add(setting);
@@ -113,6 +119,7 @@ public class UpsertBranchAttendanceSettingCommandHandler
             AllowMultipleCheckInsPerDay = setting.AllowMultipleCheckInsPerDay,
             MinCheckInDurationMinutes = setting.MinCheckInDurationMinutes,
             Notes = setting.Notes,
+            MissingCheckoutPolicy = setting.MissingCheckoutPolicy.ToString(),
             CheckInPoints = setting.CheckInPoints
                 .Where(p => !p.IsDeleted)
                 .OrderBy(p => p.DisplayOrder)

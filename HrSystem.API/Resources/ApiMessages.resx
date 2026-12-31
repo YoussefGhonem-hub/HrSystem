@@ -1293,4 +1293,49 @@
   <data name="Training completed." xml:space="preserve">
     <value>Training completed.</value>
   </data>
+  <data name="FaceId check-in is temporarily disabled. Please use location check-in." xml:space="preserve">
+    <value>FaceId check-in is temporarily disabled. Please use location check-in.</value>
+  </data>
+  <data name="Fingerprint attendance is accepted only from a registered device." xml:space="preserve">
+    <value>Fingerprint attendance is accepted only from a registered device.</value>
+  </data>
+  <data name="You are not within the allowed check-in area." xml:space="preserve">
+    <value>You are not within the allowed check-in area.</value>
+  </data>
+  <data name="A device key is required." xml:space="preserve">
+    <value>A device key is required.</value>
+  </data>
+  <data name="The device key is not valid." xml:space="preserve">
+    <value>The device key is not valid.</value>
+  </data>
+  <data name="Device name is required (up to 200 characters)." xml:space="preserve">
+    <value>Device name is required (up to 200 characters).</value>
+  </data>
+  <data name="Device not found." xml:space="preserve">
+    <value>Device not found.</value>
+  </data>
+  <data name="Punch type must be 1 (check-in) or 2 (check-out)." xml:space="preserve">
+    <value>Punch type must be 1 (check-in) or 2 (check-out).</value>
+  </data>
+  <data name="Employee code is required." xml:space="preserve">
+    <value>Employee code is required.</value>
+  </data>
+  <data name="No employee with this code in the device's branch." xml:space="preserve">
+    <value>No employee with this code in the device's branch.</value>
+  </data>
+  <data name="Fingerprint attendance is not enabled for this branch." xml:space="preserve">
+    <value>Fingerprint attendance is not enabled for this branch.</value>
+  </data>
+  <data name="Attendance time cannot be in the future." xml:space="preserve">
+    <value>Attendance time cannot be in the future.</value>
+  </data>
+  <data name="Punches older than 7 days must be imported by HR." xml:space="preserve">
+    <value>Punches older than 7 days must be imported by HR.</value>
+  </data>
+  <data name="Only SuperAdmin can run data fixes." xml:space="preserve">
+    <value>Only SuperAdmin can run data fixes.</value>
+  </data>
+  <data name="A grace period is minutes after the shift start (or before its end) and cannot exceed 240 minutes." xml:space="preserve">
+    <value>A grace period is minutes after the shift start (or before its end) and cannot exceed 240 minutes.</value>
+  </data>
 </root>

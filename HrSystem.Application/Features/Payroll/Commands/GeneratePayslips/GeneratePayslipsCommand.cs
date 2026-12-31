@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Application.Features.Payroll.Common;
 using HrSystem.Domain.Entities.Organization;
 using HrSystem.Domain.Entities.Payroll;
@@ -281,6 +282,14 @@ public class GeneratePayslipsCommandHandler
 
         var holidaysByBranch = await LoadHolidaysByBranchAsync(branchIds, periodStart, periodEnd, cancellationToken);
 
+        // PAY-17: what a day with a check-in and no check-out counts as, per branch.
+        var missingCheckoutPolicyByBranch = (await _context.BranchAttendanceSettings
+                .Where(s => s.BranchId.HasValue && branchIds.Contains(s.BranchId.Value) && !s.IsDeleted)
+                .Select(s => new { BranchId = s.BranchId!.Value, s.MissingCheckoutPolicy })
+                .ToListAsync(cancellationToken))
+            .GroupBy(s => s.BranchId)
+            .ToDictionary(g => g.Key, g => g.First().MissingCheckoutPolicy);
+
         var attendanceRecords = await _context.Attendances
             .Where(a => !a.IsDeleted
                 && !a.IsConfigurationRecord
@@ -480,6 +489,18 @@ public class GeneratePayslipsCommandHandler
                     || attendance.StatusId == AttendanceStatusIds.Holiday
                     || attendance.StatusId == AttendanceStatusIds.Weekend)
                 {
+                    continue;
+                }
+
+                // PAY-17: a forgotten check-out is never a full absence; the branch decides present or half day.
+                if (attendance.CheckInTime.HasValue != attendance.CheckOutTime.HasValue)
+                {
+                    var policy = employee.BranchId.HasValue
+                                 && missingCheckoutPolicyByBranch.TryGetValue(employee.BranchId.Value, out var p)
+                        ? p
+                        : MissingCheckoutPolicy.Present;
+                    if (policy == MissingCheckoutPolicy.HalfDay)
+                        halfDayDays += 1m;
                     continue;
                 }
 
@@ -785,7 +806,8 @@ public class GeneratePayslipsCommandHandler
         if (!attendance.CheckInTime.HasValue || !attendance.CheckOutTime.HasValue)
             return 0m;
 
-        var worked = attendance.CheckOutTime.Value - attendance.CheckInTime.Value;
+        // ATT-03: an overnight shift (22:00 → 06:00) is 8 hours, not negative.
+        var worked = AttendanceMetricsCalculator.WorkedSpan(attendance.CheckInTime, attendance.CheckOutTime) ?? TimeSpan.Zero;
         if (branchPolicy.IsBreakTimeDeducted && branchPolicy.BreakDuration.HasValue)
         {
             worked -= branchPolicy.BreakDuration.Value;
@@ -793,13 +815,7 @@ public class GeneratePayslipsCommandHandler
                 worked = TimeSpan.Zero;
         }
 
-        if (branchPolicy.CheckInWindowMinutes is > 0)
-        {
-            var checkInWindowEnd = branchPolicy.StartTime.Add(TimeSpan.FromMinutes(branchPolicy.CheckInWindowMinutes.Value));
-            if (attendance.CheckInTime.Value > checkInWindowEnd)
-                return 0m;
-        }
-
+        // ATT-07: arriving after the check-in window makes the day late, not absent (same as the calculator).
         return (decimal)worked.TotalHours;
     }
 }

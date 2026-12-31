@@ -1,157 +1,224 @@
 using ErrorOr;
+using HrSystem.Application.Common.Security;
+using HrSystem.Application.Common.Time;
 using HrSystem.Application.Features.Attendance.Common;
+using HrSystem.Domain.Entities.Attendance;
 using HrSystem.Domain.Enums;
+using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
-using HrSystem.Infrustructure.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using AttendanceEntity = HrSystem.Domain.Entities.Attendance.Attendance;
 
 namespace HrSystem.Application.Features.Attendance.Commands.ImportAttendanceExcel;
 
+/// <summary>
+/// ATT-06: imports a fingerprint-device export (.xlsx or .csv).
+/// <list type="bullet">
+/// <item>Real .xlsx through ClosedXML; .csv with quoted fields. Legacy .xls is refused with a clear message.</item>
+/// <item>Dates read as Excel dates, or as text in the branch's ExcelDateFormat, or in invariant formats (DATA-13: the
+/// date is normalised once, when parsed). Times are branch wall-clock time, like every other punch (ATT-18).</item>
+/// <item>Several rows for the same employee and day are merged: earliest check-in, latest check-out.</item>
+/// <item>skipDuplicates comes from the request only: false updates the existing day.</item>
+/// <item>Employees and existing days are loaded in one query each, the schedule once (no query per row).</item>
+/// <item>Errors are per row and never carry exception text.</item>
+/// </list>
+/// </summary>
 public class ImportAttendanceExcelCommandHandler
     : IRequestHandler<ImportAttendanceExcelCommand, ErrorOr<GenericResponse<ImportAttendanceResultDto>>>
 {
-    private readonly ApplicationDbContext _context;
+    public const int MaxRows = 20_000;
 
-    public ImportAttendanceExcelCommandHandler(ApplicationDbContext context)
+    private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
+
+    public ImportAttendanceExcelCommandHandler(ApplicationDbContext context, IClock clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<ErrorOr<GenericResponse<ImportAttendanceResultDto>>> Handle(
         ImportAttendanceExcelCommand request, CancellationToken cancellationToken)
     {
-        // ── 1) Validate branch and settings ──────────────────
-        var branch = await _context.Branches
-            .FirstOrDefaultAsync(b => b.Id == request.BranchId && !b.IsDeleted, cancellationToken);
+        // ── 1) Branch, scope and settings ────────────────────
+        var guard = BranchGuard.EnsureOwnBranch(request.BranchId);
+        if (guard.IsError) return guard.Errors;
 
+        var branch = await _context.Branches.AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Id == request.BranchId && !b.IsDeleted, cancellationToken);
         if (branch is null)
             return Error.NotFound("Branch.NotFound", "Branch not found.");
 
-        var setting = await _context.BranchAttendanceSettings
-            .AsNoTracking()
+        var setting = await _context.BranchAttendanceSettings.AsNoTracking()
             .FirstOrDefaultAsync(s => s.BranchId == request.BranchId && !s.IsDeleted, cancellationToken);
-
         if (setting is not null && !setting.AllowExcelImport)
-            return Error.Validation("Attendance.ExcelImportNotAllowed",
-                "Excel import is not enabled for this branch.");
+            return Error.Validation("Attendance.ExcelImportNotAllowed", "Excel import is not enabled for this branch.");
 
-        // ── 2) Validate file ─────────────────────────────────
+        // ── 2) File ──────────────────────────────────────────
         if (request.File is null || request.File.Length == 0)
             return Error.Validation("File.Empty", "Excel file is required.");
 
         var extension = Path.GetExtension(request.File.FileName)?.ToLowerInvariant();
-        if (extension != ".xlsx" && extension != ".xls" && extension != ".csv")
-            return Error.Validation("File.InvalidFormat",
-                "Supported formats: .xlsx, .xls, .csv");
+        if (extension == ".xls")
+            return Error.Validation("File.LegacyExcel", "Old .xls files are not supported. Save the file as .xlsx or .csv and upload it again.");
+        if (extension != ".xlsx" && extension != ".csv")
+            return Error.Validation("File.InvalidFormat", "Supported formats: .xlsx, .csv");
 
-        // ── 3) Parse Excel file ──────────────────────────────
-        var rows = new List<AttendanceImportRow>();
-        var errors = new List<ImportAttendanceErrorDto>();
-
+        AttendanceFileParser.ParseResult parsed;
         try
         {
-            using var stream = request.File.OpenReadStream();
-            rows = await ParseExcelFile(stream, extension!, errors);
+            await using var stream = request.File.OpenReadStream();
+            parsed = extension == ".xlsx"
+                ? AttendanceFileParser.ParseXlsx(stream, setting?.ExcelDateFormat)
+                : AttendanceFileParser.ParseCsv(stream, setting?.ExcelDateFormat);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return Error.Failure("File.ParseError", $"Failed to parse file: {ex.Message}");
+            return Error.Validation("File.ParseError", "The file could not be read. Check that it is a valid .xlsx or .csv file.");
         }
 
-        if (rows.Count == 0 && errors.Count == 0)
+        var errors = parsed.Errors;
+        if (parsed.Rows.Count > MaxRows)
+            return Error.Validation("File.TooManyRows", $"A file can hold at most {MaxRows} rows. Split it and import the parts.");
+        if (parsed.Rows.Count == 0 && errors.Count == 0)
             return Error.Validation("File.Empty", "No data rows found in the file.");
 
-        // ── 4) Resolve employee codes to IDs ─────────────────
-        var employeeCodes = rows.Select(r => r.EmployeeCode).Distinct().ToList();
-        var employees = await _context.Employees
-            .AsNoTracking()
-            .Where(e => employeeCodes.Contains(e.EmployeeCode) && e.BranchId == request.BranchId && !e.IsDeleted)
-            .Select(e => new { e.Id, e.EmployeeCode, e.TenantId, e.BranchId })
+        // ── 3) Merge rows of the same employee and day ───────
+        var days = parsed.Rows
+            .GroupBy(r => (Code: r.EmployeeCode.ToUpperInvariant(), r.Date))
+            .Select(g => new MergedDay(
+                g.First().EmployeeCode, g.Key.Date, g.Min(r => r.RowNumber),
+                g.Where(r => r.CheckInTime.HasValue).Select(r => r.CheckInTime).Min(),
+                g.Where(r => r.CheckOutTime.HasValue).Select(r => r.CheckOutTime).Max(),
+                g.Count()))
+            .ToList();
+
+        // ── 4) Employees of the branch (one query) ───────────
+        var codes = days.Select(d => d.EmployeeCode).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var employees = await _context.Employees.AsNoTracking()
+            .Where(e => codes.Contains(e.EmployeeCode) && e.BranchId == request.BranchId && !e.IsDeleted)
+            .Select(e => new { e.Id, e.EmployeeCode, e.TenantId, e.HiringDate })
             .ToListAsync(cancellationToken);
+        // ATT-17: a code held by two employees is reported, not a 500.
+        var duplicateCodes = employees.GroupBy(e => e.EmployeeCode, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var employeeByCode = employees.Where(e => !duplicateCodes.Contains(e.EmployeeCode))
+            .ToDictionary(e => e.EmployeeCode, StringComparer.OrdinalIgnoreCase);
 
-        var employeeMap = employees.ToDictionary(e => e.EmployeeCode, e => e);
-
-        // ── 5) Process each row ──────────────────────────────
-        int successCount = 0;
-        int skippedCount = 0;
-        var skipDuplicates = request.SkipDuplicates || (setting?.ExcelImportSkipDuplicates ?? true);
-
-        foreach (var row in rows)
+        // ── 5) Existing days (one query) ─────────────────────
+        var employeeIds = employeeByCode.Values.Select(e => e.Id).ToList();
+        var existingDays = new Dictionary<(Guid, DateTime), AttendanceEntity>();
+        if (days.Count > 0 && employeeIds.Count > 0)
         {
-            if (!employeeMap.TryGetValue(row.EmployeeCode, out var emp))
+            var from = days.Min(d => d.Date);
+            var to = days.Max(d => d.Date);
+            foreach (var chunk in employeeIds.Chunk(1000))
             {
-                errors.Add(new ImportAttendanceErrorDto
-                {
-                    RowNumber = row.RowNumber,
-                    EmployeeCode = row.EmployeeCode,
-                    ErrorMessage = $"Employee with code '{row.EmployeeCode}' not found in this branch."
-                });
+                var rows = await _context.Attendances
+                    .Where(a => chunk.Contains(a.EmployeeId) && a.Date >= from && a.Date <= to
+                        && !a.IsDeleted && !a.IsConfigurationRecord)
+                    .ToListAsync(cancellationToken);
+                foreach (var row in rows)
+                    existingDays[(row.EmployeeId, row.Date)] = row;
+            }
+        }
+
+        var zone = BranchTime.Resolve(branch.TimeZone);
+        var today = BranchTime.Today(_clock, zone);
+        var schedule = await AttendanceMetricsCalculator.LoadScheduleAsync(_context, request.BranchId, cancellationToken);
+        var actorId = CurrentUser.Id ?? Guid.Empty;
+        int successCount = 0, skippedCount = 0;
+
+        foreach (var day in days.OrderBy(d => d.FirstRow))
+        {
+            if (duplicateCodes.Contains(day.EmployeeCode))
+            {
+                errors.Add(RowError(day, $"Employee code '{day.EmployeeCode}' belongs to more than one employee in this branch."));
+                continue;
+            }
+            if (!employeeByCode.TryGetValue(day.EmployeeCode, out var emp))
+            {
+                errors.Add(RowError(day, $"Employee with code '{day.EmployeeCode}' not found in this branch."));
+                continue;
+            }
+            if (day.Date > today)
+            {
+                errors.Add(RowError(day, "Attendance date cannot be in the future."));
+                continue;
+            }
+            if (emp.HiringDate.HasValue && day.Date < emp.HiringDate.Value.Date)
+            {
+                errors.Add(RowError(day, "Attendance date cannot be before the employee's joining date."));
                 continue;
             }
 
-            // Check for existing record
-            var existing = await _context.Attendances
-                .FirstOrDefaultAsync(a => a.EmployeeId == emp.Id
-                    && a.Date == row.Date
-                    && !a.IsDeleted
-                    && !a.IsConfigurationRecord, cancellationToken);
-
-            if (existing is not null)
+            if (existingDays.TryGetValue((emp.Id, day.Date), out var existing))
             {
-                if (skipDuplicates)
+                if (request.SkipDuplicates)
                 {
                     skippedCount++;
                     continue;
                 }
 
-                // Update existing
-                if (row.CheckInTime.HasValue) existing.CheckInTime = row.CheckInTime;
-                if (row.CheckOutTime.HasValue) existing.CheckOutTime = row.CheckOutTime;
-
-                await AttendanceMetricsCalculator.ApplyAsync(_context, existing, emp.BranchId ?? request.BranchId, cancellationToken);
-
-                existing.CheckInMethod ??= AttendanceMethod.ExcelImport;
-                existing.CheckOutMethod ??= AttendanceMethod.ExcelImport;
-                existing.MarkAsModified(CurrentUser.Id ?? Guid.Empty);
+                if (day.CheckIn.HasValue)
+                {
+                    existing.CheckInTime = day.CheckIn;
+                    existing.CheckInMethod = AttendanceMethod.ExcelImport;
+                }
+                if (day.CheckOut.HasValue)
+                {
+                    existing.CheckOutTime = day.CheckOut;
+                    existing.CheckOutMethod = AttendanceMethod.ExcelImport;
+                }
+                AttendanceMetricsCalculator.Apply(existing, schedule, existing.StatusId);
+                existing.MarkAsModified(actorId);
+                AddPunches(existing, emp.Id, emp.TenantId, request.BranchId, day, zone, actorId);
                 successCount++;
                 continue;
             }
 
-            // Create new record
             var attendance = new AttendanceEntity
             {
                 EmployeeId = emp.Id,
-                Date = row.Date.Date, // Store only date part; strip any time component from Excel parsing
-                CheckInTime = row.CheckInTime,
-                CheckOutTime = row.CheckOutTime,
+                Date = day.Date,
+                CheckInTime = day.CheckIn,
+                CheckOutTime = day.CheckOut,
                 StatusId = AttendanceStatusIds.Present,
                 TenantId = emp.TenantId,
                 BranchId = request.BranchId,
-                CheckInMethod = AttendanceMethod.ExcelImport,
-                CheckOutMethod = row.CheckOutTime.HasValue ? AttendanceMethod.ExcelImport : null,
+                CheckInMethod = day.CheckIn.HasValue ? AttendanceMethod.ExcelImport : null,
+                CheckOutMethod = day.CheckOut.HasValue ? AttendanceMethod.ExcelImport : null,
                 Notes = "Imported from Excel"
             };
-
-            await AttendanceMetricsCalculator.ApplyAsync(_context, attendance, emp.BranchId ?? request.BranchId, cancellationToken);
-
-            attendance.MarkAsCreated(CurrentUser.Id ?? Guid.Empty);
+            AttendanceMetricsCalculator.Apply(attendance, schedule);
+            attendance.MarkAsCreated(actorId);
             _context.Attendances.Add(attendance);
+            existingDays[(emp.Id, day.Date)] = attendance;
+            AddPunches(attendance, emp.Id, emp.TenantId, request.BranchId, day, zone, actorId);
             successCount++;
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (AttendancePunchRecorder.IsUniqueViolation(ex))
+        {
+            return Error.Conflict("Attendance.ImportConflict",
+                "Another change to the same attendance days was saved at the same time. Import the file again.");
+        }
 
         var result = new ImportAttendanceResultDto
         {
-            TotalRows = rows.Count,
+            TotalRows = parsed.Rows.Count + parsed.Errors.Count(e => e.RowNumber > 1),
             SuccessCount = successCount,
             SkippedCount = skippedCount,
+            MergedCount = days.Sum(d => d.RowCount - 1),
             ErrorCount = errors.Count,
-            Errors = errors
+            Errors = errors.OrderBy(e => e.RowNumber).ToList()
         };
 
         return new GenericResponse<ImportAttendanceResultDto>
@@ -162,164 +229,38 @@ public class ImportAttendanceExcelCommandHandler
         };
     }
 
-    /// <summary>
-    /// Parse the Excel/CSV file into rows. Supports common fingerprint device export formats.
-    /// Expected columns (case-insensitive, flexible matching):
-    ///   - Employee Code / EmployeeCode / Code / ID / رقم الموظف
-    ///   - Date / التاريخ
-    ///   - Check In / CheckIn / CheckInTime / وقت الحضور
-    ///   - Check Out / CheckOut / CheckOutTime / وقت الانصراف
-    /// </summary>
-    private static Task<List<AttendanceImportRow>> ParseExcelFile(
-        Stream stream, string extension, List<ImportAttendanceErrorDto> errors)
+    private void AddPunches(AttendanceEntity attendance, Guid employeeId, Guid tenantId, Guid branchId,
+        MergedDay day, TimeZoneInfo zone, Guid actorId)
     {
-        var rows = new List<AttendanceImportRow>();
-
-        if (extension == ".csv")
+        void Add(AttendancePunchType type, TimeSpan time)
         {
-            return ParseCsvFile(stream, errors);
+            var local = day.Date.Add(time);
+            var punch = new AttendancePunch
+            {
+                Attendance = attendance,
+                EmployeeId = employeeId,
+                PunchType = type,
+                LocalDateTime = local,
+                OccurredAtUtc = BranchTime.ToUtc(local, zone),
+                Method = AttendanceMethod.ExcelImport,
+                TenantId = tenantId,
+                BranchId = branchId
+            };
+            punch.MarkAsCreated(actorId);
+            _context.AttendancePunches.Add(punch);
         }
 
-        // For .xlsx / .xls we'll parse as CSV-like with tab/comma detection
-        // NOTE: In production, add EPPlus or ClosedXML NuGet package for proper Excel parsing.
-        // For now, we support CSV and assume .xlsx files will be handled by adding the package.
-        return ParseCsvFile(stream, errors);
+        if (day.CheckIn.HasValue) Add(AttendancePunchType.CheckIn, day.CheckIn.Value);
+        if (day.CheckOut.HasValue) Add(AttendancePunchType.CheckOut, day.CheckOut.Value);
     }
 
-    private static Task<List<AttendanceImportRow>> ParseCsvFile(
-        Stream stream, List<ImportAttendanceErrorDto> errors)
+    private static ImportAttendanceErrorDto RowError(MergedDay day, string message) => new()
     {
-        var rows = new List<AttendanceImportRow>();
+        RowNumber = day.FirstRow,
+        EmployeeCode = day.EmployeeCode,
+        ErrorMessage = message
+    };
 
-        using var reader = new StreamReader(stream);
-        var headerLine = reader.ReadLine();
-        if (string.IsNullOrWhiteSpace(headerLine))
-            return Task.FromResult(rows);
-
-        // Detect separator
-        var separator = headerLine.Contains('\t') ? '\t' : ',';
-        var headers = headerLine.Split(separator)
-            .Select(h => h.Trim().Trim('"').ToLowerInvariant())
-            .ToArray();
-
-        // Map column indices
-        int codeCol = FindColumnIndex(headers, "employeecode", "employee code", "code", "id", "emp code", "رقم الموظف", "employee_code", "emp_code");
-        int dateCol = FindColumnIndex(headers, "date", "التاريخ", "attendance date", "attendance_date");
-        int checkInCol = FindColumnIndex(headers, "checkin", "check in", "checkintime", "check in time", "وقت الحضور", "check_in", "checkin_time", "in time", "in");
-        int checkOutCol = FindColumnIndex(headers, "checkout", "check out", "checkouttime", "check out time", "وقت الانصراف", "check_out", "checkout_time", "out time", "out");
-
-        if (codeCol < 0)
-        {
-            errors.Add(new ImportAttendanceErrorDto
-            {
-                RowNumber = 1,
-                ErrorMessage = "Cannot find 'EmployeeCode' column in the file header."
-            });
-            return Task.FromResult(rows);
-        }
-        if (dateCol < 0)
-        {
-            errors.Add(new ImportAttendanceErrorDto
-            {
-                RowNumber = 1,
-                ErrorMessage = "Cannot find 'Date' column in the file header."
-            });
-            return Task.FromResult(rows);
-        }
-
-        int rowNumber = 1;
-        string? line;
-        while ((line = reader.ReadLine()) != null)
-        {
-            rowNumber++;
-            if (string.IsNullOrWhiteSpace(line)) continue;
-
-            var cells = line.Split(separator).Select(c => c.Trim().Trim('"')).ToArray();
-
-            var employeeCode = codeCol < cells.Length ? cells[codeCol] : null;
-            if (string.IsNullOrWhiteSpace(employeeCode))
-            {
-                errors.Add(new ImportAttendanceErrorDto
-                {
-                    RowNumber = rowNumber,
-                    ErrorMessage = "Employee code is empty."
-                });
-                continue;
-            }
-
-            var dateStr = dateCol < cells.Length ? cells[dateCol] : null;
-            if (!DateTime.TryParse(dateStr, out var date))
-            {
-                errors.Add(new ImportAttendanceErrorDto
-                {
-                    RowNumber = rowNumber,
-                    EmployeeCode = employeeCode,
-                    ErrorMessage = $"Invalid date: '{dateStr}'."
-                });
-                continue;
-            }
-
-            TimeSpan? checkInTime = null;
-            if (checkInCol >= 0 && checkInCol < cells.Length && !string.IsNullOrWhiteSpace(cells[checkInCol]))
-            {
-                if (TimeSpan.TryParse(cells[checkInCol], out var ci))
-                    checkInTime = ci;
-                else if (DateTime.TryParse(cells[checkInCol], out var ciDt))
-                    checkInTime = ciDt.TimeOfDay;
-            }
-
-            TimeSpan? checkOutTime = null;
-            if (checkOutCol >= 0 && checkOutCol < cells.Length && !string.IsNullOrWhiteSpace(cells[checkOutCol]))
-            {
-                if (TimeSpan.TryParse(cells[checkOutCol], out var co))
-                    checkOutTime = co;
-                else if (DateTime.TryParse(cells[checkOutCol], out var coDt))
-                    checkOutTime = coDt.TimeOfDay;
-            }
-
-            if (!checkInTime.HasValue && !checkOutTime.HasValue)
-            {
-                errors.Add(new ImportAttendanceErrorDto
-                {
-                    RowNumber = rowNumber,
-                    EmployeeCode = employeeCode,
-                    ErrorMessage = "Both check-in and check-out times are empty."
-                });
-                continue;
-            }
-
-            rows.Add(new AttendanceImportRow
-            {
-                RowNumber = rowNumber,
-                EmployeeCode = employeeCode,
-                Date = date.Date,
-                CheckInTime = checkInTime,
-                CheckOutTime = checkOutTime
-            });
-        }
-
-        return Task.FromResult(rows);
-    }
-
-    private static int FindColumnIndex(string[] headers, params string[] candidates)
-    {
-        for (int i = 0; i < headers.Length; i++)
-        {
-            foreach (var candidate in candidates)
-            {
-                if (headers[i] == candidate || headers[i].Replace(" ", "") == candidate.Replace(" ", ""))
-                    return i;
-            }
-        }
-        return -1;
-    }
-
-    private class AttendanceImportRow
-    {
-        public int RowNumber { get; set; }
-        public string EmployeeCode { get; set; } = string.Empty;
-        public DateTime Date { get; set; }
-        public TimeSpan? CheckInTime { get; set; }
-        public TimeSpan? CheckOutTime { get; set; }
-    }
+    private sealed record MergedDay(
+        string EmployeeCode, DateTime Date, int FirstRow, TimeSpan? CheckIn, TimeSpan? CheckOut, int RowCount);
 }

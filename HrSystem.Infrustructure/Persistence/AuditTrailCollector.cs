@@ -97,10 +97,11 @@ public static class AuditTrailCollector
         var ip = SafeIpAddress();
 
         var logs = new List<AuditLog>();
+        var employeeLabels = PrefetchEmployeeLabels(context, entries);
 
         foreach (var entry in entries)
         {
-            var log = BuildLog(context, entry, now, userId, userName, ip);
+            var log = BuildLog(context, entry, now, userId, userName, ip, employeeLabels);
             if (log != null)
                 logs.Add(log);
         }
@@ -115,7 +116,8 @@ public static class AuditTrailCollector
         DateTimeOffset now,
         Guid? userId,
         string? userName,
-        string? ip)
+        string? ip,
+        IReadOnlyDictionary<Guid, string> employeeLabels)
     {
         var entity = entry.Entity;
         var clrType = entry.Metadata.ClrType;
@@ -182,7 +184,7 @@ public static class AuditTrailCollector
             Module = module,
             EntityName = clrType.Name,
             EntityId = entity.Id,
-            EntityDisplay = Truncate(Describe(context, entity), 300),
+            EntityDisplay = Truncate(Describe(context, entity, employeeLabels), 300),
             Action = action,
             ChangesJson = changes.Count > 0 ? JsonSerializer.Serialize(changes, JsonOptions) : null,
             ChangedFieldsCount = changes.Count,
@@ -227,15 +229,16 @@ public static class AuditTrailCollector
     }
 
     /// <summary>Best-effort human readable label for the audited record.</summary>
-    private static string Describe(DbContext context, BaseEntity entity)
+    private static string Describe(DbContext context, BaseEntity entity, IReadOnlyDictionary<Guid, string> employeeLabels)
     {
         switch (entity)
         {
             case Employee e:
                 return $"{e.EmployeeCode} - {e.FullNameEn}".Trim(' ', '-');
             case Attendance a:
-                var employee = a.Employee ?? ResolveEmployee(context, a.EmployeeId);
-                var who = employee != null ? $"{employee.EmployeeCode} - {employee.FullNameEn}" : a.EmployeeId.ToString();
+                var who = a.Employee != null
+                    ? $"{a.Employee.EmployeeCode} - {a.Employee.FullNameEn}"
+                    : employeeLabels.GetValueOrDefault(a.EmployeeId) ?? a.EmployeeId.ToString();
                 return $"{who} @ {a.Date:yyyy-MM-dd}";
             case EmployeeBiometric b:
                 return b.EmployeeId.ToString();
@@ -266,25 +269,47 @@ public static class AuditTrailCollector
         }
     }
 
-    /// <summary>Finds the employee in the change tracker first, then (read-only) in the database.</summary>
-    private static Employee? ResolveEmployee(DbContext context, Guid employeeId)
+    /// <summary>
+    /// DATA-16: the labels of every employee whose attendance is saved in this batch, in one query
+    /// (tracked employees first), instead of one query per row inside SaveChanges.
+    /// </summary>
+    private static Dictionary<Guid, string> PrefetchEmployeeLabels(DbContext context, List<EntityEntry<BaseEntity>> entries)
     {
+        var labels = context.ChangeTracker.Entries<Employee>()
+            .Select(x => x.Entity)
+            .GroupBy(x => x.Id)
+            .ToDictionary(g => g.Key, g => $"{g.First().EmployeeCode} - {g.First().FullNameEn}");
+
+        var missing = entries
+            .Select(e => e.Entity)
+            .OfType<Attendance>()
+            .Where(a => a.Employee == null && !labels.ContainsKey(a.EmployeeId))
+            .Select(a => a.EmployeeId)
+            .Distinct()
+            .ToList();
+        if (missing.Count == 0)
+            return labels;
+
         try
         {
-            var tracked = context.ChangeTracker.Entries<Employee>()
-                .Select(x => x.Entity)
-                .FirstOrDefault(x => x.Id == employeeId);
-            if (tracked != null) return tracked;
-
-            return context.Set<Employee>()
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .FirstOrDefault(x => x.Id == employeeId);
+            foreach (var chunk in missing.Chunk(1000))
+            {
+                var rows = context.Set<Employee>()
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(x => chunk.Contains(x.Id))
+                    .Select(x => new { x.Id, x.EmployeeCode, x.FirstNameEn, x.LastNameEn })
+                    .ToList();
+                foreach (var row in rows)
+                    labels[row.Id] = $"{row.EmployeeCode} - {row.FirstNameEn} {row.LastNameEn}";
+            }
         }
         catch
         {
-            return null;
+            // Best effort: the label falls back to the employee id.
         }
+
+        return labels;
     }
 
     private static string? ReadString(object entity, string propertyName)

@@ -11,6 +11,11 @@ public class AttendanceReportMeta
     public DateTime ToDate { get; set; }
     public string? FilteredByDepartment { get; set; }
     public string? FilteredByEmployee { get; set; }
+    /// <summary>ATT-12: employees in scope (all pages).</summary>
+    public int TotalEmployees { get; set; }
+    /// <summary>Set when the report was paged by employee.</summary>
+    public int? PageNumber { get; set; }
+    public int? PageSize { get; set; }
 }
 
 // ─────────────────────────────────────────────
@@ -49,6 +54,11 @@ public class DailyAttendanceRowDto
     public double OvertimeHours { get; set; }
     public bool IsLate { get; set; }
     public bool IsEarlyLeave { get; set; }
+    public bool IsHalfDay { get; set; }
+    /// <summary>A past day with a check-in and no check-out (PAY-17).</summary>
+    public bool MissingCheckout { get; set; }
+    /// <summary>The branch policy sends this missing check-out to HR.</summary>
+    public bool NeedsReview { get; set; }
     public string? Notes { get; set; }
 }
 
@@ -70,8 +80,18 @@ public class EmployeeMonthlyAttendanceDto
     public string EmployeeName { get; set; } = string.Empty;
     public string Department { get; set; } = string.Empty;
     public string JobTitle { get; set; } = string.Empty;
+    /// <summary>Calendar working days inside employment, up to the branch's today.</summary>
+    public int WorkingDays { get; set; }
+    /// <summary>Present days, half days included.</summary>
     public int DaysPresent { get; set; }
+    public int HalfDays { get; set; }
+    /// <summary>Full absent days (DaysPresent + DaysAbsent + LeaveDaysTaken = WorkingDays).</summary>
     public int DaysAbsent { get; set; }
+    /// <summary>Absent days with each half day counted as 0.5 (what payroll deducts).</summary>
+    public decimal AbsentDays { get; set; }
+    public int MissingCheckoutDays { get; set; }
+    /// <summary>Missing check-outs the branch policy sends to HR for review.</summary>
+    public int NeedsReviewDays { get; set; }
     public int DaysLate { get; set; }
     public double TotalLateMinutes { get; set; }
     public double TotalLateHours => Math.Round(TotalLateMinutes / 60.0, 2);
@@ -103,6 +123,10 @@ public class PayrollAttendanceRowDto
     public int TotalWorkingDays { get; set; }
     public int WorkedDays { get; set; }
     public int AbsentDays { get; set; }
+    public int HalfDays { get; set; }
+    public int LeaveDays { get; set; }
+    /// <summary>Absent days with half days as 0.5: the base of AbsentDeductionAmount.</summary>
+    public decimal DeductibleAbsentDays { get; set; }
     public double LateMinutes { get; set; }
     public decimal DailyRate { get; set; }
     public decimal AbsentDeductionAmount { get; set; }
@@ -165,7 +189,10 @@ public class AbsenteeismRowDto
     public string EmployeeCode { get; set; } = string.Empty;
     public string EmployeeName { get; set; } = string.Empty;
     public string Department { get; set; } = string.Empty;
+    public int WorkingDays { get; set; }
+    /// <summary>Unexcused absent working days (the same number as the monthly report's DaysAbsent).</summary>
     public int AbsentDays { get; set; }
+    /// <summary>Working days on approved vacation.</summary>
     public int AuthorizedAbsenceDays { get; set; }
     public int UnauthorizedAbsenceDays { get; set; }
     public double AbsenceRate { get; set; }
@@ -228,6 +255,7 @@ public class DepartmentAttendanceRowDto
     public int TotalEmployees { get; set; }
     public double AverageAttendancePercentage { get; set; }
     public int TotalAbsentDays { get; set; }
+    public int TotalLeaveDays { get; set; }
     public int TotalLateInstances { get; set; }
     public double TotalOvertimeHours { get; set; }
 }

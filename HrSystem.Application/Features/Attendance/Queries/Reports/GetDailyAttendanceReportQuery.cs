@@ -1,25 +1,24 @@
 using ErrorOr;
+using HrSystem.Application.Common.Time;
 using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
-using HrSystem.Shared.Constants;
-using HrSystem.Shared.CurrentUser;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.Attendance.Queries.Reports;
 
+/// <summary>The date defaults to today in the user's branch.</summary>
 public record GetDailyAttendanceReportQuery(
     DateTime? Date = null,
     Guid? DepartmentId = null,
-    Guid? EmployeeId = null
+    Guid? EmployeeId = null,
+    int? PageNumber = null,
+    int? PageSize = null
 ) : IRequest<ErrorOr<GenericResponse<DailyAttendanceReportDto>>>;
 
 /// <summary>
-/// Daily attendance report. Returns EVERY active employee in scope for the selected date,
-/// regardless of whether an attendance record exists. Employees without a record are
-/// classified as Holiday / Weekend / On Leave / Absent from the branch calendar and
-/// approved vacation requests, so nobody silently disappears from the report.
+/// Daily attendance report: every active employee in scope (hired by that day), classified by
+/// <see cref="AttendanceLedger"/>, so a day reads the same here as in the monthly and payroll reports.
 /// </summary>
 public class GetDailyAttendanceReportQueryHandler
     : IRequestHandler<GetDailyAttendanceReportQuery, ErrorOr<GenericResponse<DailyAttendanceReportDto>>>
@@ -33,148 +32,89 @@ public class GetDailyAttendanceReportQueryHandler
     public const string StatusWeekend = "Weekend";
 
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
 
-    public GetDailyAttendanceReportQueryHandler(ApplicationDbContext context) => _context = context;
+    public GetDailyAttendanceReportQueryHandler(ApplicationDbContext context, IClock clock)
+    {
+        _context = context;
+        _clock = clock;
+    }
 
     public async Task<ErrorOr<GenericResponse<DailyAttendanceReportDto>>> Handle(
         GetDailyAttendanceReportQuery request,
         CancellationToken cancellationToken)
     {
-        var reportDate = request.Date?.Date ?? DateTime.UtcNow.Date;
+        var reportDate = request.Date?.Date ?? await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
 
-        var isSuperOrOrgAdmin = CurrentUser.IsOrganizationAdmin || CurrentUser.IsSuperAdmin;
-        var branchId = isSuperOrOrgAdmin ? (Guid?)null : CurrentUser.BranchId;
+        var page = await AttendanceReportScope.EmployeesAsync(
+            _context, request.DepartmentId, request.EmployeeId, request.PageNumber, request.PageSize, cancellationToken);
+        var ledger = await AttendanceLedger.BuildAsync(
+            _context, _clock, page.Employees.Select(e => e.ForLedger()).ToList(), reportDate, reportDate, cancellationToken);
 
-        // 1) Start from all active employees so the report includes everyone.
-        var employeeQuery = _context.Employees
-            .AsNoTracking()
-            .Include(e => e.Department)
-            .Include(e => e.JobTitle)
-            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
-
-        if (branchId.HasValue)
-            employeeQuery = employeeQuery.Where(e => e.BranchId == branchId);
-
-        if (request.DepartmentId.HasValue)
-            employeeQuery = employeeQuery.Where(e => e.DepartmentId == request.DepartmentId);
-
-        if (request.EmployeeId.HasValue)
-            employeeQuery = employeeQuery.Where(e => e.Id == request.EmployeeId);
-
-        var employees = await employeeQuery.ToListAsync(cancellationToken);
-        var employeeIds = employees.Select(e => e.Id).ToList();
-        var branchIds = employees.Where(e => e.BranchId.HasValue).Select(e => e.BranchId!.Value).Distinct().ToList();
-
-        // 2) Attendance records for those employees on the report date.
-        var attendanceRecords = await _context.Attendances
-            .AsNoTracking()
-            .Include(a => a.Status)
-            .Where(a => !a.IsDeleted
-                && !a.IsConfigurationRecord
-                && a.Date.Date == reportDate
-                && employeeIds.Contains(a.EmployeeId))
-            .ToListAsync(cancellationToken);
-
-        var attendanceByEmployee = attendanceRecords
-            .GroupBy(a => a.EmployeeId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.CreatedDate).First());
-
-        // 3) Calendar context: weekends, holidays and approved vacations.
-        var calendar = await AttendanceCalendar.LoadAsync(_context, branchIds, reportDate, reportDate, cancellationToken);
-        var onLeaveEmployeeIds = await AttendanceCalendar.GetOnLeaveEmployeeIdsAsync(_context, employeeIds, reportDate, cancellationToken);
-
-        var rows = employees.Select(e =>
+        var rows = new List<DailyAttendanceRowDto>();
+        foreach (var e in page.Employees)
         {
-            attendanceByEmployee.TryGetValue(e.Id, out var att);
-            var status = ResolveStatus(att, e.Id, e.BranchId, reportDate, calendar, onLeaveEmployeeIds);
+            var day = ledger.DayOf(e.Id, reportDate);
+            if (day is null) continue; // not employed yet, or a future day
 
-            return new DailyAttendanceRowDto
+            var att = day.Record;
+            rows.Add(new DailyAttendanceRowDto
             {
                 EmployeeId = e.Id,
-                EmployeeCode = e.EmployeeCode,
-                EmployeeName = e.FirstNameEn + " " + e.LastNameEn,
-                Department = e.Department?.NameEn ?? string.Empty,
-                JobTitle = e.JobTitle?.TitleEn ?? string.Empty,
-                Status = status,
+                EmployeeCode = e.Code,
+                EmployeeName = e.Name,
+                Department = e.Department,
+                JobTitle = e.JobTitle,
+                Status = StatusOf(day),
                 CheckIn = att?.CheckInTime,
                 CheckOut = att?.CheckOutTime,
-                IsLate = att?.IsLate == true,
-                IsEarlyLeave = att?.IsEarlyLeave == true,
+                IsLate = day.IsLate,
+                IsEarlyLeave = day.IsEarlyLeave,
+                IsHalfDay = day.Kind == AttendanceLedger.DayKind.HalfDay,
+                MissingCheckout = day.MissingCheckout,
+                NeedsReview = day.NeedsReview,
                 LateMinutes = att?.LateMinutes.HasValue == true ? (int)att.LateMinutes!.Value.TotalMinutes : 0,
                 EarlyLeaveMinutes = att?.EarlyLeaveMinutes.HasValue == true ? (int)att.EarlyLeaveMinutes!.Value.TotalMinutes : 0,
                 WorkedHours = att?.WorkedHours.HasValue == true ? Math.Round(att.WorkedHours!.Value.TotalHours, 2) : 0,
                 OvertimeHours = att?.OvertimeHours.HasValue == true ? Math.Round(att.OvertimeHours!.Value.TotalHours, 2) : 0,
                 Notes = att?.Notes
-            };
-        }).OrderBy(r => r.Department).ThenBy(r => r.EmployeeName).ToList();
+            });
+        }
 
         var presentCount = rows.Count(r => r.Status is StatusPresent or StatusLate or StatusEarlyLeave);
-        var absentCount = rows.Count(r => r.Status == StatusAbsent);
-        var lateCount = rows.Count(r => r.IsLate);
-        var earlyLeaveCount = rows.Count(r => r.IsEarlyLeave);
         var onLeaveCount = rows.Count(r => r.Status == StatusOnLeave);
         var holidayCount = rows.Count(r => r.Status == StatusHoliday);
         var weekendCount = rows.Count(r => r.Status == StatusWeekend);
-        var totalEmployees = employees.Count;
-
-        // Attendance rate is measured against employees expected to work that day.
-        var expectedToWork = totalEmployees - onLeaveCount - holidayCount - weekendCount;
-        var attendanceRate = expectedToWork > 0
-            ? Math.Round((double)presentCount / expectedToWork * 100, 2)
-            : 0;
+        var expectedToWork = rows.Count - onLeaveCount - holidayCount - weekendCount;
 
         var dto = new DailyAttendanceReportDto
         {
-            Meta = new AttendanceReportMeta
-            {
-                ReportType = "Daily Attendance Report",
-                GeneratedAt = DateTime.UtcNow,
-                FromDate = reportDate,
-                ToDate = reportDate
-            },
+            Meta = AttendanceReportScope.Meta("Daily Attendance Report", reportDate, reportDate, page, _clock),
             ReportDate = reportDate,
-            TotalEmployees = totalEmployees,
+            TotalEmployees = rows.Count,
             PresentCount = presentCount,
-            AbsentCount = absentCount,
-            LateCount = lateCount,
-            EarlyLeaveCount = earlyLeaveCount,
+            AbsentCount = rows.Count(r => r.Status == StatusAbsent),
+            LateCount = rows.Count(r => r.IsLate),
+            EarlyLeaveCount = rows.Count(r => r.IsEarlyLeave),
             OnLeaveCount = onLeaveCount,
             HolidayCount = holidayCount,
             WeekendCount = weekendCount,
-            AttendanceRate = attendanceRate,
+            AttendanceRate = expectedToWork > 0 ? Math.Round((double)presentCount / expectedToWork * 100, 2) : 0,
             Rows = rows
         };
 
         return GenericResponse<DailyAttendanceReportDto>.SuccessResult(dto, "Daily attendance report generated successfully.");
     }
 
-    private static string ResolveStatus(
-        Domain.Entities.Attendance.Attendance? att,
-        Guid employeeId,
-        Guid? employeeBranchId,
-        DateTime reportDate,
-        AttendanceCalendar calendar,
-        HashSet<Guid> onLeaveEmployeeIds)
+    /// <summary>ATT-07: one display status per day; Late/Early Leave are shown for a worked day with that flag.</summary>
+    public static string StatusOf(AttendanceLedger.Day day) => day.Kind switch
     {
-        if (att != null)
-        {
-            if (att.StatusId == AttendanceStatusIds.OnLeave) return StatusOnLeave;
-            if (att.StatusId == AttendanceStatusIds.Holiday) return StatusHoliday;
-            if (att.StatusId == AttendanceStatusIds.Weekend) return StatusWeekend;
-            if (att.StatusId == AttendanceStatusIds.Absent) return StatusAbsent;
-
-            var hasAnyPunch = att.CheckInTime.HasValue || att.CheckOutTime.HasValue;
-            if (att.StatusId == AttendanceStatusIds.Late || (att.IsLate && hasAnyPunch)) return StatusLate;
-            if (att.StatusId == AttendanceStatusIds.EarlyLeave || (att.IsEarlyLeave && hasAnyPunch)) return StatusEarlyLeave;
-            if (att.StatusId == AttendanceStatusIds.Present || hasAnyPunch) return StatusPresent;
-
-            return att.Status?.NameEn ?? StatusAbsent;
-        }
-
-        if (onLeaveEmployeeIds.Contains(employeeId)) return StatusOnLeave;
-        if (calendar.IsHoliday(reportDate, employeeBranchId)) return StatusHoliday;
-        if (calendar.IsWeekend(reportDate, employeeBranchId)) return StatusWeekend;
-
-        return StatusAbsent;
-    }
+        AttendanceLedger.DayKind.Leave => StatusOnLeave,
+        AttendanceLedger.DayKind.Holiday => StatusHoliday,
+        AttendanceLedger.DayKind.Weekend => StatusWeekend,
+        AttendanceLedger.DayKind.Absent => StatusAbsent,
+        _ when day.IsLate => StatusLate,
+        _ when day.IsEarlyLeave => StatusEarlyLeave,
+        _ => StatusPresent
+    };
 }

@@ -1,88 +1,64 @@
 using ErrorOr;
+using HrSystem.Application.Common.Time;
+using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
-using HrSystem.Shared.Constants;
-using HrSystem.Shared.CurrentUser;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.Attendance.Queries.Reports;
 
+/// <summary>The range defaults to the first of the current month up to today, in the user's branch.</summary>
 public record GetDepartmentAttendanceReportQuery(
-    DateTime FromDate,
-    DateTime ToDate,
+    DateTime? FromDate = null,
+    DateTime? ToDate = null,
     Guid? DepartmentId = null
 ) : IRequest<ErrorOr<GenericResponse<DepartmentAttendanceReportDto>>>;
 
+/// <summary>ATT-10: department totals are sums of the same per-employee ledger the other reports use.</summary>
 public class GetDepartmentAttendanceReportQueryHandler
     : IRequestHandler<GetDepartmentAttendanceReportQuery, ErrorOr<GenericResponse<DepartmentAttendanceReportDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
 
-    public GetDepartmentAttendanceReportQueryHandler(ApplicationDbContext context) => _context = context;
+    public GetDepartmentAttendanceReportQueryHandler(ApplicationDbContext context, IClock clock)
+    {
+        _context = context;
+        _clock = clock;
+    }
 
     public async Task<ErrorOr<GenericResponse<DepartmentAttendanceReportDto>>> Handle(
         GetDepartmentAttendanceReportQuery request,
         CancellationToken cancellationToken)
     {
-        var from = request.FromDate.Date;
-        var to = request.ToDate.Date;
-
+        var today = await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
+        var from = (request.FromDate ?? new DateTime(today.Year, today.Month, 1)).Date;
+        var to = (request.ToDate ?? today).Date;
         if (from > to)
             return Error.Validation(description: "FromDate must be before or equal to ToDate.");
+        if ((to - from).TotalDays > 366)
+            return Error.Validation(description: "The range can be at most one year.");
 
-        var isSuperOrOrgAdmin = CurrentUser.IsOrganizationAdmin || CurrentUser.IsSuperAdmin;
-        var branchId = isSuperOrOrgAdmin ? (Guid?)null : CurrentUser.BranchId;
+        var page = await AttendanceReportScope.EmployeesAsync(_context, request.DepartmentId, null, null, null, cancellationToken);
+        var ledger = await AttendanceLedger.BuildAsync(
+            _context, _clock, page.Employees.Select(e => e.ForLedger()).ToList(), from, to, cancellationToken);
 
-        // Calculate working days for the range
-        var schedule = branchId.HasValue
-            ? await _context.BranchWorkSchedules.AsNoTracking()
-                .FirstOrDefaultAsync(s => s.BranchId == branchId.Value && s.IsActive && !s.IsDeleted, cancellationToken)
-            : null;
-
-        int totalWorkingDays = CountWorkingDays(from, to, schedule);
-
-        var query = _context.Attendances
-            .AsNoTracking()
-            .Include(a => a.Employee)
-                .ThenInclude(e => e.Department)
-            .Where(a => !a.IsDeleted
-                && !a.IsConfigurationRecord
-                && a.Date.Date >= from
-                && a.Date.Date <= to);
-
-        if (branchId.HasValue)
-            query = query.Where(a => a.Employee.BranchId == branchId);
-
-        if (request.DepartmentId.HasValue)
-            query = query.Where(a => a.Employee.DepartmentId == request.DepartmentId);
-
-        var records = await query.ToListAsync(cancellationToken);
-
-        var rows = records
-            .GroupBy(a => a.Employee.Department?.NameEn ?? "Unassigned")
+        var rows = page.Employees
+            .Select(e => (Employee: e, Summary: ledger.Summarize(e.Id)))
+            .GroupBy(x => string.IsNullOrEmpty(x.Employee.Department) ? "Unassigned" : x.Employee.Department)
             .Select(g =>
             {
-                var distinctEmployees = g.Select(a => a.EmployeeId).Distinct().Count();
-                var presentCount = g.Count(a =>
-                    a.StatusId == AttendanceStatusIds.Present || a.StatusId == AttendanceStatusIds.Late);
-                var absentCount = g.Count(a => a.StatusId == AttendanceStatusIds.Absent);
-                var lateInstances = g.Count(a => a.IsLate);
-                var otHours = g.Sum(a => a.OvertimeHours.HasValue ? a.OvertimeHours.Value.TotalHours : 0);
-
-                var possiblePresent = distinctEmployees * totalWorkingDays;
-                var avgAttPct = possiblePresent > 0
-                    ? Math.Round((double)presentCount / possiblePresent * 100, 2)
-                    : 0;
-
+                var expected = g.Sum(x => x.Summary.WorkingDays - x.Summary.LeaveDays);
+                var present = g.Sum(x => x.Summary.PresentDays - x.Summary.HalfDays * 0.5m);
                 return new DepartmentAttendanceRowDto
                 {
                     DepartmentName = g.Key,
-                    TotalEmployees = distinctEmployees,
-                    AverageAttendancePercentage = avgAttPct,
-                    TotalAbsentDays = absentCount,
-                    TotalLateInstances = lateInstances,
-                    TotalOvertimeHours = Math.Round(otHours, 2)
+                    TotalEmployees = g.Count(),
+                    AverageAttendancePercentage = expected > 0 ? Math.Round((double)present / expected * 100, 2) : 0,
+                    TotalAbsentDays = g.Sum(x => x.Summary.FullAbsentDays),
+                    TotalLeaveDays = g.Sum(x => x.Summary.LeaveDays),
+                    TotalLateInstances = g.Sum(x => x.Summary.LateDays),
+                    TotalOvertimeHours = Math.Round(g.Sum(x => x.Summary.OvertimeHours), 2)
                 };
             })
             .OrderByDescending(r => r.AverageAttendancePercentage)
@@ -90,46 +66,11 @@ public class GetDepartmentAttendanceReportQueryHandler
 
         var dto = new DepartmentAttendanceReportDto
         {
-            Meta = new AttendanceReportMeta
-            {
-                ReportType = "Department Attendance Report",
-                GeneratedAt = DateTime.UtcNow,
-                FromDate = from,
-                ToDate = to
-            },
-            TotalWorkingDays = totalWorkingDays,
+            Meta = AttendanceReportScope.Meta("Department Attendance Report", from, to, page, _clock),
+            TotalWorkingDays = page.Employees.Count > 0 ? page.Employees.Max(e => ledger.Summarize(e.Id).WorkingDays) : 0,
             Rows = rows
         };
 
         return GenericResponse<DepartmentAttendanceReportDto>.SuccessResult(dto, "Department attendance report generated successfully.");
-    }
-
-    private static int CountWorkingDays(DateTime from, DateTime to,
-        Domain.Entities.Organization.BranchWorkSchedule? schedule)
-    {
-        int count = 0;
-        for (var day = from.Date; day <= to.Date; day = day.AddDays(1))
-        {
-            if (IsWorkingDay(day, schedule)) count++;
-        }
-        return count;
-    }
-
-    private static bool IsWorkingDay(DateTime day, Domain.Entities.Organization.BranchWorkSchedule? schedule)
-    {
-        if (schedule == null)
-            return day.DayOfWeek != DayOfWeek.Friday && day.DayOfWeek != DayOfWeek.Saturday;
-
-        return day.DayOfWeek switch
-        {
-            DayOfWeek.Sunday => schedule.IsSunday,
-            DayOfWeek.Monday => schedule.IsMonday,
-            DayOfWeek.Tuesday => schedule.IsTuesday,
-            DayOfWeek.Wednesday => schedule.IsWednesday,
-            DayOfWeek.Thursday => schedule.IsThursday,
-            DayOfWeek.Friday => schedule.IsFriday,
-            DayOfWeek.Saturday => schedule.IsSaturday,
-            _ => false
-        };
     }
 }

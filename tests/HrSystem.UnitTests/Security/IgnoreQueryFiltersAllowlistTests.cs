@@ -23,6 +23,7 @@ public sealed class IgnoreQueryFiltersAllowlistTests
         ["HrSystem.Application/Features/Organizations/Queries/GetOrganizationsList/GetOrganizationsListQuery.cs"] = "PlatformAdmin organization list",
         ["HrSystem.Application/Features/Organizations/Queries/GetInvoiceCollections/GetInvoiceCollectionsQuery.cs"] = "PlatformAdmin billing",
         ["HrSystem.Application/Features/Users/Commands/FlagDerivedPasswords/FlagDerivedPasswordsCommand.cs"] = "PlatformAdmin one-off job",
+        ["HrSystem.Application/Features/Attendance/Maintenance/FixUtcSelfPunchesCommand.cs"] = "PlatformAdmin one-off data fix (ATT-18)",
 
         // Before a tenant exists in the request: login, organization selection, seeding.
         ["HrSystem.Application/Features/Auth/Commands/Login/LoginCommandHandler.cs"] = "anonymous login resolves the user's own organization",
@@ -45,6 +46,11 @@ public sealed class IgnoreQueryFiltersAllowlistTests
 
         // Rows reached through an entity already checked against the caller's scope.
         ["HrSystem.Application/Features/Attendance/Commands/CheckInOut/CheckInOutCommandHandler.cs"] = "employee checked by EmployeeScope first",
+        ["HrSystem.Application/Features/Attendance/Commands/QuickCheckInOut/QuickCheckInOutCommand.cs"] = "employee checked by EmployeeScope first",
+        ["HrSystem.Application/Features/Attendance/Common/AttendancePunchRecorder.cs"] = "days of one employee already checked by the caller (EmployeeScope, or the device's own branch)",
+        ["HrSystem.Application/Features/Attendance/Common/AttendanceMetricsCalculator.cs"] = "work schedule of the attendance row's own branch (device punches have no user)",
+        ["HrSystem.Application/Common/Time/BranchTime.cs"] = "time zone of one branch, taken from an in-scope employee or a device",
+        ["HrSystem.Application/Features/Attendance/Devices/AttendanceDeviceCommands.cs"] = "anonymous device punch: device found by key hash, then only its own tenant and branch (SEC-10)",
         ["HrSystem.Application/Features/Attendance/Common/AttendanceConfigurationRecords.cs"] = "configuration records of an employee already loaded in scope, filtered by its TenantId",
         ["HrSystem.Application/Features/Users/Commands/ChangeUserRole/ChangeUserRoleCommand.cs"] = "user found through UserScope first",
         ["HrSystem.Application/Features/EmployeeRequests/Common/EmployeeRequestWorkflowHelper.cs"] = "roles of the request's manager",
