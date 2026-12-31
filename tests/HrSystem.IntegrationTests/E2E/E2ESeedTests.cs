@@ -41,6 +41,7 @@ public sealed class E2ESeedTests
         (TestUser User, string Name, TestUser Manager) managed;
         (TestUser User, string Name, string Code) attendanceSelf, attendanceBlocked, attendanceQuick;
         (TestUser User, string Name, string Code) payrollEmployee, settlementEmployee;
+        (Guid OrganizationId, string Name, TestUser Admin) billing;
         await using (var factory = new HrApiFactory(connectionString, "Testing", seedDemoFlag: false))
         {
             factory.Start();
@@ -76,6 +77,10 @@ public sealed class E2ESeedTests
             await AddSalaryAsync(factory, world.A, payrollEmployee.User.EmployeeId!.Value, 12_000m);
             settlementEmployee = await AddNamedEmployeeAsync(factory, world.A);
             await AddSalaryAsync(factory, world.A, settlementEmployee.User.EmployeeId!.Value, 10_000m);
+
+            // P8: a company of its own with no plan yet (its admin's employee + 2 = 3 billable employees); the
+            // super admin gives it a plan without payroll, invoices it and collects the invoice.
+            billing = await AddBillingOrganizationAsync(factory);
         }
 
         SqlConnection.ClearAllPools();
@@ -118,6 +123,13 @@ public sealed class E2ESeedTests
                 {
                     employee = PayrollNamed(payrollEmployee),
                     settlement = PayrollNamed(settlementEmployee)
+                },
+                billing = new
+                {
+                    organizationId = billing.OrganizationId,
+                    organizationName = billing.Name,
+                    admin = new { username = billing.Admin.Username, password = billing.Admin.Password },
+                    employees = 3
                 }
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -220,6 +232,30 @@ public sealed class E2ESeedTests
                 IsActive = true, IsCheckInPoint = true, IsCheckOutPoint = true
             });
             await db.SaveChangesAsync();
+        }
+        finally
+        {
+            HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = false;
+        }
+    }
+
+    /// <summary>P8: an extra organization with no plan, an OrganizationAdmin account and 3 active employees in all.</summary>
+    private static async Task<(Guid OrganizationId, string Name, TestUser Admin)> AddBillingOrganizationAsync(HrApiFactory factory)
+    {
+        var (orgId, admin) = await TenantFixture.AddOrganizationWithUserAsync(factory, role: RoleNames.OrganizationAdmin);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HrSystem.Infrustructure.Persistence.ApplicationDbContext>();
+        HrSystem.Shared.CurrentUser.CurrentUser.BypassScopeFilters = true;
+        try
+        {
+            var org = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Organizations),
+                o => o.Id == orgId);
+            var branchId = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Branches)
+                    .Where(b => b.OrganizationId == orgId).Select(b => b.Id));
+            await TenantFixture.AddEmployeesToBranchAsync(factory, orgId, branchId, 2);
+            return (orgId, org.NameEn, admin);
         }
         finally
         {
