@@ -300,7 +300,7 @@ public class EmployeeRequestsController : APIBaseController
             request.StartDate,
             request.EndDate,
             request.VacationTypeId,
-            request.TotalDays,
+            request.IsHalfDay,
             request.Attachment,
             request.EmergencyContactName,
             request.EmergencyContactPhone,
@@ -676,7 +676,10 @@ public class EmployeeRequestsController : APIBaseController
         public DateTime StartDate { get; init; }
         public DateTime EndDate { get; init; }
         public Guid VacationTypeId { get; init; }
+        /// <summary>Ignored (REQ-05: the server counts the days); still accepted from installed apps.</summary>
         public decimal TotalDays { get; init; }
+        /// <summary>REQ-05: half a day on a single working day.</summary>
+        public bool IsHalfDay { get; init; }
         public IFormFile? Attachment { get; init; }
         public string? EmergencyContactName { get; init; }
         public string? EmergencyContactPhone { get; init; }
