@@ -67,6 +67,7 @@ public class GetMyPayslipDetailsQueryHandler : IRequestHandler<GetMyPayslipDetai
                 BonusAmount = p.BonusAmount,
                 LeaveDeductions = p.LeaveDeductions,
                 UnpaidLeaveDays = p.UnpaidLeaveDays,
+                SuspendedDays = p.SuspendedDays,
                 NetSalary = p.NetSalary,
                 TotalWorkingDays = p.TotalWorkingDays,
                 ActualWorkingDays = p.ActualWorkingDays,

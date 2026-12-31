@@ -50,7 +50,8 @@ public class EndOfServiceController : APIBaseController
         (await _mediator.Send(new SetBranchEndOfServicePolicyCommand(branchId, body.PolicyId))).Match(Ok, Problem);
 }
 
-/// <summary>EMP-17: the final settlement of a leaving employee: preview, draft, approve, pay.</summary>
+/// <summary>EMP-17: the final settlement of a leaving employee: preview, draft, approve, pay.
+/// HR managers and the organization admin only: the settlement shows the salary, which HR staff do not see (D-08).</summary>
 [Route("api/final-settlements")]
 [Authorize]
 public class FinalSettlementsController : APIBaseController
@@ -61,17 +62,17 @@ public class FinalSettlementsController : APIBaseController
 
     /// <summary>The full calculation, not saved.</summary>
     [HttpPost("preview")]
-    [Authorize(Policy = Policies.TenantHr)]
+    [Authorize(Policy = Policies.TenantHrManagers)]
     public async Task<IActionResult> Preview([FromBody] FinalSettlementRequest body) =>
         (await _mediator.Send(new PreviewFinalSettlementCommand(body.EmployeeId, body.LastWorkingDate, body.Reason, body.AssetDeductions, body.Notes))).Match(Ok, Problem);
 
     [HttpPost]
-    [Authorize(Policy = Policies.TenantHr)]
+    [Authorize(Policy = Policies.TenantHrManagers)]
     public async Task<IActionResult> Create([FromBody] FinalSettlementRequest body) =>
         (await _mediator.Send(new CreateFinalSettlementCommand(body.EmployeeId, body.LastWorkingDate, body.Reason, body.AssetDeductions, body.Notes))).Match(Ok, Problem);
 
     [HttpGet]
-    [Authorize(Policy = Policies.TenantHr)]
+    [Authorize(Policy = Policies.TenantHrManagers)]
     public async Task<IActionResult> List([FromQuery] Guid? employeeId = null, [FromQuery] FinalSettlementStatus? status = null) =>
         (await _mediator.Send(new GetFinalSettlementsQuery(employeeId, status))).Match(Ok, Problem);
 
@@ -94,7 +95,7 @@ public class FinalSettlementsController : APIBaseController
             bytes => File(bytes, "application/pdf", $"final-settlement-{id:N}.pdf"), Problem);
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = Policies.TenantHr)]
+    [Authorize(Policy = Policies.TenantHrManagers)]
     public async Task<IActionResult> Delete(Guid id) =>
         (await _mediator.Send(new DeleteFinalSettlementCommand(id))).Match(Ok, Problem);
 

@@ -26,6 +26,8 @@ public class MyPayslipDetailsDto
     // Leave Impact
     public decimal LeaveDeductions { get; set; }
     public int UnpaidLeaveDays { get; set; }
+    // Days the employee was Suspended in the period: unpaid (D-05).
+    public int SuspendedDays { get; set; }
 
     // Final Amount
     public decimal NetSalary { get; set; }

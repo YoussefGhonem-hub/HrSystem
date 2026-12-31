@@ -97,6 +97,12 @@ public sealed class FinalSettlementTests
 
         (await Query(shared, db => db.FinalSettlements.IgnoreQueryFilters().CountAsync(s => s.EmployeeId == org.EmployeeId)))
             .Should().Be(0, "a preview is not saved");
+
+        // D-08: HR staff see no salaries, so they cannot open a settlement either.
+        var staff = await shared.Api.AsAsync(await UserAsync(shared, org, RoleNames.HRSpecialist));
+        (await staff.PostAsJsonAsync("api/final-settlements/preview", Body(org))).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden, "HR staff do not see salaries (D-08)");
+        (await staff.GetAsync("api/final-settlements")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

@@ -137,7 +137,7 @@ public sealed class AuthorizationMatrixTests
         (@"^GET api/final-settlements/(my|\{id:guid\}(/pdf)?)$", Policies.TenantMembers),
         (@"^POST api/final-settlements/\{id:guid\}/(approve|mark-paid)$", Policies.TenantHrManagers),
         (@"^POST api/final-settlements/\{id:guid\}/override$", Policies.OrganizationAdmin),
-        (@" api/final-settlements", Policies.TenantHr),
+        (@" api/final-settlements", Policies.TenantHrManagers),
 
         // MT-03 / PAY-01: tax and social insurance tables are shared by every organization: HR managers read,
         // only the platform admin writes.

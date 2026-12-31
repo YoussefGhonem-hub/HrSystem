@@ -358,9 +358,9 @@ internal static class FinalSettlementRead
             .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
         if (s is null) return null;
 
+        // D-08: HR staff do not see salaries, so only the HR manager and the organization admin read a settlement.
         var isHr = CurrentUser.IsOrganizationAdmin
-            || CurrentUser.Roles?.Contains(RoleNames.HRManager) == true
-            || CurrentUser.Roles?.Contains(RoleNames.HRSpecialist) == true;
+            || CurrentUser.Roles?.Contains(RoleNames.HRManager) == true;
         if (isHr && FinalSettlementService.CanManage(s.Employee.BranchId))
             return s;
         return s.EmployeeId == CurrentUser.EmployeeId && s.Status == FinalSettlementStatus.Paid ? s : null;
