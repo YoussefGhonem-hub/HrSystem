@@ -37,7 +37,7 @@ public class UpdateEmployeePersonalInfoCommandValidator : AbstractValidator<Upda
 
         RuleFor(x => x.NationalId)
             .NotEmpty().WithMessage("National ID is required")
-            .MaximumLength(20).WithMessage("National ID must not exceed 20 characters")
+            .MaximumLength(14).WithMessage("National ID must not exceed 14 characters; put a passport or residence number in PassportNumber") // DATA-15
             .MustAsync(BeUniqueNationalId).WithMessage("National ID already exists");
 
         RuleFor(x => x.Email)

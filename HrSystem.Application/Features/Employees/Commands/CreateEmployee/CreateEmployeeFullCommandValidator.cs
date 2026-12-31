@@ -16,17 +16,14 @@ public class CreateEmployeeFullCommandValidator : AbstractValidator<CreateEmploy
             .NotNull()
             .SetValidator(new CreateEmployeePersonalInfoSectionValidator(context));
 
-        When(x => x.JobInfo is not null, () =>
-        {
-            RuleFor(x => x.JobInfo!)
-                .SetValidator(new CreateEmployeeJobInfoSectionValidator(context));
-        });
+        // EMP-04: the handler needs both sections; a missing one is a 400, not a NullReferenceException (500).
+        RuleFor(x => x.JobInfo)
+            .NotNull().WithMessage("Job information is required")
+            .SetValidator(new CreateEmployeeJobInfoSectionValidator(context)!);
 
-        When(x => x.Payroll is not null, () =>
-        {
-            RuleFor(x => x.Payroll!)
-                .SetValidator(new CreateEmployeePayrollSectionValidator());
-        });
+        RuleFor(x => x.Payroll)
+            .NotNull().WithMessage("Payroll information is required")
+            .SetValidator(new CreateEmployeePayrollSectionValidator()!);
 
         RuleFor(x => x)
             .CustomAsync(async (command, validationContext, cancellationToken) =>
@@ -104,9 +101,10 @@ public class CreateEmployeePersonalInfoSectionValidator : AbstractValidator<Crea
             .NotEmpty().WithMessage("Last name in English is required")
             .MaximumLength(100);
 
+        // DATA-15: the column is nvarchar(14); a passport or residence number goes in PassportNumber.
         RuleFor(x => x.NationalId)
             .NotEmpty()
-            .MaximumLength(20)
+            .MaximumLength(14).WithMessage("National ID must not exceed 14 characters; put a passport or residence number in PassportNumber")
             .MustAsync(BeUniqueNationalId).WithMessage("National ID already exists");
 
         RuleFor(x => x.Email)
