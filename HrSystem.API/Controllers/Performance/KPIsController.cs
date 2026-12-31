@@ -79,7 +79,7 @@ public class KPIsController : APIBaseController
     /// Create a new KPI
     /// </summary>
     [HttpPost]
-    [Authorize(Policy = Policies.HrStaffAndManagers)]
+    [Authorize(Policy = Policies.HrStaff)] // P11: KPI definitions are HR's; managers rate them in reviews
     public async Task<IActionResult> CreateKPI([FromBody] CreateKPICommand command)
     {
         var result = await _mediator.Send(command);
@@ -94,7 +94,7 @@ public class KPIsController : APIBaseController
     /// Update an existing KPI
     /// </summary>
     [HttpPut("{id:guid}")]
-    [Authorize(Policy = Policies.HrStaffAndManagers)]
+    [Authorize(Policy = Policies.HrStaff)] // P11: KPI definitions are HR's; managers rate them in reviews
     public async Task<IActionResult> UpdateKPI(Guid id, [FromBody] UpdateKPICommand command)
     {
         if (id != command.Id)
@@ -114,7 +114,7 @@ public class KPIsController : APIBaseController
     /// Delete a KPI (soft delete)
     /// </summary>
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = Policies.HrStaffAndManagers)]
+    [Authorize(Policy = Policies.HrStaff)] // P11: KPI definitions are HR's; managers rate them in reviews
     public async Task<IActionResult> DeleteKPI(Guid id)
     {
         var command = new DeleteKPICommand(id);

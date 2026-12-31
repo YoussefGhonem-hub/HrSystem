@@ -3486,7 +3486,8 @@ public static class AppDbContextSeed
         {
             var status = new GoalStatus
             {
-                Id = Guid.NewGuid(),
+                // P11: the ids of the seed file, so GoalStatusIds match (older databases keep random ids; code resolves by Code).
+                Id = statusData.Id != Guid.Empty ? statusData.Id : Guid.NewGuid(),
                 Code = statusData.Code,
                 NameAr = statusData.NameAr,
                 NameEn = statusData.NameEn,
@@ -3524,7 +3525,7 @@ public static class AppDbContextSeed
         {
             var priority = new GoalPriority
             {
-                Id = Guid.NewGuid(),
+                Id = priorityData.Id != Guid.Empty ? priorityData.Id : Guid.NewGuid(),
                 Code = priorityData.Code,
                 NameAr = priorityData.NameAr,
                 NameEn = priorityData.NameEn,

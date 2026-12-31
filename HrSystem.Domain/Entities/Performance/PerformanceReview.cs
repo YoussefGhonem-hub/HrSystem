@@ -40,5 +40,4 @@ public class PerformanceReview : BaseAuditableEntity
     public virtual ReviewType ReviewType { get; set; } = null!;
     public virtual ReviewStatus Status { get; set; } = null!;
     public virtual ICollection<KPIEvaluation> KPIEvaluations { get; set; } = new List<KPIEvaluation>();
-    public virtual ICollection<Feedback> Feedbacks { get; set; } = new List<Feedback>();
 }

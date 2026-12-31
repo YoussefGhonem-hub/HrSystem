@@ -1,132 +1,118 @@
 ﻿using HrSystem.Application.Features.Organizations.Common;
 using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
-using HrSystem.Application.Features.Performance.Goals.Commands.CreateGoal;
-using HrSystem.Application.Features.Performance.Goals.Commands.DeleteGoal;
-using HrSystem.Application.Features.Performance.Goals.Commands.UpdateGoal;
-using HrSystem.Application.Features.Performance.Goals.Queries.GetGoalById;
-using HrSystem.Application.Features.Performance.Goals.Queries.GetGoalsList;
+using HrSystem.Application.Features.Performance.Goals;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HrSystem.API.Controllers.Performance;
 
+/// <summary>
+/// P11: goals. Everyone reads the goals in their scope (their own; a manager their team; HR their branch).
+/// Managers and HR set goals for others, never for themselves; the employee updates progress and milestones.
+/// </summary>
 [Route("api/[controller]")]
 [Authorize]
 [RequiresModule(PlanModule.Performance)] // ORG-06
-public class GoalsController : APIBaseController
+public class GoalsController(ISender mediator) : APIBaseController
 {
-    private readonly ISender _mediator;
-
-    public GoalsController(ISender mediator)
-    {
-        _mediator = mediator;
-    }
-
-    /// <summary>
-    /// Get a paginated list of goals with filters and sorting
-    /// </summary>
     [HttpGet]
     [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetGoals(
         [FromQuery] Guid? employeeId = null,
-        [FromQuery] string? status = null,
-        [FromQuery] string? priority = null,
-        [FromQuery] DateTime? startDateFrom = null,
-        [FromQuery] DateTime? startDateTo = null,
-        [FromQuery] DateTime? targetDateFrom = null,
-        [FromQuery] DateTime? targetDateTo = null,
+        [FromQuery] bool mine = false,
+        [FromQuery] Guid? statusId = null,
+        [FromQuery] Guid? priorityId = null,
+        [FromQuery] string? searchTerm = null,
         [FromQuery] string? sortBy = null,
         [FromQuery] bool isDescending = false,
         [FromQuery] int pageNumber = 1,
-        [FromQuery] int pageSize = 10)
+        [FromQuery] int pageSize = 20)
     {
-        var query = new GetGoalsListQuery(
-            employeeId,
-            status,
-            priority,
-            startDateFrom,
-            startDateTo,
-            targetDateFrom,
-            targetDateTo,
-            sortBy,
-            isDescending,
-            pageNumber,
-            pageSize);
-
-        var result = await _mediator.Send(query);
-
-        return result.Match(
-            response => Ok(response),
-            errors => Problem(errors)
-        );
+        var result = await mediator.Send(new GetGoalsQuery(employeeId, mine, statusId, priorityId, searchTerm, sortBy, isDescending, pageNumber, pageSize));
+        return result.Match(Ok, Problem);
     }
 
-    /// <summary>
-    /// Get goal by ID
-    /// </summary>
     [HttpGet("{id:guid}")]
     [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> GetGoalById(Guid id)
     {
-        var query = new GetGoalByIdQuery(id);
-        var result = await _mediator.Send(query);
-
-        return result.Match(
-            response => Ok(response),
-            errors => Problem(errors)
-        );
+        var result = await mediator.Send(new GetGoalQuery(id));
+        return result.Match(Ok, Problem);
     }
 
-    /// <summary>
-    /// Create a new goal
-    /// </summary>
     [HttpPost]
     [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> CreateGoal([FromBody] CreateGoalCommand command)
     {
-        var result = await _mediator.Send(command);
-
+        var result = await mediator.Send(command);
         return result.Match(
             response => CreatedAtAction(nameof(GetGoalById), new { id = response.Data!.Id }, response),
-            errors => Problem(errors)
-        );
+            Problem);
     }
 
-    /// <summary>
-    /// Update an existing goal
-    /// </summary>
     [HttpPut("{id:guid}")]
     [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> UpdateGoal(Guid id, [FromBody] UpdateGoalCommand command)
     {
-        if (id != command.Id)
-        {
-            return BadRequest("ID mismatch");
-        }
-
-        var result = await _mediator.Send(command);
-
-        return result.Match(
-            response => Ok(response),
-            errors => Problem(errors)
-        );
+        var result = await mediator.Send(command with { Id = id });
+        return result.Match(Ok, Problem);
     }
 
-    /// <summary>
-    /// Delete a goal (soft delete)
-    /// </summary>
+    /// <summary>Progress (0–100) and completion notes: the employee on their own goal, or a manager.</summary>
+    [HttpPatch("{id:guid}/progress")]
+    [Authorize(Policy = Policies.AnyUser)]
+    public async Task<IActionResult> UpdateProgress(Guid id, [FromBody] GoalProgressBody body)
+    {
+        var result = await mediator.Send(new UpdateGoalProgressCommand(id, body.Progress, body.CompletionNotes));
+        return result.Match(Ok, Problem);
+    }
+
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = Policies.HrStaffAndManagers)]
     public async Task<IActionResult> DeleteGoal(Guid id)
     {
-        var command = new DeleteGoalCommand(id);
-        var result = await _mediator.Send(command);
-
-        return result.Match(
-            response => Ok(response),
-            errors => Problem(errors)
-        );
+        var result = await mediator.Send(new DeleteGoalCommand(id));
+        return result.Match(Ok, Problem);
     }
+
+    // ── Milestones ───────────────────────────────────────
+
+    [HttpPost("{id:guid}/milestones")]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
+    public async Task<IActionResult> AddMilestone(Guid id, [FromBody] GoalMilestoneBody body)
+    {
+        var result = await mediator.Send(new SaveGoalMilestoneCommand(id, null, body.TitleAr, body.TitleEn, body.DueDate, body.Notes));
+        return result.Match(Ok, Problem);
+    }
+
+    [HttpPut("{id:guid}/milestones/{milestoneId:guid}")]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
+    public async Task<IActionResult> UpdateMilestone(Guid id, Guid milestoneId, [FromBody] GoalMilestoneBody body)
+    {
+        var result = await mediator.Send(new SaveGoalMilestoneCommand(id, milestoneId, body.TitleAr, body.TitleEn, body.DueDate, body.Notes));
+        return result.Match(Ok, Problem);
+    }
+
+    /// <summary>Ticks a milestone off (or back on): the employee on their own goal, or a manager.</summary>
+    [HttpPatch("{id:guid}/milestones/{milestoneId:guid}/completion")]
+    [Authorize(Policy = Policies.AnyUser)]
+    public async Task<IActionResult> SetMilestoneCompletion(Guid id, Guid milestoneId, [FromBody] MilestoneCompletionBody body)
+    {
+        var result = await mediator.Send(new SetGoalMilestoneDoneCommand(id, milestoneId, body.IsCompleted));
+        return result.Match(Ok, Problem);
+    }
+
+    [HttpDelete("{id:guid}/milestones/{milestoneId:guid}")]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
+    public async Task<IActionResult> DeleteMilestone(Guid id, Guid milestoneId)
+    {
+        var result = await mediator.Send(new DeleteGoalMilestoneCommand(id, milestoneId));
+        return result.Match(Ok, Problem);
+    }
+
+    public sealed record GoalProgressBody(int Progress, string? CompletionNotes);
+    public sealed record GoalMilestoneBody(string TitleAr, string TitleEn, DateTime DueDate, string? Notes);
+    public sealed record MilestoneCompletionBody(bool IsCompleted);
 }

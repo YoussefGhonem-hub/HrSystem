@@ -95,9 +95,13 @@ public sealed class AuthorizationMatrixTests
         (@"^DELETE api/Employees/", Policies.HrManagers),
         (@" api/Employees", Policies.HrStaff), // create, update, documents, assets, job info, leave balances
 
-        // Goals and KPIs: read by everyone (own goals), written by HR and managers.
-        (@"^GET api/(Goals|KPIs)", Policies.AnyUser),
-        (@" api/(Goals|KPIs)", Policies.HrStaffAndManagers),
+        // P11: goals, reviews and KPIs are read by everyone (their own, in scope); the employee reports progress on their own
+        // goals and acknowledges their own review; HR and managers set goals and write reviews; only HR defines KPIs.
+        (@"^GET api/(Goals|KPIs|PerformanceReviews)", Policies.AnyUser),
+        (@"^PATCH api/Goals/\{id:guid\}/(progress|milestones/\{milestoneId:guid\}/completion)$", Policies.AnyUser),
+        (@"^POST api/PerformanceReviews/\{id:guid\}/acknowledge$", Policies.AnyUser),
+        (@" api/KPIs", Policies.HrStaff),
+        (@" api/(Goals|PerformanceReviews)", Policies.HrStaffAndManagers),
 
         // Leave balances: read S / D / B, report D, write HR (not self).
         (@"^GET api/LeaveBalances/report$", Policies.HrStaffAndManagers),

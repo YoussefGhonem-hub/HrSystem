@@ -4446,70 +4446,6 @@ namespace HrSystem.Infrustructure.Migrations
                     b.ToTable("TaxYearSettings", "Payroll");
                 });
 
-            modelBuilder.Entity("HrSystem.Domain.Entities.Performance.Feedback", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("BranchId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Comments")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedDate")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("DeletedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset?>("DeletedDate")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("FeedbackType")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<bool>("IsAnonymous")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("bit");
-
-                    b.Property<Guid?>("ModifiedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset?>("ModifiedDate")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid>("PerformanceReviewId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ProvidedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("Rating")
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("IsDeleted");
-
-                    b.HasIndex("PerformanceReviewId");
-
-                    b.HasIndex("ProvidedBy");
-
-                    b.ToTable("Feedbacks", "Performance");
-                });
-
             modelBuilder.Entity("HrSystem.Domain.Entities.Performance.Goal", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7770,25 +7706,6 @@ namespace HrSystem.Infrustructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("HrSystem.Domain.Entities.Performance.Feedback", b =>
-                {
-                    b.HasOne("HrSystem.Domain.Entities.Performance.PerformanceReview", "PerformanceReview")
-                        .WithMany("Feedbacks")
-                        .HasForeignKey("PerformanceReviewId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("HrSystem.Domain.Entities.Employee.Employee", "Provider")
-                        .WithMany()
-                        .HasForeignKey("ProvidedBy")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("PerformanceReview");
-
-                    b.Navigation("Provider");
-                });
-
             modelBuilder.Entity("HrSystem.Domain.Entities.Performance.Goal", b =>
                 {
                     b.HasOne("HrSystem.Domain.Entities.Employee.Employee", "Employee")
@@ -8400,8 +8317,6 @@ namespace HrSystem.Infrustructure.Migrations
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Performance.PerformanceReview", b =>
                 {
-                    b.Navigation("Feedbacks");
-
                     b.Navigation("KPIEvaluations");
                 });
 

@@ -1,5 +1,6 @@
 using ErrorOr;
 using HrSystem.Application.Common.Extensions;
+using HrSystem.Application.Common.Security;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
@@ -7,7 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrSystem.Application.Features.Lookups.Queries.GetEmployeesLookup;
 
-public record GetEmployeesLookupQuery() : IRequest<ErrorOr<GenericResponse<List<EmployeeLookupDto>>>>;
+/// <summary>
+/// The employees the caller may act on (P11): the branch scope and <see cref="EmployeeScope"/> as for every employee read,
+/// so an HR user sees their branch and a department manager their team. <paramref name="BranchId"/> narrows it further.
+/// </summary>
+public record GetEmployeesLookupQuery(Guid? BranchId = null) : IRequest<ErrorOr<GenericResponse<List<EmployeeLookupDto>>>>;
 
 public class GetEmployeesLookupQueryHandler : IRequestHandler<GetEmployeesLookupQuery, ErrorOr<GenericResponse<List<EmployeeLookupDto>>>>
 {
@@ -20,7 +25,11 @@ public class GetEmployeesLookupQueryHandler : IRequestHandler<GetEmployeesLookup
 
     public async Task<ErrorOr<GenericResponse<List<EmployeeLookupDto>>>> Handle(GetEmployeesLookupQuery request, CancellationToken cancellationToken)
     {
-        var employees = await _context.Employees
+        var scoped = await EmployeeScope.ApplyAsync(_context.Employees.ApplyBranchScope(), _context, cancellationToken);
+        if (request.BranchId.HasValue)
+            scoped = scoped.Where(e => e.BranchId == request.BranchId);
+
+        var employees = await scoped
             .WhereNotDeleted()
             .OrderBy(e => e.FirstNameEn)
             .ThenBy(e => e.LastNameEn)
