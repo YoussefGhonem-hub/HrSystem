@@ -95,7 +95,6 @@ public sealed class RequestScopeTests
         {
             var client = await shared.Api.AsAsync(caller);
             (await client.GetAsync($"api/EmployeeRequests/{requestId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-            (await client.GetAsync($"api/EmployeeRequests/feedback/{requestId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         }
 
         foreach (var caller in new[] { owner, dm, shared.World.A.User(RoleNames.HRSpecialist) })
@@ -116,7 +115,7 @@ public sealed class RequestScopeTests
         var requestId = await SeedFeedbackAsync(shared, owner.EmployeeId!.Value, anonymous: true);
         var hr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
 
-        foreach (var path in new[] { $"api/EmployeeRequests/{requestId}", $"api/EmployeeRequests/feedback/{requestId}" })
+        foreach (var path in new[] { $"api/EmployeeRequests/{requestId}" })
         {
             var data = await DataAsync(await hr.GetAsync(path));
             data.GetProperty("employeeName").GetString().Should().Be("Anonymous", path);

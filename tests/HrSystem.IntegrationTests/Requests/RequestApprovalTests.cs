@@ -39,6 +39,24 @@ public sealed class RequestApprovalTests
     }
 
     [Fact]
+    public async Task Per_Type_List_Endpoints_Are_Gone()
+    {
+        // DEAD-12: lists come from GET overview (HR / managers), me (own) and employee/{id}.
+        var shared = await _sql.WorldAsync();
+        var hr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
+        var id = Guid.NewGuid();
+
+        foreach (var kind in new[] { "vacation", "permission", "training", "miscellaneous", "personal", "feedback", "overtime" })
+        foreach (var path in new[] { "list", id.ToString(), "hr/summary", "hr/requests", "manager/overview", "my-requests" })
+        {
+            var response = await hr.GetAsync($"api/EmployeeRequests/{kind}/{path}");
+            response.StatusCode.Should().BeOneOf([HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed], $"{kind}/{path} was removed");
+        }
+
+        (await hr.GetAsync("api/EmployeeRequests/overview")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Vacation_Goes_Through_Manager_Then_HR_On_The_Single_Endpoint()
     {
         var shared = await _sql.WorldAsync();
