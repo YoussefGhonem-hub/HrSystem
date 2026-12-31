@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HrSystem.Application.Features.EmployeeRequests.Common;
 
 /// <summary>What an employee's submission of one request type must follow, once the organization and branch allow it.</summary>
-internal sealed record RequestSubmission(
+public sealed record RequestSubmission(
     RequestType RequestType,
     BranchRequestSetting BranchSetting,
     bool RequiresManagerApproval,
@@ -49,7 +49,7 @@ internal static class RequestSubmissionPolicy
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.BranchId == branchId && s.RequestTypeId == requestType.Id, cancellationToken);
 
-        if (branchSetting == null || !branchSetting.AllowEmployeesToSubmit)
+        if (branchSetting == null || !branchSetting.IsVisibleToEmployees || !branchSetting.AllowEmployeesToSubmit)
             return Error.Forbidden(description: $"{label} requests are not allowed for this branch.");
 
         return new RequestSubmission(

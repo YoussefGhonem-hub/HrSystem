@@ -2,13 +2,11 @@ using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Common;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Entities.Requests;
-using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Storage.AWS3.Services;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.CreatePersonalRequest;
 
@@ -28,103 +26,29 @@ public record CreatePersonalRequestCommand(
     Guid? BranchId
 ) : IRequest<ErrorOr<GenericResponse<EmployeeRequestDto>>>;
 
-public class CreatePersonalRequestCommandHandler
+public class CreatePersonalRequestCommandHandler(ApplicationDbContext context, RequestSubmitter submitter)
     : IRequestHandler<CreatePersonalRequestCommand, ErrorOr<GenericResponse<EmployeeRequestDto>>>
 {
-    private static readonly EmployeeRequestStatus[] OpenStatuses =
-    {
-        EmployeeRequestStatus.Draft,
-        EmployeeRequestStatus.Pending,
-        EmployeeRequestStatus.ManagerApproved
-    };
-
-    private readonly ApplicationDbContext _context;
-    private readonly IStorageService _storageService;
-
-    public CreatePersonalRequestCommandHandler(ApplicationDbContext context, IStorageService storageService)
-    {
-        _context = context;
-        _storageService = storageService;
-    }
-
     public async Task<ErrorOr<GenericResponse<EmployeeRequestDto>>> Handle(
         CreatePersonalRequestCommand request,
         CancellationToken cancellationToken)
     {
-        var employee = await _context.Employees
-            .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.Id == request.EmployeeId, cancellationToken);
+        var start = await submitter.StartAsync(request.EmployeeId, "Personal", "Personal", cancellationToken);
+        if (start.IsError)
+            return start.Errors;
+        var draft = start.Value;
 
-        if (employee == null)
-            return Error.NotFound(description: "Employee not found.");
+        var personalType = await context.PersonalTypes.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == request.PersonalTypeId, cancellationToken);
+        if (!RequestSubmitter.IsUsable(personalType, "personal", out var typeError))
+            return typeError;
 
-        // D-02: the organization's setting for this request type, then the branch's.
-        var submission = await RequestSubmissionPolicy.ResolveAsync(_context, "Personal", "Personal", employee, cancellationToken);
-        if (submission.IsError)
-            return submission.Errors;
+        var created = await submitter.CreateAsync(draft, personalType,
+            new RequestFields(request.Title, request.Description, request.StartDate, request.EndDate, request.Attachment), cancellationToken);
+        if (created.IsError)
+            return created.Errors;
 
-        var requestType = submission.Value.RequestType;
-        var branchSetting = submission.Value.BranchSetting;
-        var branchId = employee.BranchId;
-
-        if (branchSetting.MaxOpenRequests.HasValue)
-        {
-            var openCount = await _context.EmployeeRequests
-                .CountAsync(r => r.EmployeeId == request.EmployeeId
-                                 && r.RequestTypeId == requestType.Id
-                                 && OpenStatuses.Contains(r.Status), cancellationToken);
-
-            if (openCount >= branchSetting.MaxOpenRequests.Value)
-                return Error.Validation(description: "Maximum open personal requests reached.");
-        }
-
-        var personalType = await _context.PersonalTypes
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == request.PersonalTypeId && t.IsActive, cancellationToken);
-
-        if (personalType == null)
-            return Error.Validation(description: "Invalid personal type.");
-
-        if (!personalType.IsActive)
-            return Error.Validation("RequestSubType.Inactive", "This personal type is no longer available.");
-
-        if (RequestSubmissionPolicy.NeedsAttachment(submission.Value, personalType) && (request.Attachment == null || request.Attachment.Length == 0))
-            return Error.Validation(description: "An attachment is required.");
-
-        var requiresManagerApproval = RequestSubmissionPolicy.NeedsManager(submission.Value, personalType);
-
-        var initialStatus = await EmployeeRequestWorkflowHelper.ResolveInitialStatusAsync(
-            _context,
-            employee.DirectManagerId,
-            requiresManagerApproval,
-            cancellationToken);
-
-        // Upload attachment to S3 if provided
-        string? attachmentUrl = null;
-        if (request.Attachment != null && request.Attachment.Length > 0)
-        {
-            var stored = await _storageService.Upload(request.Attachment, cancellationToken);
-            if (string.IsNullOrWhiteSpace(stored.Key))
-                return Error.Failure(description: "File upload failed.");
-            attachmentUrl = await _storageService.DownloadFileUrl(stored.Key, cancellationToken);
-        }
-
-        var employeeRequest = new EmployeeRequest
-        {
-            RequestTypeId = requestType.Id,
-            Status = initialStatus,
-            RequiresManagerApproval = requiresManagerApproval,
-            EmployeeId = request.EmployeeId,
-            Title = request.Title.Trim(),
-            Description = request.Description?.Trim(),
-            StartDate = request.StartDate,
-            EndDate = request.EndDate,
-            AttachmentUrl = attachmentUrl,
-            BranchId = branchId,
-            TenantId = employee.TenantId,
-            RequestedDate = DateTime.UtcNow
-        };
-
+        var employeeRequest = created.Value;
         var detail = new PersonalRequestDetail
         {
             PersonalTypeId = request.PersonalTypeId,
@@ -136,25 +60,10 @@ public class CreatePersonalRequestCommandHandler
         };
 
         employeeRequest.PersonalDetail = detail;
+        await submitter.SaveAsync(employeeRequest, cancellationToken);
 
-        await _context.EmployeeRequests.AddAsync(employeeRequest, cancellationToken);
-        await _context.SaveChangesAsync(cancellationToken);
-
-        var dto = new EmployeeRequestDto
+        var dto = RequestSubmitter.Response(draft, employeeRequest) with
         {
-            Id = employeeRequest.Id,
-            RequestTypeId = requestType.Id,
-            RequestTypeName = requestType.Code,
-            Status = employeeRequest.Status,
-            EmployeeId = employeeRequest.EmployeeId,
-            EmployeeName = $"{employee.FirstNameEn} {employee.LastNameEn}",
-            BranchId = branchId,
-            Title = employeeRequest.Title,
-            Description = employeeRequest.Description,
-            RequestedDate = employeeRequest.RequestedDate,
-            StartDate = employeeRequest.StartDate,
-            EndDate = employeeRequest.EndDate,
-            AttachmentUrl = employeeRequest.AttachmentUrl,
             PersonalDetail = new PersonalDetailDto
             {
                 PersonalTypeId = detail.PersonalTypeId,
@@ -164,7 +73,6 @@ public class CreatePersonalRequestCommandHandler
                 RequiresConfidentiality = detail.RequiresConfidentiality
             }
         };
-
         return GenericResponse<EmployeeRequestDto>.SuccessResult(dto, "Personal request submitted successfully.");
     }
 }

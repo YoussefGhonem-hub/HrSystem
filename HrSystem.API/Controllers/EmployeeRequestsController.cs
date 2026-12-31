@@ -2,7 +2,7 @@ using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Application.Features.EmployeeRequests.Commands.ApproveRequest;
-using HrSystem.Application.Features.EmployeeRequests.Commands.CreateEmployeeRequest;
+using HrSystem.Application.Features.EmployeeRequests.Commands.CreateAttendanceCorrectionRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreatePermissionRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateTrainingRequest;
 using HrSystem.Application.Features.EmployeeRequests.Commands.CreateVacationRequest;
@@ -252,42 +252,6 @@ public class EmployeeRequestsController : APIBaseController
     }
 
     /// <summary>
-    /// Submits a new self-service request on behalf of the logged-in employee (or the provided employee Id for admins).
-    /// </summary>
-    [HttpPost]
-    [Authorize(Policy = Policies.TenantMembers)]
-    public async Task<IActionResult> SubmitRequest([FromForm] SubmitEmployeeRequestDto request)
-    {
-        if (RefuseOnBehalf(request.EmployeeId) is { } refusal)
-            return refusal;
-        var employeeId = CurrentUser.EmployeeId;
-        if (!employeeId.HasValue)
-        {
-            return BadRequest("Employee context is required to submit a request.");
-        }
-
-        Guid? branchId = null; // SEC-12: the handler uses the employee's own branch.
-        var command = new CreateEmployeeRequestCommand(
-            request.RequestTypeCode,
-            request.Title,
-            request.Description,
-            request.StartDate,
-            request.EndDate,
-            request.Attachment,
-            employeeId.Value,
-            branchId,
-            null, // VacationDetail
-            null, // TrainingDetail
-            null, // MiscellaneousDetail
-            null, // PersonalDetail
-            null  // FeedbackDetail
-        );
-
-        var result = await _mediator.Send(command);
-        return result.Match(response => Ok(response), Problem);
-    }
-
-    /// <summary>
     /// Updates the request settings for a branch. Restricted to SuperAdmin.
     /// </summary>
     [HttpPut("branches/{branchId:guid}/settings")]
@@ -420,46 +384,15 @@ public class EmployeeRequestsController : APIBaseController
         if (!request.CorrectedTime.HasValue)
             return BadRequest("CorrectedTime is required.");
 
-        var title = string.IsNullOrWhiteSpace(request.Title)
-            ? "Attendance Correction Request"
-            : request.Title.Trim();
-
-        var dateText = request.AttendanceDate.ToString("yyyy-MM-dd");
-        var timeText = request.CorrectedTime.Value.ToString(@"hh\:mm");
-        var descriptionParts = new List<string>
-        {
-            $"AttendanceCorrectionTypeId: {request.AttendanceCorrectionTypeId}",
-            $"AttendanceDate: {dateText}",
-            $"CorrectedTime: {timeText}"
-        };
-
-        if (!string.IsNullOrWhiteSpace(request.Reason))
-            descriptionParts.Add($"Reason: {request.Reason.Trim()}");
-
-        if (!string.IsNullOrWhiteSpace(request.Description))
-            descriptionParts.Add($"Notes: {request.Description.Trim()}");
-
-        var command = new CreateEmployeeRequestCommand(
-            "AttendanceCorrection",
-            title,
-            string.Join(Environment.NewLine, descriptionParts),
-            request.AttendanceDate.Date,
-            request.AttendanceDate.Date,
-            request.Attachment,
+        var result = await _mediator.Send(new CreateAttendanceCorrectionRequestCommand(
             employeeId.Value,
-            null /* SEC-12: branch comes from the employee */,
-            null,
-            null,
-            null,
-            null,
-            null,
-            new CreateAttendanceCorrectionDetailModel(
-                request.AttendanceCorrectionTypeId,
-                request.AttendanceDate,
-                request.CorrectedTime.Value,
-                request.Reason));
-
-        var result = await _mediator.Send(command);
+            request.Title,
+            request.Description,
+            request.Reason,
+            request.AttendanceCorrectionTypeId,
+            request.AttendanceDate,
+            request.CorrectedTime.Value,
+            request.Attachment));
         return result.Match(Ok, Problem);
     }
 
@@ -715,17 +648,6 @@ public class EmployeeRequestsController : APIBaseController
         public DateTime? LoanStartDate { get; init; }
     }
 
-    public record SubmitEmployeeRequestDto
-    {
-        public string RequestTypeCode { get; init; } = string.Empty;
-        public string Title { get; init; } = string.Empty;
-        public string? Description { get; init; }
-        public DateTime? StartDate { get; init; }
-        public DateTime? EndDate { get; init; }
-        public IFormFile? Attachment { get; init; }
-        public Guid? EmployeeId { get; init; }
-        public Guid? BranchId { get; init; }
-    }
 
     public record SubmitVacationRequestDto
     {

@@ -8,7 +8,6 @@ using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Storage.AWS3.Services;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.CreatePermissionRequest;
 
@@ -31,79 +30,22 @@ public record CreatePermissionRequestCommand(
     Guid? BranchId
 ) : IRequest<ErrorOr<GenericResponse<EmployeeRequestDto>>>;
 
-public class CreatePermissionRequestCommandHandler
+public class CreatePermissionRequestCommandHandler(ApplicationDbContext context, RequestSubmitter submitter)
     : IRequestHandler<CreatePermissionRequestCommand, ErrorOr<GenericResponse<EmployeeRequestDto>>>
 {
-    private static readonly EmployeeRequestStatus[] OpenStatuses =
-    {
-        EmployeeRequestStatus.Draft,
-        EmployeeRequestStatus.Pending,
-        EmployeeRequestStatus.ManagerApproved
-    };
-
-    private readonly ApplicationDbContext _context;
-    private readonly IStorageService _storageService;
-
-    public CreatePermissionRequestCommandHandler(ApplicationDbContext context, IStorageService storageService)
-    {
-        _context = context;
-        _storageService = storageService;
-    }
-
     public async Task<ErrorOr<GenericResponse<EmployeeRequestDto>>> Handle(
         CreatePermissionRequestCommand request,
         CancellationToken cancellationToken)
     {
-        // Validate employee exists
-        var employee = await _context.Employees
-            .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.Id == request.EmployeeId, cancellationToken);
+        var start = await submitter.StartAsync(request.EmployeeId, "Permission", "Permission", cancellationToken);
+        if (start.IsError)
+            return start.Errors;
+        var draft = start.Value;
 
-        if (employee == null)
-            return Error.NotFound(description: "Employee not found.");
-
-        // D-02: the organization's setting for this request type, then the branch's.
-        var submission = await RequestSubmissionPolicy.ResolveAsync(_context, "Permission", "Permission", employee, cancellationToken);
-        if (submission.IsError)
-            return submission.Errors;
-
-        var requestType = submission.Value.RequestType;
-        var branchSetting = submission.Value.BranchSetting;
-        var branchId = employee.BranchId;
-
-        // Check max open requests
-        if (branchSetting.MaxOpenRequests.HasValue)
-        {
-            var openCount = await _context.EmployeeRequests
-                .CountAsync(r => r.EmployeeId == request.EmployeeId
-                                 && r.RequestTypeId == requestType.Id
-                                 && OpenStatuses.Contains(r.Status), cancellationToken);
-
-            if (openCount >= branchSetting.MaxOpenRequests.Value)
-                return Error.Validation(description: "Maximum open permission requests reached.");
-        }
-
-        // Validate permission type
-        var permissionType = await _context.PermissionTypes
-            .AsNoTracking()
-            .FirstOrDefaultAsync(pt => pt.Id == request.PermissionTypeId && pt.IsActive, cancellationToken);
-
-        if (permissionType == null)
-            return Error.Validation(description: "Invalid permission type.");
-
-        if (!permissionType.IsActive)
-            return Error.Validation("RequestSubType.Inactive", "This permission type is no longer available.");
-
-        if (RequestSubmissionPolicy.NeedsAttachment(submission.Value, permissionType) && (request.Attachment == null || request.Attachment.Length == 0))
-            return Error.Validation(description: "An attachment is required.");
-
-        var requiresManagerApproval = RequestSubmissionPolicy.NeedsManager(submission.Value, permissionType);
-
-        var initialStatus = await EmployeeRequestWorkflowHelper.ResolveInitialStatusAsync(
-            _context,
-            employee.DirectManagerId,
-            requiresManagerApproval,
-            cancellationToken);
+        var permissionType = await context.PermissionTypes.AsNoTracking()
+            .FirstOrDefaultAsync(pt => pt.Id == request.PermissionTypeId, cancellationToken);
+        if (!RequestSubmitter.IsUsable(permissionType, "permission", out var typeError))
+            return typeError;
 
         // Prepare date range for current month
         var currentMonth = request.PermissionDate.Month;
@@ -112,7 +54,7 @@ public class CreatePermissionRequestCommandHandler
         var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
 
         // FIRST: Check global permission hours limit (all types combined)
-        var globalLimit = await _context.EmployeeGlobalPermissionLimits
+        var globalLimit = await context.EmployeeGlobalPermissionLimits
             .AsNoTracking()
             .Where(gl => gl.EmployeeId == request.EmployeeId)
             .Select(gl => gl.TotalMonthlyHours)
@@ -121,7 +63,7 @@ public class CreatePermissionRequestCommandHandler
         if (globalLimit.HasValue)
         {
             // Calculate total hours used across ALL permission types this month
-            var totalUsedHoursAllTypes = await _context.PermissionRequestDetails
+            var totalUsedHoursAllTypes = await context.PermissionRequestDetails
                 .AsNoTracking()
                 .Where(pd => pd.EmployeeRequest.EmployeeId == request.EmployeeId
                             && pd.PermissionDate >= startOfMonth
@@ -144,7 +86,7 @@ public class CreatePermissionRequestCommandHandler
 
         // SECOND: Validate per-type monthly hours limit (if global check passed)
         // Get employee-specific limit or fall back to permission type default
-        var employeeLimit = await _context.EmployeePermissionLimits
+        var employeeLimit = await context.EmployeePermissionLimits
             .AsNoTracking()
             .Where(epl => epl.EmployeeId == request.EmployeeId 
                        && epl.PermissionTypeId == request.PermissionTypeId)
@@ -155,7 +97,7 @@ public class CreatePermissionRequestCommandHandler
 
         if (maxHoursPerMonth.HasValue)
         {
-            var currentMonthHours = await _context.PermissionRequestDetails
+            var currentMonthHours = await context.PermissionRequestDetails
                 .AsNoTracking()
                 .Where(pd => pd.PermissionTypeId == request.PermissionTypeId
                             && pd.EmployeeRequest.EmployeeId == request.EmployeeId
@@ -177,35 +119,17 @@ public class CreatePermissionRequestCommandHandler
             }
         }
 
-        // Upload attachment to S3 if provided
-        string? attachmentUrl = null;
-        if (request.Attachment != null && request.Attachment.Length > 0)
-        {
-            var stored = await _storageService.Upload(request.Attachment, cancellationToken);
-            if (string.IsNullOrWhiteSpace(stored.Key))
-                return Error.Failure(description: "File upload failed.");
-            attachmentUrl = await _storageService.DownloadFileUrl(stored.Key, cancellationToken);
-        }
+        var created = await submitter.CreateAsync(draft, permissionType, new RequestFields(
+            request.Title,
+            request.Description,
+            request.PermissionDate.Date.Add(request.FromTime ?? TimeSpan.Zero),
+            request.PermissionDate.Date.Add(request.ToTime ?? TimeSpan.FromHours((double)request.TotalHours)),
+            request.Attachment), cancellationToken);
+        if (created.IsError)
+            return created.Errors;
 
-        // Create EmployeeRequest
-        var employeeRequest = new EmployeeRequest
-        {
-            RequestTypeId = requestType.Id,
-            Status = initialStatus,
-            RequiresManagerApproval = requiresManagerApproval,
-            EmployeeId = request.EmployeeId,
-            Title = request.Title.Trim(),
-            Description = request.Description?.Trim(),
-            StartDate = request.PermissionDate.Date.Add(request.FromTime ?? TimeSpan.Zero),
-            EndDate = request.PermissionDate.Date.Add(request.ToTime ?? TimeSpan.FromHours((double)request.TotalHours)),
-            AttachmentUrl = attachmentUrl,
-            BranchId = branchId,
-            TenantId = employee.TenantId,
-            RequestedDate = DateTime.UtcNow
-        };
-
-        // Create PermissionDetail
-        var permissionDetail = new PermissionRequestDetail
+        var employeeRequest = created.Value;
+        var detail = new PermissionRequestDetail
         {
             PermissionTypeId = request.PermissionTypeId,
             PermissionDate = request.PermissionDate.Date,
@@ -213,43 +137,25 @@ public class CreatePermissionRequestCommandHandler
             ToTime = request.ToTime,
             TotalHours = request.TotalHours,
             Reason = request.Reason.Trim(),
-            ManagerId = employee.DirectManagerId,
+            ManagerId = draft.Employee.DirectManagerId,
         };
+        employeeRequest.PermissionDetail = detail;
+        await submitter.SaveAsync(employeeRequest, cancellationToken);
 
-        employeeRequest.PermissionDetail = permissionDetail;
-
-        await _context.EmployeeRequests.AddAsync(employeeRequest, cancellationToken);
-        await _context.SaveChangesAsync(cancellationToken);
-
-        // Build response DTO
-        var dto = new EmployeeRequestDto
+        var dto = RequestSubmitter.Response(draft, employeeRequest) with
         {
-            Id = employeeRequest.Id,
-            RequestTypeId = requestType.Id,
-            RequestTypeName = requestType.Code,
-            Status = employeeRequest.Status,
-            EmployeeId = employeeRequest.EmployeeId,
-            EmployeeName = $"{employee.FirstNameEn} {employee.LastNameEn}",
-            BranchId = branchId,
-            Title = employeeRequest.Title,
-            Description = employeeRequest.Description,
-            RequestedDate = employeeRequest.RequestedDate,
-            StartDate = employeeRequest.StartDate,
-            EndDate = employeeRequest.EndDate,
-            AttachmentUrl = employeeRequest.AttachmentUrl,
             PermissionDetail = new PermissionDetailDto
             {
-                PermissionTypeId = permissionDetail.PermissionTypeId,
+                PermissionTypeId = detail.PermissionTypeId,
                 PermissionTypeName = permissionType.NameEn,
-                PermissionDate = permissionDetail.PermissionDate,
-                FromTime = permissionDetail.FromTime,
-                ToTime = permissionDetail.ToTime,
-                TotalHours = permissionDetail.TotalHours,
-                Reason = permissionDetail.Reason,
-                ManagerId = permissionDetail.ManagerId,
+                PermissionDate = detail.PermissionDate,
+                FromTime = detail.FromTime,
+                ToTime = detail.ToTime,
+                TotalHours = detail.TotalHours,
+                Reason = detail.Reason,
+                ManagerId = detail.ManagerId,
             }
         };
-
         return GenericResponse<EmployeeRequestDto>.SuccessResult(dto, "Permission request created successfully.");
     }
 }

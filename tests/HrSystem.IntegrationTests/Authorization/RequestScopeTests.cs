@@ -32,7 +32,7 @@ public sealed class RequestScopeTests
         var coworker = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
         var client = await shared.Api.AsAsync(me);
 
-        foreach (var path in new[] { "api/EmployeeRequests", "api/EmployeeRequests/vacation", "api/EmployeeRequests/feedback" })
+        foreach (var path in new[] { "api/EmployeeRequests/vacation", "api/EmployeeRequests/feedback" })
         {
             using var form = new MultipartFormDataContent
             {

@@ -2,13 +2,11 @@ using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Common;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
 using HrSystem.Domain.Entities.Requests;
-using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Storage.AWS3.Services;
 
 namespace HrSystem.Application.Features.EmployeeRequests.Commands.CreateVacationRequest;
 
@@ -26,162 +24,67 @@ public record CreateVacationRequestCommand(
     Guid? BranchId
 ) : IRequest<ErrorOr<GenericResponse<EmployeeRequestDto>>>;
 
-public class CreateVacationRequestCommandHandler
+public class CreateVacationRequestCommandHandler(ApplicationDbContext context, RequestSubmitter submitter)
     : IRequestHandler<CreateVacationRequestCommand, ErrorOr<GenericResponse<EmployeeRequestDto>>>
 {
-    private static readonly EmployeeRequestStatus[] OpenStatuses =
-    {
-        EmployeeRequestStatus.Draft,
-        EmployeeRequestStatus.Pending,
-        EmployeeRequestStatus.ManagerApproved
-    };
-
-    private readonly ApplicationDbContext _context;
-    private readonly IStorageService _storageService;
-
-    public CreateVacationRequestCommandHandler(ApplicationDbContext context, IStorageService storageService)
-    {
-        _context = context;
-        _storageService = storageService;
-    }
-
     public async Task<ErrorOr<GenericResponse<EmployeeRequestDto>>> Handle(
         CreateVacationRequestCommand request,
         CancellationToken cancellationToken)
     {
-        var employee = await _context.Employees
-            .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.Id == request.EmployeeId, cancellationToken);
+        var start = await submitter.StartAsync(request.EmployeeId, "Vacation", "Vacation", cancellationToken);
+        if (start.IsError)
+            return start.Errors;
+        var draft = start.Value;
 
-        if (employee == null)
-            return Error.NotFound(description: "Employee not found.");
-
-        // D-02: the organization's setting for this request type, then the branch's.
-        var submission = await RequestSubmissionPolicy.ResolveAsync(_context, "Vacation", "Vacation", employee, cancellationToken);
-        if (submission.IsError)
-            return submission.Errors;
-
-        var requestType = submission.Value.RequestType;
-        var branchSetting = submission.Value.BranchSetting;
-        var branchId = employee.BranchId;
-
-        if (branchSetting.MaxOpenRequests.HasValue)
-        {
-            var openCount = await _context.EmployeeRequests
-                .CountAsync(r => r.EmployeeId == request.EmployeeId
-                                 && r.RequestTypeId == requestType.Id
-                                 && OpenStatuses.Contains(r.Status), cancellationToken);
-
-            if (openCount >= branchSetting.MaxOpenRequests.Value)
-                return Error.Validation(description: "Maximum open vacation requests reached.");
-        }
-
-        // Overlap validation — reject full, partial, and contained overlaps.
-        // Only active (non-cancelled, non-rejected) requests are checked.
+        // Overlap: reject full, partial and contained overlaps with the employee's open vacation requests.
         var startDate = request.StartDate.Date;
         var endDate = request.EndDate.Date;
-        var hasOverlap = await _context.EmployeeRequests
-            .AnyAsync(r =>
-                r.EmployeeId == request.EmployeeId &&
-                r.RequestTypeId == requestType.Id &&
-                OpenStatuses.Contains(r.Status) &&
-                r.StartDate.HasValue && r.EndDate.HasValue &&
-                r.StartDate.Value.Date <= endDate &&
-                r.EndDate.Value.Date >= startDate,
-                cancellationToken);
-
+        var hasOverlap = await context.EmployeeRequests.AnyAsync(r =>
+            r.EmployeeId == request.EmployeeId &&
+            r.RequestTypeId == draft.RequestType.Id &&
+            RequestSubmitter.OpenStatuses.Contains(r.Status) &&
+            r.StartDate.HasValue && r.EndDate.HasValue &&
+            r.StartDate.Value.Date <= endDate &&
+            r.EndDate.Value.Date >= startDate,
+            cancellationToken);
         if (hasOverlap)
             return Error.Conflict(
                 description: "A vacation request for the selected dates (or overlapping dates) already exists. Cancel or modify the existing request first.");
 
-        var vacationType = await _context.VacationTypes
-            .AsNoTracking()
+        var vacationType = await context.VacationTypes.AsNoTracking()
             .FirstOrDefaultAsync(vt => vt.Id == request.VacationTypeId, cancellationToken);
+        if (!RequestSubmitter.IsUsable(vacationType, "vacation", out var typeError))
+            return typeError;
 
-        if (vacationType == null)
-            return Error.Validation(description: "Invalid vacation type.");
+        var created = await submitter.CreateAsync(draft, vacationType,
+            new RequestFields(request.Title, request.Description, request.StartDate, request.EndDate, request.Attachment), cancellationToken);
+        if (created.IsError)
+            return created.Errors;
 
-        if (!vacationType.IsActive)
-            return Error.Validation("RequestSubType.Inactive", "This vacation type is no longer available.");
-
-        if (RequestSubmissionPolicy.NeedsAttachment(submission.Value, vacationType) && (request.Attachment == null || request.Attachment.Length == 0))
-            return Error.Validation(description: "An attachment is required.");
-
-        var requiresManagerApproval = RequestSubmissionPolicy.NeedsManager(submission.Value, vacationType);
-
-        var initialStatus = await EmployeeRequestWorkflowHelper.ResolveInitialStatusAsync(
-            _context,
-            employee.DirectManagerId,
-            requiresManagerApproval,
-            cancellationToken);
-
-        // Upload attachment to S3 if provided
-        string? attachmentUrl = null;
-        if (request.Attachment != null && request.Attachment.Length > 0)
-        {
-            var stored = await _storageService.Upload(request.Attachment, cancellationToken);
-            if (string.IsNullOrWhiteSpace(stored.Key))
-                return Error.Failure(description: "File upload failed.");
-            attachmentUrl = await _storageService.DownloadFileUrl(stored.Key, cancellationToken);
-        }
-
-        // Create EmployeeRequest
-        var employeeRequest = new EmployeeRequest
-        {
-            RequestTypeId = requestType.Id,
-            Status = initialStatus,
-            RequiresManagerApproval = requiresManagerApproval,
-            EmployeeId = request.EmployeeId,
-            Title = request.Title.Trim(),
-            Description = request.Description?.Trim(),
-            StartDate = request.StartDate,
-            EndDate = request.EndDate,
-            AttachmentUrl = attachmentUrl,
-            BranchId = branchId,
-            TenantId = employee.TenantId,
-            RequestedDate = DateTime.UtcNow
-        };
-
-        // Create VacationDetail payload
-        var vacationDetail = new VacationRequestDetail
+        var employeeRequest = created.Value;
+        var detail = new VacationRequestDetail
         {
             VacationTypeId = request.VacationTypeId,
             TotalDays = request.TotalDays,
-            ManagerId = employee.DirectManagerId,
+            ManagerId = draft.Employee.DirectManagerId,
             EmergencyContactName = request.EmergencyContactName,
             EmergencyContactPhone = request.EmergencyContactPhone
         };
+        employeeRequest.VacationDetail = detail;
+        await submitter.SaveAsync(employeeRequest, cancellationToken);
 
-        employeeRequest.VacationDetail = vacationDetail;
-
-        await _context.EmployeeRequests.AddAsync(employeeRequest, cancellationToken);
-        await _context.SaveChangesAsync(cancellationToken);
-
-        var dto = new EmployeeRequestDto
+        var dto = RequestSubmitter.Response(draft, employeeRequest) with
         {
-            Id = employeeRequest.Id,
-            RequestTypeId = requestType.Id,
-            RequestTypeName = requestType.Code,
-            Status = employeeRequest.Status,
-            EmployeeId = employeeRequest.EmployeeId,
-            BranchId = employeeRequest.BranchId,
-            Title = employeeRequest.Title,
-            Description = employeeRequest.Description,
-            RequestedDate = employeeRequest.RequestedDate,
-            StartDate = employeeRequest.StartDate,
-            EndDate = employeeRequest.EndDate,
-            AttachmentUrl = employeeRequest.AttachmentUrl,
             VacationDetail = new VacationDetailDto
             {
-                VacationTypeId = vacationDetail.VacationTypeId,
+                VacationTypeId = detail.VacationTypeId,
                 VacationTypeName = vacationType.NameEn,
-                TotalDays = vacationDetail.TotalDays,
-                ManagerId = vacationDetail.ManagerId,
-                EmergencyContactName = vacationDetail.EmergencyContactName,
-                EmergencyContactPhone = vacationDetail.EmergencyContactPhone
+                TotalDays = detail.TotalDays,
+                ManagerId = detail.ManagerId,
+                EmergencyContactName = detail.EmergencyContactName,
+                EmergencyContactPhone = detail.EmergencyContactPhone
             }
         };
-
         return GenericResponse<EmployeeRequestDto>.SuccessResult(dto, "Vacation request submitted successfully.");
     }
 }
