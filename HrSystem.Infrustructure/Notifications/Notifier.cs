@@ -20,6 +20,8 @@ public static class NotificationTypes
     public const string InvoiceOverdue = "billing.invoice-overdue";
     public const string SubscriptionExpiring = "billing.subscription-expiring";
     public const string SubscriptionSuspended = "billing.subscription-suspended";
+    public const string DocumentSubmitted = "document.submitted";
+    public const string DocumentReviewed = "document.reviewed";
 }
 
 /// <summary>What a notification says, in both languages, and what it opens.</summary>

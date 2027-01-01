@@ -138,11 +138,14 @@ public sealed class BackgroundJobTests
 
         var seen = TenantProbeJob.Seen.ToList();
         seen.Select(s => s.Organization).Should().Contain([shared.World.A.OrganizationId, shared.World.B.OrganizationId]);
+        // Other tests in the shared database add organizations without employees; those runs read nothing, which is fine.
+        seen.Where(s => s.Organization == shared.World.A.OrganizationId || s.Organization == shared.World.B.OrganizationId)
+            .Should().OnlyContain(s => s.EmployeeTenants.Any() && s.BranchTenants.Any(), "the probe reads the world's own rows");
         foreach (var run in seen)
         {
             run.ActingAs.Should().Be(run.Organization, "the job acts as the organization it works on");
-            run.EmployeeTenants.Should().OnlyContain(t => t == run.Organization, "reads see that organization only");
-            run.BranchTenants.Should().OnlyContain(t => t == run.Organization);
+            run.EmployeeTenants.Where(t => t != run.Organization).Should().BeEmpty("reads see that organization only");
+            run.BranchTenants.Where(t => t != run.Organization).Should().BeEmpty();
             run.StampedTenant.Should().Be(run.Organization, "a new row is stamped with that organization");
         }
         CurrentUser.SystemTenantId.Should().BeNull("the scope ends with the run");

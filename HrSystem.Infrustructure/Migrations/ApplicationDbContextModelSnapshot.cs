@@ -1573,6 +1573,19 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<DateTimeOffset?>("ModifiedDate")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ReviewStatus")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1583,6 +1596,9 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("EmployeeId");
 
                     b.HasIndex("IsDeleted");
+
+                    b.HasIndex("TenantId", "ReviewStatus")
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("EmployeeDocuments", "Employee");
                 });

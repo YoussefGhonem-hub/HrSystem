@@ -7,8 +7,7 @@ using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Storage.AWS3.Extensions;
+using Storage.AWS3.Services;
 
 namespace HrSystem.Application.Features.Employees.Queries.GetEmployeeDocuments;
 
@@ -21,12 +20,12 @@ public record GetEmployeeDocumentsQuery(Guid EmployeeId)
 public class GetEmployeeDocumentsQueryHandler : IRequestHandler<GetEmployeeDocumentsQuery, ErrorOr<GenericResponse<List<Employees.Queries.GetMyDocuments.DocumentGroupDto>>>>
 {
     private readonly ApplicationDbContext _context;
-    private readonly IConfiguration _configuration;
+    private readonly IStorageService _storage;
 
-    public GetEmployeeDocumentsQueryHandler(ApplicationDbContext context, IConfiguration configuration)
+    public GetEmployeeDocumentsQueryHandler(ApplicationDbContext context, IStorageService storage)
     {
         _context = context;
-        _configuration = configuration;
+        _storage = storage;
     }
 
     public async Task<ErrorOr<GenericResponse<List<Employees.Queries.GetMyDocuments.DocumentGroupDto>>>> Handle(
@@ -59,7 +58,10 @@ public class GetEmployeeDocumentsQueryHandler : IRequestHandler<GetEmployeeDocum
                 d.ContentType,
                 d.FileSize,
                 d.ExpiryDate,
-                d.Description
+                d.Description,
+                d.ReviewStatus,
+                d.ReviewNote,
+                d.ReviewedAt
             })
             .ToListAsync(cancellationToken);
 
@@ -79,7 +81,10 @@ public class GetEmployeeDocumentsQueryHandler : IRequestHandler<GetEmployeeDocum
                 FileSize = d.FileSize,
                 ExpiryDate = d.ExpiryDate,
                 Description = d.Description,
-                Category = info.Category
+                Category = info.Category,
+                ReviewStatus = d.ReviewStatus,
+                ReviewNote = d.ReviewNote,
+                ReviewedAt = d.ReviewedAt
             };
         }).ToList();
 
@@ -87,7 +92,7 @@ public class GetEmployeeDocumentsQueryHandler : IRequestHandler<GetEmployeeDocum
         {
             if (!string.IsNullOrWhiteSpace(document.FilePath))
             {
-                document.FileUrl = await _configuration.GetPreSignedUrlAsync(document.FilePath);
+                document.FileUrl = await _storage.DownloadFileUrl(document.FilePath, cancellationToken);
             }
         }
 

@@ -2,7 +2,7 @@
 
 > Generated from the OpenAPI document by `tools/api-docs/generate_api_docs.py`. Do not edit by hand.
 
-318 operations in 33 groups. Base URL: `https://<host>/` (every route below starts with `/api/`).
+322 operations in 33 groups. Base URL: `https://<host>/` (every route below starts with `/api/`).
 
 ## Conventions
 
@@ -32,7 +32,7 @@
 - [EmployeeRequestLimits](#employeerequestlimits) (2)
 - [EmployeeRequests](#employeerequests) (9)
 - [EmployeeRequestSubmissions](#employeerequestsubmissions) (8)
-- [Employees](#employees) (29)
+- [Employees](#employees) (33)
 - [EndOfService](#endofservice) (6)
 - [FinalSettlements](#finalsettlements) (10)
 - [Goals](#goals) (10)
@@ -1166,6 +1166,17 @@ Body (application/json): `AssignDirectManagerCommand`
 | `employeeId` | string(uuid) | no |
 | `directManagerId` | string(uuid) | no |
 
+### `GET /api/Employees/directory`
+
+| Parameter | In | Type | Required |
+|---|---|---|---|
+| `search` | query | string | no |
+| `departmentId` | query | string(uuid) | no |
+| `pageNumber` | query | integer(int32) | no |
+| `pageSize` | query | integer(int32) | no |
+
+### `GET /api/Employees/documents/pending`
+
 ### `PUT /api/Employees/documents/{documentId}`
 
 | Parameter | In | Type | Required |
@@ -1194,6 +1205,19 @@ Body (multipart/form-data): `object`
 | Parameter | In | Type | Required |
 |---|---|---|---|
 | `documentId` | path | string(uuid) | yes |
+
+### `POST /api/Employees/documents/{documentId}/review`
+
+| Parameter | In | Type | Required |
+|---|---|---|---|
+| `documentId` | path | string(uuid) | yes |
+
+Body (application/json): `ReviewDocumentRequest`
+
+| Field | Type | Required |
+|---|---|---|
+| `approve` | boolean | no |
+| `note` | string? | no |
 
 ### `POST /api/Employees/full`
 
@@ -1271,6 +1295,18 @@ Body (application/json): `UpdateMyContactCommand`
 | `emergencyContactPhone` | string? | no |
 
 ### `GET /api/Employees/me/documents`
+
+### `POST /api/Employees/me/documents`
+
+Body (multipart/form-data): `object`
+
+| Field | Type | Required |
+|---|---|---|
+| `DocumentType` | EmployeeDocumentType | no |
+| `DocumentName` | string | no |
+| `Description` | string | no |
+| `ExpiryDate` | string(date-time) | no |
+| `File` | string(binary) | no |
 
 ### `POST /api/Employees/me/profile-image`
 

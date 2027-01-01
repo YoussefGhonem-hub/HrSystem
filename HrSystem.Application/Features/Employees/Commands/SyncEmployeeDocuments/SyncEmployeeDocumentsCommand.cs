@@ -129,9 +129,10 @@ public class SyncEmployeeDocumentsCommandHandler : IRequestHandler<SyncEmployeeD
             .Select(d => d.DocumentId!.Value)
             .ToHashSet();
 
-        // Find documents to delete (exist in DB but not in request)
+        // Find documents to delete (exist in DB but not in request). D-20: a document an employee uploaded and HR has
+        // not reviewed yet is never dropped by a save; HR rejects it explicitly so the employee sees why.
         var documentsToDelete = existingDocuments
-            .Where(d => !requestDocumentIds.Contains(d.Id))
+            .Where(d => !requestDocumentIds.Contains(d.Id) && d.ReviewStatus != DocumentReviewStatus.Pending)
             .ToList();
 
         // SEC-23: removed documents are soft-deleted only; the file stays in storage so it can be recovered.

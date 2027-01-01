@@ -6,8 +6,7 @@ using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Storage.AWS3.Extensions;
+using Storage.AWS3.Services;
 
 namespace HrSystem.Application.Features.Employees.Queries.GetEmployeeDocuments;
 
@@ -17,12 +16,12 @@ public record GetEmployeeDocumentDownloadUrlQuery(Guid DocumentId)
 public class GetEmployeeDocumentDownloadUrlQueryHandler : IRequestHandler<GetEmployeeDocumentDownloadUrlQuery, ErrorOr<GenericResponse<string>>>
 {
     private readonly ApplicationDbContext _context;
-    private readonly IConfiguration _configuration;
+    private readonly IStorageService _storage;
 
-    public GetEmployeeDocumentDownloadUrlQueryHandler(ApplicationDbContext context, IConfiguration configuration)
+    public GetEmployeeDocumentDownloadUrlQueryHandler(ApplicationDbContext context, IStorageService storage)
     {
         _context = context;
-        _configuration = configuration;
+        _storage = storage;
     }
 
     public async Task<ErrorOr<GenericResponse<string>>> Handle(
@@ -49,7 +48,7 @@ public class GetEmployeeDocumentDownloadUrlQueryHandler : IRequestHandler<GetEmp
             }
         }
 
-        var url = await _configuration.GetPreSignedUrlAsync(document.FilePath);
+        var url = await _storage.DownloadFileUrl(document.FilePath, cancellationToken);
         if (string.IsNullOrWhiteSpace(url))
         {
             return Error.NotFound("Documents.NotFound", "Document URL not found");

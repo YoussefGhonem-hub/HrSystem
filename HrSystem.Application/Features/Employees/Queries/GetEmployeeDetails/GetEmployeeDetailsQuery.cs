@@ -520,7 +520,9 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
                 d.Description,
                 d.ExpiryDate,
                 d.FileSize,
-                d.ContentType
+                d.ContentType,
+                d.ReviewStatus,
+                d.ReviewNote
             })
             .ToListAsync(cancellationToken);
 
@@ -548,7 +550,9 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
                 doc.ExpiryDate,
                 resolvedUrl,
                 doc.FileSize,
-                doc.ContentType));
+                doc.ContentType,
+                doc.ReviewStatus,
+                doc.ReviewNote));
         }
 
         var grouped = processedDocuments
@@ -569,7 +573,9 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
                         ExpiryDate = doc.ExpiryDate,
                         FileUrl = doc.FileUrl,
                         FileSize = doc.FileSize,
-                        ContentType = doc.ContentType
+                        ContentType = doc.ContentType,
+                        ReviewStatus = doc.ReviewStatus,
+                        ReviewNote = doc.ReviewNote
                     }).ToList()
                 };
             })
@@ -586,7 +592,9 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
         DateTime? ExpiryDate,
         string? FileUrl,
         long FileSize,
-        string ContentType);
+        string ContentType,
+        DocumentReviewStatus ReviewStatus,
+        string? ReviewNote);
 
     private async Task<List<EmployeeAssetDetailsDto>> GetEmployeeAssetsAsync(Guid employeeId, CancellationToken cancellationToken)
     {

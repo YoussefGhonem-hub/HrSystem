@@ -11,14 +11,6 @@ public static class AWS3ConfigurationExtension
         var credentials = new BasicAWSCredentials(config.AWSAccessKey, config.AWSSecretKey);
         return credentials;
     }
-    public static AmazonS3Config GetRgionAWS()
-    {
-        var config = new AmazonS3Config()
-        {
-            RegionEndpoint = Amazon.RegionEndpoint.EUNorth1
-        };
-        return config;
-    }
 
 
 }

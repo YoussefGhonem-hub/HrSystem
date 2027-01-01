@@ -22,6 +22,13 @@ public class EmployeeDocument : BaseAuditableEntity
     public long FileSize { get; set; }
     public string ContentType { get; set; } = string.Empty;
 
+    /// <summary>D-20: a self-uploaded document is Pending until HR approves it; HR uploads are Approved.</summary>
+    public DocumentReviewStatus ReviewStatus { get; set; } = DocumentReviewStatus.Approved;
+    public Guid? ReviewedBy { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+    /// <summary>Why HR rejected it (required for a rejection), shown to the employee.</summary>
+    public string? ReviewNote { get; set; }
+
     // Navigation Properties
     public virtual Employee Employee { get; set; } = null!;
 }

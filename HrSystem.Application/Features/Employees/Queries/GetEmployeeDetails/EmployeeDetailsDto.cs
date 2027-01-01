@@ -118,6 +118,9 @@ public class EmployeeDocumentGroupDetailsDto
 public class EmployeeDocumentAttachmentDetailsDto
 {
     public Guid Id { get; set; }
+    /// <summary>D-20: review state of the document (self uploads wait for HR).</summary>
+    public DocumentReviewStatus ReviewStatus { get; set; }
+    public string? ReviewNote { get; set; }
     public string DocumentName { get; set; } = string.Empty;
     public string? FileUrl { get; set; }
     public string? Description { get; set; }

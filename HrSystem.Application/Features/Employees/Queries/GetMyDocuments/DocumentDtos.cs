@@ -24,4 +24,8 @@ public class DocumentItemDto
     public DateTime? ExpiryDate { get; set; }
     public string? Description { get; set; }
     public DocumentCategory Category { get; set; }
+    /// <summary>D-20: Approved documents are part of the record; Pending waits for HR; Rejected has a note.</summary>
+    public DocumentReviewStatus ReviewStatus { get; set; }
+    public string? ReviewNote { get; set; }
+    public DateTime? ReviewedAt { get; set; }
 }

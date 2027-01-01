@@ -88,6 +88,9 @@ public sealed class AuthorizationMatrixTests
         (@"^GET api/Employees/me", Policies.AnyUser),
         (@"^POST api/Employees/me/profile-image$", Policies.AnyUser),
         (@"^PUT api/Employees/me/contact$", Policies.AnyUser), // D-07
+        (@"^POST api/Employees/me/documents$", Policies.TenantMembers), // D-20: own ID, certificate, medical report; waits for HR
+        (@"^(GET|POST) api/Employees/documents/(pending|\{documentId:guid\}/review)$", Policies.HrStaff), // D-20: HR reviews
+        (@"^GET api/Employees/directory$", Policies.TenantMembers), // D-21: name, job, department for all; phone for manager, HR in scope, self
         (@"^GET api/Employees/\{id:guid\}/details$", Policies.AnyUser), // own profile page; B / D / S and SEC-26 DTO in the handler
         (@"^GET api/Employees(/\{id:guid\})?$", Policies.HrStaffAndManagers),
         (@"^GET api/Employees/\{id:guid\}/salaries$", Policies.HrManagers), // D-08

@@ -28,6 +28,14 @@ public static class EmployeeDocumentTypeExtensions
             [EmployeeDocumentType.MedicalReport] = new("Medical Report", "تقرير طبي", DocumentCategory.Insurance)
         };
 
+    /// <summary>D-20: what an employee may upload for themselves. The employment contract (and the CV) stay HR's.</summary>
+    public static readonly IReadOnlySet<EmployeeDocumentType> SelfUploadable = new HashSet<EmployeeDocumentType>
+    {
+        EmployeeDocumentType.NationalId,
+        EmployeeDocumentType.Certificates,
+        EmployeeDocumentType.MedicalReport
+    };
+
     private static readonly EmployeeDocumentTypeInfo _unknown = new("Unknown", "غير معروف", DocumentCategory.Other);
 
     public static EmployeeDocumentTypeInfo GetInfo(this EmployeeDocumentType type)

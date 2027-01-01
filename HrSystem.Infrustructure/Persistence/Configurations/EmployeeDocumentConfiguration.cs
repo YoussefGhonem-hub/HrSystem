@@ -19,6 +19,10 @@ public class EmployeeDocumentConfiguration : IEntityTypeConfiguration<EmployeeDo
 
         builder.HasIndex(ed => ed.DocumentType);
 
+        // D-20: HR's review queue reads the pending documents of the organization.
+        builder.Property(ed => ed.ReviewNote).HasMaxLength(500);
+        builder.HasIndex(ed => new { ed.TenantId, ed.ReviewStatus }).HasFilter("[IsDeleted] = 0");
+
         builder.HasOne(ed => ed.Employee)
             .WithMany(e => e.Documents)
             .HasForeignKey(ed => ed.EmployeeId)

@@ -14,6 +14,9 @@ using HrSystem.Application.Features.Employees.Commands.UpdateEmployeeJobInfo;
 using HrSystem.Application.Features.Employees.Commands.UpdateEmployeePersonalInfo;
 using HrSystem.Application.Features.Employees.Commands.UpdateEmployeePayroll;
 using HrSystem.Application.Features.Employees.Commands.UploadEmployeeDocument;
+using HrSystem.Application.Features.Employees.Commands.UploadMyDocument;
+using HrSystem.Application.Features.Employees.Commands.ReviewEmployeeDocument;
+using HrSystem.Application.Features.Employees.Queries.GetPendingEmployeeDocuments;
 using HrSystem.Application.Features.Employees.Commands.UpdateMyContact;
 using HrSystem.Application.Features.Employees.Commands.UpdateMyProfileImage;
 using HrSystem.Application.Features.Employees.Commands.UpdateProfileImage;
@@ -24,6 +27,7 @@ using HrSystem.Application.Features.Employees.Queries.GetEmployeeDocuments;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeSalaries;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeeDetails;
 using HrSystem.Application.Features.Employees.Queries.GetMyDocuments;
+using HrSystem.Application.Features.Employees.Queries.GetEmployeeDirectory;
 using HrSystem.Application.Features.Employees.Queries.GetMyProfile;
 using HrSystem.Application.Features.Employees.Queries.GetEmployeesList;
 using HrSystem.Application.Features.LeaveBalances.Commands.UpsertEmployeeLeaveBalances;
@@ -207,6 +211,26 @@ public class EmployeesController : APIBaseController
     }
 
     /// <summary>
+    /// D-21: the company directory. Name, job title and department of every current employee for everyone in the
+    /// organization; the phone only for the direct manager, HR in scope and the employee.
+    /// </summary>
+    [HttpGet("directory")]
+    [Authorize(Policy = Policies.TenantMembers)]
+    public async Task<IActionResult> GetDirectory(
+        [FromQuery] string? search,
+        [FromQuery] Guid? departmentId,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20)
+    {
+        var result = await _mediator.Send(new GetEmployeeDirectoryQuery(search, departmentId, pageNumber, pageSize));
+
+        return result.Match(
+            response => Ok(response),
+            errors => Problem(errors)
+        );
+    }
+
+    /// <summary>
     /// Get documents for the currently logged-in user grouped by category
     /// </summary>
     [HttpGet("me/documents")]
@@ -246,6 +270,28 @@ public class EmployeesController : APIBaseController
             errors => Problem(errors)
         );
     }
+
+    /// <summary>
+    /// D-20 (GAP-23): the employee uploads their own national ID, certificate or medical report. It waits for HR
+    /// approval before it is part of the record; the employment contract stays HR's.
+    /// </summary>
+    [HttpPost("me/documents")]
+    [Authorize(Policy = Policies.TenantMembers)]
+    public async Task<IActionResult> UploadMyDocument([FromForm] UploadMyDocumentCommand command) =>
+        (await _mediator.Send(command)).Match(response => Ok(response), errors => Problem(errors));
+
+    /// <summary>D-20: HR's queue of documents employees uploaded (own branch; the organization admin sees all).</summary>
+    [HttpGet("documents/pending")]
+    [Authorize(Policy = Policies.HrStaff)]
+    public async Task<IActionResult> GetPendingDocuments() =>
+        (await _mediator.Send(new GetPendingEmployeeDocumentsQuery())).Match(response => Ok(response), errors => Problem(errors));
+
+    /// <summary>D-20: HR approves or rejects a document an employee uploaded (a rejection needs a note).</summary>
+    [HttpPost("documents/{documentId:guid}/review")]
+    [Authorize(Policy = Policies.HrStaff)]
+    public async Task<IActionResult> ReviewDocument(Guid documentId, [FromBody] ReviewDocumentRequest request) =>
+        (await _mediator.Send(new ReviewEmployeeDocumentCommand(documentId, request.Approve, request.Note)))
+            .Match(response => Ok(response), errors => Problem(errors));
 
     /// <summary>
     /// Get documents for a specific employee (HR or owner)
@@ -630,3 +676,6 @@ public class EmployeesController : APIBaseController
         public decimal? CarriedForwardDays { get; set; }
     }
 }
+
+/// <summary>D-20: HR's decision on a document an employee uploaded.</summary>
+public record ReviewDocumentRequest(bool Approve, string? Note);

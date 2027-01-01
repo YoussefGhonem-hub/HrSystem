@@ -4513,6 +4513,78 @@
           }
         },
         {
+          "name": "GET /api/Employees/directory",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "{{language}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/Employees/directory",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "Employees",
+                "directory"
+              ],
+              "variable": [],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "departmentId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageNumber",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageSize",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /api/Employees/documents/pending",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "{{language}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/Employees/documents/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "Employees",
+                "documents",
+                "pending"
+              ],
+              "variable": [],
+              "query": []
+            }
+          }
+        },
+        {
           "name": "PUT /api/Employees/documents/{documentId}",
           "request": {
             "method": "PUT",
@@ -4639,6 +4711,51 @@
                 }
               ],
               "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /api/Employees/documents/{documentId}/review",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "{{language}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/Employees/documents/:documentId/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "Employees",
+                "documents",
+                ":documentId",
+                "review"
+              ],
+              "variable": [
+                {
+                  "key": "documentId",
+                  "value": ""
+                }
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approve\": false,\n  \"note\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -5024,6 +5141,62 @@
               ],
               "variable": [],
               "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /api/Employees/me/documents",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "{{language}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/Employees/me/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "Employees",
+                "me",
+                "documents"
+              ],
+              "variable": [],
+              "query": []
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "DocumentType",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "DocumentName",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "Description",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "ExpiryDate",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "File",
+                  "type": "file",
+                  "value": ""
+                }
+              ]
             }
           }
         },
