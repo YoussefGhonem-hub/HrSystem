@@ -179,7 +179,8 @@ public sealed partial class Scenario
         foreach (var inv in invoices)
         {
             var org = inv?["organizationId"]?.GetValue<string>();
-            var month = inv?["billingMonth"]?.GetValue<int>() ?? inv?["month"]?.GetValue<int>();
+            // The billed month is the invoice period's start.
+            int? month = DateTime.TryParse(inv?["periodStartDate"]?.GetValue<string>(), out var start) ? start.Month : null;
             if (org != _a.Id.ToString() || month is null || month == M(3).Month) continue;
             await api.PutAsync($"Organizations/invoices/{G(inv, "id")}/collect", superAdmin, new
             {
