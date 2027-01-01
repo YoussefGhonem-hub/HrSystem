@@ -37,6 +37,7 @@ builder.Services.AddHrJobs(builder.Configuration, builder.Environment); // P12
 // Role level of the permission matrix (PHASES_ROADMAP.md section 10). Controllers use Policies.*, not role strings.
 builder.Services.AddAuthorization(options => options.AddHrPolicies());
 builder.Services.AddHrRateLimits(builder.Configuration);
+builder.Services.Configure<HrSystem.API.Settings.MobileAppOptions>(builder.Configuration.GetSection(HrSystem.API.Settings.MobileAppOptions.Section)); // MOB-GAP-29
 builder.Services.AddHrHealthChecks(); // P13: GET /health (database, storage)
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IApiMessageLocalizer, ApiMessageLocalizer>();

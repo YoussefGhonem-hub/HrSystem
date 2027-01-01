@@ -35,7 +35,8 @@ public sealed class AuthorizationMatrixTests
         "POST api/Auth/refresh", // P4: the refresh token is the credential
         "POST api/Auth/logout",
         "POST api/Attendance/devices/punch", // SEC-10: the device key is the credential
-        "GET health" // P13: uptime checks; status words only
+        "GET health", // P13: uptime checks; status words only
+        "GET api/App/version" // MOB-GAP-29: an app too old to sign in must still learn it has to update
     };
 
     /// <summary>

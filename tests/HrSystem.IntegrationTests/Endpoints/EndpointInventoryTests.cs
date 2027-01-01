@@ -24,7 +24,9 @@ public sealed class EndpointInventoryTests
         // SEC-10: a registered attendance device; its own API key (X-Device-Key) is the credential, rate limited.
         "POST api/Attendance/devices/punch",
         // P13: load balancers and uptime checks; it answers only status words, never data or errors.
-        "GET health"
+        "GET health",
+        // MOB-GAP-29: the minimum/latest app build; an app too old to sign in must still learn it has to update.
+        "GET api/App/version"
     };
 
     private readonly SqlServerFixture _sql;

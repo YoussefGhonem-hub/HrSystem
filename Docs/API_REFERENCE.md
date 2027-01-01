@@ -2,7 +2,7 @@
 
 > Generated from the OpenAPI document by `tools/api-docs/generate_api_docs.py`. Do not edit by hand.
 
-317 operations in 32 groups. Base URL: `https://<host>/` (every route below starts with `/api/`).
+318 operations in 33 groups. Base URL: `https://<host>/` (every route below starts with `/api/`).
 
 ## Conventions
 
@@ -16,6 +16,7 @@
 
 ## Groups
 
+- [App](#app) (1)
 - [Attendance](#attendance) (21)
 - [AttendanceDevices](#attendancedevices) (4)
 - [AttendanceMaintenance](#attendancemaintenance) (1)
@@ -48,6 +49,14 @@
 - [RequestTypes](#requesttypes) (45)
 - [TaxTables](#taxtables) (3)
 - [Users](#users) (14)
+
+## App
+
+### `GET /api/App/version`
+
+| Parameter | In | Type | Required |
+|---|---|---|---|
+| `platform` | query | string | no |
 
 ## Attendance
 

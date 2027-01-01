@@ -34,6 +34,42 @@
   ],
   "item": [
     {
+      "name": "App",
+      "item": [
+        {
+          "name": "GET /api/App/version",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "{{language}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/App/version",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "App",
+                "version"
+              ],
+              "variable": [],
+              "query": [
+                {
+                  "key": "platform",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Attendance",
       "item": [
         {
