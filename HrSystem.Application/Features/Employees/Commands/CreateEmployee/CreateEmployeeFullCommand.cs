@@ -14,7 +14,7 @@ public class CreateEmployeeFullCommand : IRequest<ErrorOr<GenericResponse<Employ
 {
     public CreateEmployeePersonalInfoSection PersonalInfo { get; set; } = null!;
     public CreateEmployeeJobInfoSection JobInfo { get; set; } = null!;
-    public CreateEmployeePayrollSection Payroll { get; set; } = null!;
+    public CreateEmployeePayrollSection? Payroll { get; set; }
     /// <summary>ATT-09: optional; without it the employee follows the branch schedule.</summary>
     public CreateEmployeeAttendanceSection? Attendance { get; set; }
     public CreateEmployeeLeavesSection? Leaves { get; set; }

@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,9 +22,14 @@ public class CreateEmployeeFullCommandValidator : AbstractValidator<CreateEmploy
             .NotNull().WithMessage("Job information is required")
             .SetValidator(new CreateEmployeeJobInfoSectionValidator(context)!);
 
+        // BUG-02: required from those who set salaries. The HR specialist adds employees without one (D-08); an HR
+        // manager adds it later. A specialist who sends one gets a 403 from the handler.
         RuleFor(x => x.Payroll)
             .NotNull().WithMessage("Payroll information is required")
-            .SetValidator(new CreateEmployeePayrollSectionValidator()!);
+            .When(_ => Actor.IsHrManagerOrAbove);
+        RuleFor(x => x.Payroll!)
+            .SetValidator(new CreateEmployeePayrollSectionValidator())
+            .When(x => x.Payroll is not null);
 
         RuleFor(x => x)
             .CustomAsync(async (command, validationContext, cancellationToken) =>

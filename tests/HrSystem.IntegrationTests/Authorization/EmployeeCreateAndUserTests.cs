@@ -102,6 +102,47 @@ public sealed class EmployeeCreateAndUserTests
         response.StatusCode.Should().Be(expected, await response.Content.ReadAsStringAsync());
     }
 
+    // BUG-02: the matrix lets the HR specialist add employees in their branch, but not set salaries (D-08) or give an
+    // account a role. The payroll section was required for everyone (EMP-04), so the specialist could add no one.
+    [Fact]
+    public async Task HrSpecialist_Creating_Employee_With_Salary_Is_Forbidden()
+    {
+        var shared = await _sql.WorldAsync();
+        var fields = await WizardFieldsAsync(shared);
+        fields.Remove("JobInfo.RoleId"); // no account: the specialist gives no roles
+        var hrs = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRSpecialist));
+
+        var response = await hrs.PostAsync("api/Employees/full", Form(fields));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden, await response.Content.ReadAsStringAsync());
+        var email = fields["PersonalInfo.Email"];
+        (await WithDbAsync(shared, db => db.Employees.IgnoreQueryFilters().AnyAsync(e => e.Email == email))).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task HrSpecialist_Creates_Employee_Without_Salary_And_HrManager_Adds_It()
+    {
+        var shared = await _sql.WorldAsync();
+        var fields = await WizardFieldsAsync(shared);
+        foreach (var key in fields.Keys.Where(k => k.StartsWith("Payroll.")).ToList()) fields.Remove(key);
+        fields.Remove("JobInfo.RoleId");
+        var hrs = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRSpecialist));
+
+        var response = await hrs.PostAsync("api/Employees/full", Form(fields));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var email = fields["PersonalInfo.Email"];
+        var employeeId = await WithDbAsync(shared, db => db.Employees.IgnoreQueryFilters().Where(e => e.Email == email).Select(e => e.Id).SingleAsync());
+        (await WithDbAsync(shared, db => db.Salaries.IgnoreQueryFilters().AnyAsync(s => s.EmployeeId == employeeId))).Should().BeFalse();
+
+        var hrm = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
+        var salary = await hrm.PostAsJsonAsync($"api/Payroll/employees/{employeeId}/configuration", new
+        {
+            employeeId, basicSalary = 10000, effectiveDate = fields["JobInfo.HiringDate"], currency = "EGP", includeSocialInsurance = false
+        });
+        salary.StatusCode.Should().Be(HttpStatusCode.OK, await salary.Content.ReadAsStringAsync());
+    }
+
     private static async Task<(HttpClient Hr, Dictionary<string, string> Fields)> WizardAsync(SharedWorld shared) =>
         (await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager)), await WizardFieldsAsync(shared));
 

@@ -52,6 +52,12 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         CreateEmployeeFullCommand request,
         CancellationToken cancellationToken)
     {
+        // D-08 (BUG-02): salaries are set by HR managers and admins only, at creation too.
+        if (request.Payroll is not null && !Actor.IsHrManagerOrAbove)
+        {
+            return Error.Forbidden("Payroll.Forbidden", "Salaries are set by HR managers and organization admins.");
+        }
+
         // SEC-09 / SEC-22: check the role before anything is written, so a refusal is a clean 403.
         if (request.JobInfo.RoleId.HasValue && request.JobInfo.RoleId.Value != Guid.Empty)
         {
@@ -143,7 +149,9 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
                 throw new BusinessRuleException(string.Join("; ", documentsResult.Errors.Select(e => e.Description)));
             }
 
-            var payrollResult = await ConfigureEmployeePayrollAsync(employee, request.Payroll, cancellationToken);
+            var payrollResult = request.Payroll is null
+                ? Unit.Value
+                : await ConfigureEmployeePayrollAsync(employee, request.Payroll, cancellationToken);
             if (payrollResult.IsError)
             {
                 await transaction.RollbackAsync(cancellationToken);
@@ -174,7 +182,7 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         return new GenericResponse<EmployeeDto>
         {
             Success = true,
-            Message = "Employee created with payroll configuration",
+            Message = request.Payroll is null ? "Employee created without a salary" : "Employee created with payroll configuration",
             Data = dto with { TemporaryPassword = temporaryPassword }
         };
     }
