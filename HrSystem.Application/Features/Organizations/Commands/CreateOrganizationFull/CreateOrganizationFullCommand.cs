@@ -66,7 +66,8 @@ public record OrganizationProfileInput(
     // Subscription
     Guid? SubscriptionPlanId,
     bool IsTrialPeriod = false,
-    int TrialDays = 0
+    // D-17: the trial length comes from the plan (SubscriptionPlan.TrialDays); the SuperAdmin may override it here.
+    int? TrialDays = null
 );
 
 /// <summary>
@@ -267,6 +268,9 @@ public record JobTitleDto
 public class CreateOrganizationFullCommandHandler 
     : IRequestHandler<CreateOrganizationFullCommand, ErrorOr<GenericResponse<OrganizationFullDto>>>
 {
+    /// <summary>D-17: the longest trial a SuperAdmin may set at creation.</summary>
+    public const int MaxTrialDays = 365;
+
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<ApplicationRole> _roleManager;
@@ -392,6 +396,17 @@ public class CreateOrganizationFullCommandHandler
         // 2. Create Entities
         // ─────────────────────────────────────────────────────────────────
 
+        // D-17: a trial lasts the plan's TrialDays unless the SuperAdmin sets other days; no trial, no trial end.
+        int? trialDays = null;
+        if (request.Organization.IsTrialPeriod)
+        {
+            trialDays = request.Organization.TrialDays ?? plan?.TrialDays;
+            if (trialDays is null)
+                return Error.Validation("Organization.TrialDays", "Choose a subscription plan or set the trial days.");
+            if (trialDays is < 1 or > MaxTrialDays)
+                return Error.Validation("Organization.TrialDays", $"Trial days must be between 1 and {MaxTrialDays}.");
+        }
+
         var now = DateTime.UtcNow;
         var orgId = Guid.NewGuid();
 
@@ -418,10 +433,10 @@ public class CreateOrganizationFullCommandHandler
             PostalCode = request.Organization.PostalCode,
             SubscriptionPlanId = plan?.Id,
             SubscriptionStartDate = now,
-            SubscriptionEndDate = request.Organization.TrialDays > 0 ? now.AddDays(request.Organization.TrialDays) : null,
+            SubscriptionEndDate = trialDays is { } days ? now.AddDays(days) : null,
             IsActive = true,
             IsTrialPeriod = request.Organization.IsTrialPeriod,
-            TrialEndDate = request.Organization.TrialDays > 0 ? now.AddDays(request.Organization.TrialDays) : null,
+            TrialEndDate = trialDays is { } trialLength ? now.AddDays(trialLength) : null,
             TimeZone = request.Organization.TimeZone ?? "Egypt Standard Time",
             Currency = request.Organization.Currency ?? "EGP",
             WeekStartDay = request.Organization.WeekStartDay ?? "Sunday",
