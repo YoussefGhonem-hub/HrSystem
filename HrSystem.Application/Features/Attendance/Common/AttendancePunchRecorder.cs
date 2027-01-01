@@ -25,7 +25,8 @@ public sealed record PunchInput(
     double? Latitude = null,
     double? Longitude = null,
     Guid? CheckInPointId = null,
-    string? Notes = null);
+    string? Notes = null,
+    string? ClientRequestId = null);
 
 /// <summary>
 /// The one place a punch turns into attendance data, whatever recorded it
@@ -149,6 +150,7 @@ public sealed class AttendancePunchRecorder
             Latitude = input.Latitude,
             Longitude = input.Longitude,
             CheckInPointId = input.CheckInPointId,
+            ClientRequestId = input.ClientRequestId,
             TenantId = input.TenantId,
             BranchId = input.BranchId
         };

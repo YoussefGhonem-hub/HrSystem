@@ -176,6 +176,10 @@ Body (application/json): `UpsertBranchAttendanceSettingCommand`
 
 ### `POST /api/Attendance/check`
 
+| Parameter | In | Type | Required |
+|---|---|---|---|
+| `Idempotency-Key` | header | string | no |
+
 Body (application/json): `CheckInOutCommand`
 
 | Field | Type | Required |

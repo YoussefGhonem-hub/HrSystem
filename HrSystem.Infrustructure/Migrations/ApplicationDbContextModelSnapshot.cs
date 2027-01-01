@@ -558,6 +558,10 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<Guid?>("CheckInPointId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ClientRequestId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uniqueidentifier");
 
@@ -618,6 +622,10 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("AttendanceId", "OccurredAtUtc");
 
                     b.HasIndex("EmployeeId", "OccurredAtUtc");
+
+                    b.HasIndex("TenantId", "EmployeeId", "ClientRequestId")
+                        .IsUnique()
+                        .HasFilter("[ClientRequestId] IS NOT NULL AND [IsDeleted] = 0");
 
                     b.ToTable("AttendancePunches", "Attendance");
                 });

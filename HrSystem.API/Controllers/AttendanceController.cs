@@ -255,9 +255,12 @@ public class AttendanceController : APIBaseController
     /// </summary>
     [HttpPost("check")]
     [Authorize(Policy = Policies.TenantMembers)]
-    public async Task<IActionResult> CheckInOut([FromBody] CheckInOutCommand command)
+    public async Task<IActionResult> CheckInOut(
+        [FromBody] CheckInOutCommand command,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey)
     {
-        var result = await _mediator.Send(command);
+        // B-10: the same key sent again returns the punch it recorded instead of a second punch.
+        var result = await _mediator.Send(command with { IdempotencyKey = idempotencyKey });
 
         return result.Match(
             response => Ok(response),

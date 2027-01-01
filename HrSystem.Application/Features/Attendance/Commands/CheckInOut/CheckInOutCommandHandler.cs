@@ -30,6 +30,12 @@ public class CheckInOutCommandHandler
     public async Task<ErrorOr<GenericResponse<AttendanceDto>>> Handle(
         CheckInOutCommand request, CancellationToken cancellationToken)
     {
+        // B-10: one key = one punch. Blank means the caller sent none.
+        var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : request.IdempotencyKey.Trim();
+        if (idempotencyKey is { Length: > CheckInOutCommand.MaxIdempotencyKeyLength })
+            return Error.Validation("Attendance.IdempotencyKeyTooLong",
+                $"Idempotency-Key must be at most {CheckInOutCommand.MaxIdempotencyKeyLength} characters.");
+
         // ── 1) Resolve employee ──────────────────────────────
         Guid employeeId;
         if (request.EmployeeId.HasValue && request.EmployeeId.Value != Guid.Empty)
@@ -60,6 +66,12 @@ public class CheckInOutCommandHandler
         // SEC-10: HR records punches for employees in its own scope only (HRM/HRS: their branch).
         if (employee is null || !await EmployeeScope.CanViewAsync(_context, employee, cancellationToken))
             return Error.NotFound("Employee.NotFound", "Employee not found.");
+
+        // B-10: a punch already recorded under this key is answered as it was, before the geofence,
+        // because the employee may have moved since the first attempt.
+        if (idempotencyKey is not null
+            && await ReplayAsync(employeeId, idempotencyKey, request.PunchType, cancellationToken) is { } replay)
+            return replay;
 
         var branchId = employee.BranchId;
         if (branchId == null || branchId == Guid.Empty)
@@ -156,11 +168,45 @@ public class CheckInOutCommandHandler
             employeeId, employee.TenantId, branchId.Value, request.PunchType, occurredAt, localTime,
             request.Method, CurrentUser.Id ?? Guid.Empty, setting,
             DeviceId: request.DeviceId, Latitude: userLat, Longitude: userLng,
-            CheckInPointId: matchedCheckInPointId, Notes: request.Notes), cancellationToken);
+            CheckInPointId: matchedCheckInPointId, Notes: request.Notes,
+            ClientRequestId: idempotencyKey), cancellationToken);
         if (recorded.IsError)
+        {
+            // Two requests with the same key raced: the loser hits a unique index and gets the winner's punch.
+            if (idempotencyKey is not null
+                && await ReplayAsync(employeeId, idempotencyKey, request.PunchType, cancellationToken) is { } raced)
+                return raced;
             return recorded.Errors;
+        }
 
-        var attendanceId = recorded.Value.Id;
+        var action = request.PunchType == AttendancePunchType.CheckIn ? "Check-in" : "Check-out";
+        return await BuildResponseAsync(recorded.Value.Id,
+            $"{action} recorded successfully via {request.Method}.", cancellationToken);
+    }
+
+    private async Task<ErrorOr<GenericResponse<AttendanceDto>>?> ReplayAsync(
+        Guid employeeId, string idempotencyKey, AttendancePunchType punchType, CancellationToken cancellationToken)
+    {
+        var previous = await _context.AttendancePunches
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(p => p.EmployeeId == employeeId && p.ClientRequestId == idempotencyKey && !p.IsDeleted)
+            .Select(p => new { p.AttendanceId, p.PunchType })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (previous is null)
+            return null;
+
+        if (previous.PunchType != punchType)
+            return Error.Conflict("Attendance.IdempotencyKeyReused",
+                "This Idempotency-Key was already used for a different punch.");
+
+        var action = punchType == AttendancePunchType.CheckIn ? "Check-in" : "Check-out";
+        return await BuildResponseAsync(previous.AttendanceId, $"{action} already recorded.", cancellationToken);
+    }
+
+    private async Task<ErrorOr<GenericResponse<AttendanceDto>>> BuildResponseAsync(
+        Guid attendanceId, string message, CancellationToken cancellationToken)
+    {
         var attendance = await _context.Attendances
             .IgnoreQueryFilters()
             .AsNoTracking()
@@ -196,11 +242,10 @@ public class CheckInOutCommandHandler
             ApprovedDate = attendance.ApprovedDate
         };
 
-        var action = request.PunchType == AttendancePunchType.CheckIn ? "Check-in" : "Check-out";
         return new GenericResponse<AttendanceDto>
         {
             Success = true,
-            Message = $"{action} recorded successfully via {request.Method}.",
+            Message = message,
             Data = dto
         };
     }

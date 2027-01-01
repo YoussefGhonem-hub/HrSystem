@@ -18,6 +18,11 @@ public class AttendancePunchConfiguration : IEntityTypeConfiguration<AttendanceP
         builder.HasIndex(x => new { x.AttendanceId, x.OccurredAtUtc });
         builder.HasIndex(x => new { x.EmployeeId, x.OccurredAtUtc });
 
+        builder.Property(x => x.ClientRequestId).HasMaxLength(64);
+        builder.HasIndex(x => new { x.TenantId, x.EmployeeId, x.ClientRequestId })
+            .IsUnique()
+            .HasFilter("[ClientRequestId] IS NOT NULL AND [IsDeleted] = 0");
+
         builder.HasOne(x => x.Attendance)
             .WithMany()
             .HasForeignKey(x => x.AttendanceId)

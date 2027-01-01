@@ -23,5 +23,11 @@ public class AttendancePunch : BaseAuditableEntity
     public double? Longitude { get; set; }
     public Guid? CheckInPointId { get; set; }
 
+    /// <summary>
+    /// B-10: the <c>Idempotency-Key</c> the app sent with the punch. Unique per employee, so the same
+    /// punch sent again (timeout, second tap) is answered with this row instead of being recorded twice.
+    /// </summary>
+    public string? ClientRequestId { get; set; }
+
     public virtual Attendance Attendance { get; set; } = null!;
 }

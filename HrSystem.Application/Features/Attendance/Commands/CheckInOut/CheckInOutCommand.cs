@@ -3,6 +3,7 @@ using HrSystem.Application.Features.Attendance.Queries.GetAttendanceById;
 using HrSystem.Domain.Enums;
 using HrSystem.Shared.Common;
 using MediatR;
+using System.Text.Json.Serialization;
 
 namespace HrSystem.Application.Features.Attendance.Commands.CheckInOut;
 
@@ -29,4 +30,11 @@ public record CheckInOutCommand(
     DateTime? EventTime,
 
     string? Notes
-) : IRequest<ErrorOr<GenericResponse<AttendanceDto>>>;
+) : IRequest<ErrorOr<GenericResponse<AttendanceDto>>>
+{
+    /// <summary>B-10: taken from the <c>Idempotency-Key</c> header, never from the body.</summary>
+    [JsonIgnore]
+    public string? IdempotencyKey { get; init; }
+
+    public const int MaxIdempotencyKeyLength = 64;
+}
