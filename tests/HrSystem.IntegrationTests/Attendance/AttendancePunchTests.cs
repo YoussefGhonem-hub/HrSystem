@@ -54,7 +54,7 @@ public sealed class AttendancePunchTests
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
 
         var row = await AttendanceTestData.QueryAsync(shared, db => db.Attendances.IgnoreQueryFilters()
-            .SingleAsync(a => a.EmployeeId == employee.EmployeeId && !a.IsConfigurationRecord));
+            .SingleAsync(a => a.EmployeeId == employee.EmployeeId));
         var expected = BranchTime.ToLocal(instant, Cairo);
         (row.Date + row.CheckInTime!.Value - expected).Duration().Should().BeLessThan(TimeSpan.FromSeconds(2));
     }
@@ -306,7 +306,7 @@ public sealed class AttendancePunchTests
 
         public Task<List<HrSystem.Domain.Entities.Attendance.Attendance>> RowsAsync(SharedWorld shared) =>
             AttendanceTestData.QueryAsync(shared, db => db.Attendances.IgnoreQueryFilters().AsNoTracking()
-                .Where(a => a.EmployeeId == EmployeeId && !a.IsConfigurationRecord).ToListAsync());
+                .Where(a => a.EmployeeId == EmployeeId).ToListAsync());
     }
 
     /// <summary>A separate organization with fingerprint settings, a 09:00–17:00 schedule (15m grace) and a device.</summary>

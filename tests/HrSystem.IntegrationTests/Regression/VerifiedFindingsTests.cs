@@ -97,7 +97,7 @@ public sealed class VerifiedFindingsTests
         quickResponse.IsSuccessStatusCode.Should().BeTrue(await quickResponse.Content.ReadAsStringAsync());
 
         var stored = await QueryAsync(shared, db => db.Attendances.IgnoreQueryFilters()
-            .Where(a => !a.IsConfigurationRecord && (a.EmployeeId == self.EmployeeId || a.EmployeeId == other.EmployeeId))
+            .Where(a => (a.EmployeeId == self.EmployeeId || a.EmployeeId == other.EmployeeId))
             .Select(a => new { a.EmployeeId, a.Date, a.CheckInTime })
             .ToListAsync());
 

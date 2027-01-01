@@ -64,7 +64,8 @@ public static class AttendanceMetricsCalculator
     }
 
     /// <summary>
-    /// Recomputes WorkedHours and every derived field from the branch work schedule.
+    /// Recomputes WorkedHours and every derived field from the employee's schedule: the branch work schedule,
+    /// with the shift, days and grace of the employee's active attendance policy (ATT-09).
     /// </summary>
     /// <param name="preserveStatusId">
     /// When supplied and it is one of <see cref="ManualStatuses"/>, the status is kept
@@ -77,12 +78,25 @@ public static class AttendanceMetricsCalculator
         CancellationToken cancellationToken,
         Guid? preserveStatusId = null)
     {
-        var schedule = await LoadScheduleAsync(context, branchId, cancellationToken);
+        var schedule = await LoadScheduleAsync(context, branchId, cancellationToken, attendance.EmployeeId);
         Apply(attendance, schedule, preserveStatusId);
     }
 
-    /// <summary>The branch's active work schedule (default first), or null.</summary>
+    /// <summary>
+    /// The branch's active work schedule (default first), or null; with <paramref name="employeeId"/>, overridden
+    /// by that employee's active attendance policy (ATT-09).
+    /// </summary>
     public static async Task<BranchWorkSchedule?> LoadScheduleAsync(
+        ApplicationDbContext context, Guid? branchId, CancellationToken cancellationToken, Guid? employeeId = null)
+    {
+        var branch = await LoadBranchScheduleAsync(context, branchId, cancellationToken);
+        if (employeeId is null)
+            return branch;
+        var policy = await EmployeeSchedules.ActivePolicyAsync(context, employeeId, cancellationToken);
+        return EmployeeSchedules.Effective(branch, policy);
+    }
+
+    private static async Task<BranchWorkSchedule?> LoadBranchScheduleAsync(
         ApplicationDbContext context, Guid? branchId, CancellationToken cancellationToken)
     {
         if (!branchId.HasValue || branchId.Value == Guid.Empty)

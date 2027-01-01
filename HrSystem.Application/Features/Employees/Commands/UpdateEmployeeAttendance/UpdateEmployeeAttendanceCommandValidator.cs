@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentValidation;
+using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Infrustructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,15 +20,10 @@ public class UpdateEmployeeAttendanceCommandValidator : AbstractValidator<Update
             .NotEmpty().WithMessage("Employee ID is required")
             .MustAsync(EmployeeExists).WithMessage("Employee not found");
 
-        RuleFor(x => x.WorkShift).MaximumLength(128);
-        RuleFor(x => x.WorkDays).MaximumLength(128);
-        RuleFor(x => x.GracePeriod).MaximumLength(64);
-        RuleFor(x => x.MaxLatePerMonth).MaximumLength(64);
-        RuleFor(x => x.AttendanceMethod).MaximumLength(128);
-        RuleFor(x => x.LateDeductionPolicy).MaximumLength(128);
-        RuleFor(x => x.AbsenceDeductionPolicy).MaximumLength(128);
-        RuleFor(x => x.HalfDayRule).MaximumLength(128);
-        RuleFor(x => x.MissingCheckoutHandling).MaximumLength(128);
+        RuleFor(x => new EmployeeAttendancePolicyInput(
+                x.IsActive, x.StartTime, x.EndTime, x.WorkDays, x.GracePeriodLateMinutes, x.GracePeriodEarlyLeaveMinutes))
+            .SetValidator(new EmployeeAttendancePolicyInputValidator())
+            .OverridePropertyName(string.Empty);
     }
 
     private async Task<bool> EmployeeExists(Guid employeeId, CancellationToken cancellationToken)

@@ -2,6 +2,7 @@ using ErrorOr;
 using HrSystem.Application.Common.Extensions;
 using HrSystem.Application.Common.PaginatedList;
 using HrSystem.Application.Common.Time;
+using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -452,6 +453,10 @@ public class GetAttendancesListQueryHandler : IRequestHandler<GetAttendancesList
                     .ThenByDescending(s => s.CreatedDate)
                     .First());
 
+        // ATT-09: an employee with an active attendance policy has the policy's weekend.
+        var employeeDays = (await EmployeeSchedules.ActivePoliciesAsync(_context, employeeBranchMap.Keys.ToList(), cancellationToken))
+            .ToDictionary(p => p.Key, p => EmployeeSchedules.Days(p.Value));
+
         var holidays = await _context.BranchHolidays
             .AsNoTracking()
             .ApplyBranchScope()
@@ -540,7 +545,9 @@ public class GetAttendancesListQueryHandler : IRequestHandler<GetAttendancesList
                 continue;
             }
 
-            var isWeekend = IsWeekend(date, resolvedBranchId, scheduleByBranch);
+            var isWeekend = employeeDays.TryGetValue(item.EmployeeId, out var ownDays)
+                ? AttendanceCalendar.IsOff(date, ownDays)
+                : IsWeekend(date, resolvedBranchId, scheduleByBranch);
             if (isWeekend)
             {
                 items[i] = item with

@@ -53,7 +53,6 @@ public class CreateAttendanceCommandValidator : AbstractValidator<CreateAttendan
     {
         return !await _context.Attendances.AnyAsync(
             a => a.EmployeeId == command.EmployeeId
-                && !a.IsConfigurationRecord
                 && a.Date.Date == date.Date,
             cancellationToken);
     }

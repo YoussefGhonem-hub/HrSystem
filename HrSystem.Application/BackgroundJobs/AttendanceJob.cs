@@ -66,7 +66,7 @@ public sealed class AttendanceJob(
         var oldest = today.AddDays(-AutoCheckoutLookBackDays);
         var closesToday = localNow.TimeOfDay >= closeAt;
         var open = await context.Attendances.AsNoTracking()
-            .Where(a => a.BranchId == branchId && !a.IsDeleted && !a.IsConfigurationRecord
+            .Where(a => a.BranchId == branchId && !a.IsDeleted
                         && a.CheckInTime != null && a.CheckOutTime == null
                         && a.Date >= oldest && (a.Date < today || (closesToday && a.Date == today)))
             .Select(a => new { a.Id, a.EmployeeId, a.Date, CheckIn = a.CheckInTime!.Value })
@@ -111,15 +111,19 @@ public sealed class AttendanceJob(
 
     public async Task<int> MarkAbsentAsync(Guid organizationId, Guid branchId, DateTime date, CancellationToken cancellationToken)
     {
-        var calendar = await AttendanceCalendar.LoadAsync(context, [branchId], date, date, cancellationToken);
-        if (calendar.IsWeekend(date, branchId) || calendar.IsHoliday(date, branchId))
-            return 0;
-
         var expected = await ExpectedEmployeesAsync(branchId, date, cancellationToken);
         if (expected.Count == 0)
             return 0;
 
-        var ids = expected.Select(e => e.Id).ToList();
+        // ATT-09: the weekend is the employee's (active attendance policy), else the branch schedule's.
+        var calendar = await AttendanceCalendar.LoadAsync(context, [branchId], date, date, cancellationToken,
+            expected.Select(e => e.Id).ToList());
+        if (calendar.IsHoliday(date, branchId))
+            return 0;
+
+        var ids = expected.Select(e => e.Id).Where(id => !calendar.IsWeekend(date, branchId, id)).ToList();
+        if (ids.Count == 0)
+            return 0;
         var recorded = await context.Attendances.AsNoTracking()
             .Where(a => a.Date == date && !a.IsDeleted && ids.Contains(a.EmployeeId))
             .Select(a => a.EmployeeId)
@@ -160,19 +164,33 @@ public sealed class AttendanceJob(
     public async Task<int> RemindAsync(Guid branchId, DateTime localNow, CancellationToken cancellationToken)
     {
         var today = localNow.Date;
-        var schedule = await AttendanceMetricsCalculator.LoadScheduleAsync(context, branchId, cancellationToken);
-        if (schedule is null)
-            return 0;
-        var sinceStart = localNow.TimeOfDay - schedule.StartTime;
-        if (sinceStart < ReminderFrom || sinceStart > ReminderUntil)
-            return 0;
-
-        var calendar = await AttendanceCalendar.LoadAsync(context, [branchId], today, today, cancellationToken);
-        if (calendar.IsWeekend(today, branchId) || calendar.IsHoliday(today, branchId))
-            return 0;
+        var branchSchedule = await AttendanceMetricsCalculator.LoadScheduleAsync(context, branchId, cancellationToken);
 
         var expected = await ExpectedEmployeesAsync(branchId, today, cancellationToken);
-        var withAccount = expected.Where(e => e.UserId.HasValue).ToList();
+        var candidates = expected.Where(e => e.UserId.HasValue).ToList();
+        if (candidates.Count == 0)
+            return 0;
+
+        // ATT-09: each employee is reminded after the start of their own shift, on their own working days.
+        var candidateIds = candidates.Select(e => e.Id).ToList();
+        var policies = await EmployeeSchedules.ActivePoliciesAsync(context, candidateIds, cancellationToken);
+        var calendar = await AttendanceCalendar.LoadAsync(context, [branchId], today, today, cancellationToken, candidateIds);
+        if (calendar.IsHoliday(today, branchId))
+            return 0;
+
+        var withAccount = new List<ExpectedEmployee>();
+        var startOf = new Dictionary<Guid, TimeSpan>();
+        foreach (var employee in candidates)
+        {
+            var schedule = EmployeeSchedules.Effective(branchSchedule, policies.GetValueOrDefault(employee.Id));
+            if (schedule is null || calendar.IsWeekend(today, branchId, employee.Id))
+                continue;
+            var sinceStart = localNow.TimeOfDay - schedule.StartTime;
+            if (sinceStart < ReminderFrom || sinceStart > ReminderUntil)
+                continue;
+            withAccount.Add(employee);
+            startOf[employee.Id] = schedule.StartTime;
+        }
         if (withAccount.Count == 0)
             return 0;
 
@@ -182,15 +200,20 @@ public sealed class AttendanceJob(
             .Select(a => a.EmployeeId)
             .ToListAsync(cancellationToken);
         var onLeave = await AttendanceCalendar.GetOnLeaveEmployeeIdsAsync(context, ids, today, cancellationToken);
-        var users = withAccount.Where(e => !recorded.Contains(e.Id) && !onLeave.Contains(e.Id)).Select(e => e.UserId!.Value).ToList();
-
-        return await notifier.NotifyAsync(users, new NotificationMessage(
-            NotificationTypes.CheckInReminder,
-            "Don't forget to check in",
-            "لا تنسَ تسجيل الحضور",
-            $"Your shift started at {schedule.StartTime:hh\\:mm} and no check-in is recorded today.",
-            $"بدأت ورديتك الساعة {schedule.StartTime:hh\\:mm} ولم يُسجَّل حضورك اليوم.",
-            "Attendance", null, $"checkin-reminder:{today:yyyyMMdd}"), cancellationToken);
+        var reminded = 0;
+        foreach (var group in withAccount.Where(e => !recorded.Contains(e.Id) && !onLeave.Contains(e.Id))
+                     .GroupBy(e => startOf[e.Id]))
+        {
+            var start = group.Key;
+            reminded += await notifier.NotifyAsync(group.Select(e => e.UserId!.Value).ToList(), new NotificationMessage(
+                NotificationTypes.CheckInReminder,
+                "Don't forget to check in",
+                "لا تنسَ تسجيل الحضور",
+                $"Your shift started at {start:hh\\:mm} and no check-in is recorded today.",
+                $"بدأت ورديتك الساعة {start:hh\\:mm} ولم يُسجَّل حضورك اليوم.",
+                "Attendance", null, $"checkin-reminder:{today:yyyyMMdd}"), cancellationToken);
+        }
+        return reminded;
     }
 
     private sealed record ExpectedEmployee(Guid Id, Guid? UserId);

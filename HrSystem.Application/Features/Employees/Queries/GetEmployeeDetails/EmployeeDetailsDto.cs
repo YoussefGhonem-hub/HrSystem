@@ -75,19 +75,36 @@ public class EmployeePayrollDetailsDto
     public List<EmployeePayslipHistoryItemDto> PayrollHistory { get; set; } = new();
 }
 
+/// <summary>
+/// ATT-09 (D-14): the employee's own attendance policy (shift, working days, grace), whether it is in use, and
+/// the branch schedule that applies when it is not.
+/// </summary>
 public class EmployeeAttendanceDetailsDto
 {
-    public string? WorkShift { get; set; }
-    public string? WorkDays { get; set; }
-    public string? GracePeriod { get; set; }
-    public string? MaxLatePerMonth { get; set; }
-    public bool OvertimeEligible { get; set; }
-    public string? AttendanceMethod { get; set; }
-    public string? LateDeductionPolicy { get; set; }
-    public string? AbsenceDeductionPolicy { get; set; }
-    public string? HalfDayRule { get; set; }
-    public string? MissingCheckoutHandling { get; set; }
+    public bool HasPolicy { get; set; }
+    public bool IsActive { get; set; }
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+    public List<string> WorkDays { get; set; } = new();
+    public int? GracePeriodLateMinutes { get; set; }
+    public int? GracePeriodEarlyLeaveMinutes { get; set; }
+
+    /// <summary>The old free-text values moved from the configuration record, for HR to review.</summary>
+    public string? LegacyWorkShift { get; set; }
+    public string? LegacyWorkDays { get; set; }
+    public string? LegacyGracePeriod { get; set; }
+
+    public EmployeeBranchScheduleDto? BranchSchedule { get; set; }
     public List<EmployeeAttendanceHistoryItemDto> AttendanceHistory { get; set; } = new();
+}
+
+public class EmployeeBranchScheduleDto
+{
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+    public List<string> WorkDays { get; set; } = new();
+    public int? GracePeriodLateMinutes { get; set; }
+    public int? GracePeriodEarlyLeaveMinutes { get; set; }
 }
 
 public class EmployeeDocumentGroupDetailsDto

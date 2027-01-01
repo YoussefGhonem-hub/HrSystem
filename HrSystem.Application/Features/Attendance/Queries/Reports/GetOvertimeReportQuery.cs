@@ -50,7 +50,6 @@ public class GetOvertimeReportQueryHandler
             .Include(a => a.Employee)
                 .ThenInclude(e => e.Salaries)
             .Where(a => !a.IsDeleted
-                && !a.IsConfigurationRecord
                 && a.IsOvertime
                 && a.OvertimeHours != null
                 && a.Date.Date >= from

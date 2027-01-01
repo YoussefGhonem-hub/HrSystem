@@ -12,7 +12,6 @@ public static class AttendanceFilterExtensions
         bool? isOvertime,
         string? searchTerm = null)
     {
-        query = query.Where(a => !a.IsConfigurationRecord);
 
         if (!string.IsNullOrWhiteSpace(searchTerm))
         {

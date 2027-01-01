@@ -60,7 +60,8 @@ public class CreateVacationRequestCommandHandler(ApplicationDbContext context, R
         if (!RequestSubmitter.IsUsable(vacationType, "vacation", out var typeError))
             return typeError;
 
-        var days = await VacationDays.CountAsync(context, draft.Employee.BranchId, startDate, endDate, request.IsHalfDay, cancellationToken);
+        var days = await VacationDays.CountAsync(context, draft.Employee.BranchId, startDate, endDate, request.IsHalfDay, cancellationToken,
+            draft.Employee.Id);
         if (days.IsError)
             return days.Errors;
         var totalDays = days.Value;

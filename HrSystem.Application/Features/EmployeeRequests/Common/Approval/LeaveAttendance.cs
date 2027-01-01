@@ -25,15 +25,16 @@ public static class LeaveAttendance
         var from = request.StartDate.Value.Date;
         var to = request.EndDate.Value.Date;
         var branchId = request.Employee?.BranchId ?? request.BranchId;
-        var calendar = await AttendanceCalendar.LoadAsync(context, branchId.HasValue ? [branchId.Value] : [], from, to, cancellationToken);
+        var calendar = await AttendanceCalendar.LoadAsync(context, branchId.HasValue ? [branchId.Value] : [], from, to, cancellationToken,
+            [request.EmployeeId]);
         var existing = await context.Attendances
-            .Where(a => a.EmployeeId == request.EmployeeId && !a.IsConfigurationRecord && a.Date >= from && a.Date <= to)
+            .Where(a => a.EmployeeId == request.EmployeeId && a.Date >= from && a.Date <= to)
             .ToDictionaryAsync(a => a.Date.Date, cancellationToken);
         var userId = CurrentUser.Id ?? Guid.Empty;
 
         for (var day = from; day <= to; day = day.AddDays(1))
         {
-            if (calendar.IsWeekend(day, branchId) || calendar.IsHoliday(day, branchId))
+            if (calendar.IsWeekend(day, branchId, request.EmployeeId) || calendar.IsHoliday(day, branchId))
                 continue;
 
             if (existing.TryGetValue(day, out var attendance))

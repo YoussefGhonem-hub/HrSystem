@@ -117,28 +117,6 @@ public sealed class AttendanceRulesTests
         again.StatusCode.Should().Be(HttpStatusCode.OK, "DATA-10: the unique index ignores deleted rows");
     }
 
-    [Fact]
-    public async Task Policy_Update_Twice_Same_Day_Idempotent()
-    {
-        var shared = await _sql.WorldAsync();
-        var hr = await shared.Api.AsAsync(shared.World.B.User(RoleNames.HRManager, branch: 1));
-        var employee = await TenantFixture.AddUserAsync(shared.Factory, shared.World.B, RoleNames.Employee, branch: 1);
-        object Body(string shift) => new
-        {
-            employeeId = employee.EmployeeId, workShift = shift, workDays = "Sun-Thu", gracePeriod = "15",
-            maxLatePerMonth = "3", overtimeEligible = true, attendanceMethod = "Location",
-            lateDeductionPolicy = "None", absenceDeductionPolicy = "None", halfDayRule = "None", missingCheckoutHandling = "Present"
-        };
-
-        (await hr.PutAsJsonAsync($"api/Employees/{employee.EmployeeId}/attendance", Body("Morning"))).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await hr.PutAsJsonAsync($"api/Employees/{employee.EmployeeId}/attendance", Body("Evening"))).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        var configRows = await AttendanceTestData.QueryAsync(shared, db => db.Attendances.IgnoreQueryFilters()
-            .Where(a => a.EmployeeId == employee.EmployeeId && a.IsConfigurationRecord && !a.IsDeleted).ToListAsync());
-        configRows.Should().ContainSingle();
-        configRows[0].WorkShift.Should().Be("Evening");
-    }
-
     // ── helpers ──────────────────────────────────────────────
 
     private sealed record RulesOrg(Guid OrganizationId, Guid BranchId, Guid SettingId, TestUser User);

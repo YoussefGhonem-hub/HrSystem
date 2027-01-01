@@ -260,7 +260,7 @@ public sealed class PayrollRunContext
         int unpaidLeave = 0, workingDays = 0;
         var paidSet = paidDates.ToHashSet();
         foreach (var date in paidDates)
-            if (_ledger.IsCalendarWorkingDay(employee.BranchId, date)) workingDays++;
+            if (_ledger.IsCalendarWorkingDay(employee.BranchId, employee.Id, date)) workingDays++;
         var today = _ledger.TodayFor(employee.BranchId);
         foreach (var day in _ledger.Days(employee.Id))
         {

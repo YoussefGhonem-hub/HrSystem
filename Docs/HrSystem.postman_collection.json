@@ -4869,7 +4869,17 @@
                   "value": ""
                 },
                 {
-                  "key": "Attendance.WorkShift",
+                  "key": "Attendance.IsActive",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "Attendance.StartTime",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "Attendance.EndTime",
                   "type": "text",
                   "value": ""
                 },
@@ -4879,42 +4889,17 @@
                   "value": ""
                 },
                 {
-                  "key": "Attendance.GracePeriod",
+                  "key": "Attendance.GracePeriodLateMinutes",
                   "type": "text",
                   "value": ""
                 },
                 {
-                  "key": "Attendance.MaxLatePerMonth",
+                  "key": "Attendance.GracePeriodEarlyLeaveMinutes",
                   "type": "text",
                   "value": ""
                 },
                 {
-                  "key": "Attendance.OvertimeEligible",
-                  "type": "text",
-                  "value": ""
-                },
-                {
-                  "key": "Attendance.AttendanceMethod",
-                  "type": "text",
-                  "value": ""
-                },
-                {
-                  "key": "Attendance.LateDeductionPolicy",
-                  "type": "text",
-                  "value": ""
-                },
-                {
-                  "key": "Attendance.AbsenceDeductionPolicy",
-                  "type": "text",
-                  "value": ""
-                },
-                {
-                  "key": "Attendance.HalfDayRule",
-                  "type": "text",
-                  "value": ""
-                },
-                {
-                  "key": "Attendance.MissingCheckoutHandling",
+                  "key": "Attendance.IsEmpty",
                   "type": "text",
                   "value": ""
                 },
@@ -5529,7 +5514,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"employeeId\": \"00000000-0000-0000-0000-000000000000\",\n  \"workShift\": \"string\",\n  \"workDays\": \"string\",\n  \"gracePeriod\": \"string\",\n  \"maxLatePerMonth\": \"string\",\n  \"overtimeEligible\": false,\n  \"attendanceMethod\": \"string\",\n  \"lateDeductionPolicy\": \"string\",\n  \"absenceDeductionPolicy\": \"string\",\n  \"halfDayRule\": \"string\",\n  \"missingCheckoutHandling\": \"string\"\n}",
+              "raw": "{\n  \"employeeId\": \"00000000-0000-0000-0000-000000000000\",\n  \"isActive\": false,\n  \"startTime\": \"string\",\n  \"endTime\": \"string\",\n  \"workDays\": [\n    \"string\"\n  ],\n  \"gracePeriodLateMinutes\": 0,\n  \"gracePeriodEarlyLeaveMinutes\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -9500,7 +9485,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cycleType\": 1,\n  \"customCutoffStartDay\": 0,\n  \"customCutoffEndDay\": 0,\n  \"anchorDate\": \"2027-01-01\",\n  \"notes\": \"string\",\n  \"deductAbsence\": false\n}",
+              "raw": "{\n  \"cycleType\": 1,\n  \"customCutoffStartDay\": 0,\n  \"customCutoffEndDay\": 0,\n  \"anchorDate\": \"2027-01-01\",\n  \"notes\": \"string\",\n  \"deductAbsence\": false,\n  \"deductLateness\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

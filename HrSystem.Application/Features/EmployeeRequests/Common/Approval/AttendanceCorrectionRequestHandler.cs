@@ -63,7 +63,7 @@ public sealed class AttendanceCorrectionRequestHandler(ApplicationDbContext cont
 
         var day = date.Date;
         var attendance = await context.Attendances.FirstOrDefaultAsync(a =>
-            !a.IsDeleted && !a.IsConfigurationRecord && a.EmployeeId == request.EmployeeId && a.Date == day, cancellationToken);
+            !a.IsDeleted && a.EmployeeId == request.EmployeeId && a.Date == day, cancellationToken);
 
         if (attendance is null)
         {

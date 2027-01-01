@@ -21,7 +21,7 @@ public class UpdateAttendanceCommandHandler : IRequestHandler<UpdateAttendanceCo
     {
         var attendance = await _context.Attendances
             .Include(a => a.Employee)
-            .FirstOrDefaultAsync(a => a.Id == request.Id && !a.IsConfigurationRecord, cancellationToken);
+            .FirstOrDefaultAsync(a => a.Id == request.Id, cancellationToken);
 
         if (attendance == null)
         {
@@ -62,7 +62,7 @@ public class UpdateAttendanceCommandHandler : IRequestHandler<UpdateAttendanceCo
         var updatedAttendance = await _context.Attendances
             .Include(a => a.Employee)
             .Include(a => a.Status)
-            .FirstAsync(a => a.Id == attendance.Id && !a.IsConfigurationRecord, cancellationToken);
+            .FirstAsync(a => a.Id == attendance.Id, cancellationToken);
 
         var dto = new AttendanceDto
         {

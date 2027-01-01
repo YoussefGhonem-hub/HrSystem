@@ -315,5 +315,5 @@ public sealed class AttendanceImportTests
 
     private static Task<List<HrSystem.Domain.Entities.Attendance.Attendance>> RowsAsync(SharedWorld shared, Guid employeeId) =>
         AttendanceTestData.QueryAsync(shared, db => db.Attendances.IgnoreQueryFilters().AsNoTracking()
-            .Where(a => a.EmployeeId == employeeId && !a.IsDeleted && !a.IsConfigurationRecord).ToListAsync());
+            .Where(a => a.EmployeeId == employeeId && !a.IsDeleted).ToListAsync());
 }

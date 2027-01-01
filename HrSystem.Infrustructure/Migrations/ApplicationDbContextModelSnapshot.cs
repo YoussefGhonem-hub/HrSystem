@@ -303,19 +303,11 @@ namespace HrSystem.Infrustructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("AbsenceDeductionPolicy")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
-
                     b.Property<string>("ApprovedBy")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("ApprovedDate")
                         .HasColumnType("datetime2");
-
-                    b.Property<string>("AttendanceMethod")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
 
                     b.Property<Guid?>("BranchId")
                         .HasColumnType("uniqueidentifier");
@@ -382,18 +374,9 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("GracePeriod")
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
                     b.Property<string>("HalfDayRule")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
-
-                    b.Property<bool>("IsConfigurationRecord")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(false);
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -407,20 +390,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<bool>("IsOvertime")
                         .HasColumnType("bit");
 
-                    b.Property<string>("LateDeductionPolicy")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
-
                     b.Property<TimeSpan?>("LateMinutes")
                         .HasColumnType("time");
-
-                    b.Property<string>("MaxLatePerMonth")
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<string>("MissingCheckoutHandling")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
 
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uniqueidentifier");
@@ -431,11 +402,6 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<bool>("OvertimeEligible")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(false);
-
                     b.Property<TimeSpan?>("OvertimeHours")
                         .HasColumnType("time");
 
@@ -444,14 +410,6 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("WorkDays")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
-
-                    b.Property<string>("WorkShift")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
 
                     b.Property<TimeSpan?>("WorkedHours")
                         .HasColumnType("time");
@@ -466,7 +424,7 @@ namespace HrSystem.Infrustructure.Migrations
 
                     b.HasIndex("StatusId");
 
-                    b.HasIndex("EmployeeId", "Date", "IsConfigurationRecord")
+                    b.HasIndex("EmployeeId", "Date")
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
 
@@ -966,6 +924,103 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.ToTable("BranchCheckInPoints", "Attendance");
+                });
+
+            modelBuilder.Entity("HrSystem.Domain.Entities.Attendance.EmployeeAttendancePolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<TimeSpan?>("EndTime")
+                        .HasColumnType("time");
+
+                    b.Property<int?>("GracePeriodEarlyLeaveMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("GracePeriodLateMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsFriday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsMonday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSaturday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSunday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsThursday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsTuesday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsWednesday")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LegacyGracePeriod")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("LegacyWorkDays")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("LegacyWorkShift")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ModifiedDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<TimeSpan?>("StartTime")
+                        .HasColumnType("time");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("IsDeleted");
+
+                    b.HasIndex("TenantId", "EmployeeId")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("EmployeeAttendancePolicies", "Attendance");
                 });
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Attendance.EmployeeBiometric", b =>
@@ -7265,6 +7320,17 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Navigation("Branch");
 
                     b.Navigation("BranchAttendanceSetting");
+                });
+
+            modelBuilder.Entity("HrSystem.Domain.Entities.Attendance.EmployeeAttendancePolicy", b =>
+                {
+                    b.HasOne("HrSystem.Domain.Entities.Employee.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
                 });
 
             modelBuilder.Entity("HrSystem.Domain.Entities.Attendance.EmployeeBiometric", b =>

@@ -1,5 +1,6 @@
 using ErrorOr;
 using HrSystem.Application.Common.Time;
+using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.CurrentUser;
@@ -56,7 +57,6 @@ public class GetLateArrivalsReportQueryHandler
             .Include(a => a.Employee)
                 .ThenInclude(e => e.Department)
             .Where(a => !a.IsDeleted
-                && !a.IsConfigurationRecord
                 && a.IsLate
                 && a.Date.Date >= from
                 && a.Date.Date <= to);
@@ -75,13 +75,17 @@ public class GetLateArrivalsReportQueryHandler
             .ThenBy(a => a.Employee.FirstNameEn)
             .ToListAsync(cancellationToken);
 
+        // ATT-09: an employee with an active attendance policy starts at the policy's time.
+        var policies = await EmployeeSchedules.ActivePoliciesAsync(
+            _context, records.Select(a => a.EmployeeId).Distinct().ToList(), cancellationToken);
+
         var rows = records.Select(a => new LateArrivalRowDto
         {
             EmployeeCode = a.Employee.EmployeeCode,
             EmployeeName = a.Employee.FirstNameEn + " " + a.Employee.LastNameEn,
             Department = a.Employee.Department?.NameEn ?? string.Empty,
             Date = a.Date,
-            ScheduledStartTime = schedule?.StartTime,
+            ScheduledStartTime = policies.GetValueOrDefault(a.EmployeeId)?.StartTime ?? schedule?.StartTime,
             ActualCheckIn = a.CheckInTime,
             MinutesLate = a.LateMinutes.HasValue ? (int)a.LateMinutes.Value.TotalMinutes : 0
         }).ToList();

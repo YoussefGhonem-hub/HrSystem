@@ -136,7 +136,7 @@ public sealed class BranchIsolationTests
         return await QueryAsync(shared, async db =>
         {
             var row = await db.Attendances.IgnoreQueryFilters()
-                .SingleAsync(a => a.EmployeeId == employee.EmployeeId && !a.IsConfigurationRecord);
+                .SingleAsync(a => a.EmployeeId == employee.EmployeeId);
             return (row.Id, row.StatusId);
         });
     }

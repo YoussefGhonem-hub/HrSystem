@@ -189,7 +189,7 @@ public sealed class NewTenantSmokeTests
             Request = await db.EmployeeRequests.IgnoreQueryFilters().Where(r => r.Id == requestId)
                 .Select(r => new { r.TenantId, r.BranchId, Status = r.Status.ToString() }).SingleAsync(),
             Attendance = await db.Attendances.IgnoreQueryFilters()
-                .CountAsync(a => a.EmployeeId == employeeId && !a.IsConfigurationRecord && !a.IsDeleted),
+                .CountAsync(a => a.EmployeeId == employeeId && !a.IsDeleted),
             Payslips = await db.Payslips.IgnoreQueryFilters().Where(p => p.EmployeeId == employeeId && !p.IsDeleted)
                 .Select(p => new { p.TenantId, p.IncomeTax, p.NetSalary }).ToListAsync(),
             Goals = await db.Goals.IgnoreQueryFilters().CountAsync(g => g.EmployeeId == employeeId && g.TenantId == organizationId)

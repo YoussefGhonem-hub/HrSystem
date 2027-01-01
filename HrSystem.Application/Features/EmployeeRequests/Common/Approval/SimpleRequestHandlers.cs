@@ -41,7 +41,7 @@ public sealed class OvertimeRequestHandler(ApplicationDbContext context) : IRequ
         // the smaller of measured and planned is paid; otherwise (approved ahead of the day) the planned hours.
         var day = detail.OvertimeDate.Date;
         var measured = await context.Attendances.AsNoTracking()
-            .Where(a => a.EmployeeId == decision.Request.EmployeeId && a.Date == day && !a.IsConfigurationRecord
+            .Where(a => a.EmployeeId == decision.Request.EmployeeId && a.Date == day
                         && a.CheckInTime != null && a.CheckOutTime != null && a.OvertimeHours != null)
             .Select(a => a.OvertimeHours)
             .FirstOrDefaultAsync(cancellationToken);

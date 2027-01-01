@@ -1241,16 +1241,13 @@ Body (multipart/form-data): `object`
 | `Payroll.Allowances` | PayrollAllowancePayload[] | no |
 | `Payroll.Deductions` | PayrollDeductionPayload[] | no |
 | `Payroll.Notes` | string | no |
-| `Attendance.WorkShift` | string | no |
-| `Attendance.WorkDays` | string | no |
-| `Attendance.GracePeriod` | string | no |
-| `Attendance.MaxLatePerMonth` | string | no |
-| `Attendance.OvertimeEligible` | boolean | no |
-| `Attendance.AttendanceMethod` | string | no |
-| `Attendance.LateDeductionPolicy` | string | no |
-| `Attendance.AbsenceDeductionPolicy` | string | no |
-| `Attendance.HalfDayRule` | string | no |
-| `Attendance.MissingCheckoutHandling` | string | no |
+| `Attendance.IsActive` | boolean | no |
+| `Attendance.StartTime` | string | no |
+| `Attendance.EndTime` | string | no |
+| `Attendance.WorkDays` | string[] | no |
+| `Attendance.GracePeriodLateMinutes` | integer(int32) | no |
+| `Attendance.GracePeriodEarlyLeaveMinutes` | integer(int32) | no |
+| `Attendance.IsEmpty` | boolean | no |
 | `Leaves.Annual` | number(double) | no |
 | `Leaves.Sick` | number(double) | no |
 | `Leaves.Emergency` | number(double) | no |
@@ -1458,16 +1455,12 @@ Body (application/json): `UpdateEmployeeAttendanceCommand`
 | Field | Type | Required |
 |---|---|---|
 | `employeeId` | string(uuid) | no |
-| `workShift` | string? | no |
-| `workDays` | string? | no |
-| `gracePeriod` | string? | no |
-| `maxLatePerMonth` | string? | no |
-| `overtimeEligible` | boolean | no |
-| `attendanceMethod` | string? | no |
-| `lateDeductionPolicy` | string? | no |
-| `absenceDeductionPolicy` | string? | no |
-| `halfDayRule` | string? | no |
-| `missingCheckoutHandling` | string? | no |
+| `isActive` | boolean | no |
+| `startTime` | string? | no |
+| `endTime` | string? | no |
+| `workDays` | string[] | no |
+| `gracePeriodLateMinutes` | integer(int32)? | no |
+| `gracePeriodEarlyLeaveMinutes` | integer(int32)? | no |
 
 ### `GET /api/Employees/{id}/details`
 
@@ -2466,6 +2459,7 @@ Body (application/json): `UpsertPayrollSettingsRequest`
 | `anchorDate` | string(date)? | no |
 | `notes` | string? | no |
 | `deductAbsence` | boolean? | no |
+| `deductLateness` | boolean? | no |
 
 ## Payroll
 

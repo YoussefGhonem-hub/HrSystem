@@ -4,6 +4,7 @@ using System.Linq;
 using ErrorOr;
 using HrSystem.Application.Features.Employees.Commands;
 using HrSystem.Application.Features.Attendance.Common;
+using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Common.Security;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
 using HrSystem.Domain.Enums;
@@ -331,30 +332,37 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
 
     private async Task<EmployeeAttendanceDetailsDto?> GetAttendanceConfigurationAsync(HrSystem.Domain.Entities.Employee.Employee employee, CancellationToken cancellationToken)
     {
-        // INF-01: the global filter hides configuration records; the employee passed EmployeeScope above.
-        var configuration = await AttendanceConfigurationRecords.Of(_context, employee)
+        // ATT-09 (D-14): the employee passed EmployeeScope above.
+        var policy = await _context.EmployeeAttendancePolicies
             .AsNoTracking()
-            .OrderByDescending(a => a.Date)
-            .FirstOrDefaultAsync(cancellationToken);
+            .FirstOrDefaultAsync(p => p.EmployeeId == employee.Id, cancellationToken);
+        var branch = await AttendanceMetricsCalculator.LoadScheduleAsync(_context, employee.BranchId, cancellationToken);
 
-        if (configuration is null)
+        var dto = new EmployeeAttendanceDetailsDto
         {
-            return null;
-        }
-
-        return new EmployeeAttendanceDetailsDto
-        {
-            WorkShift = configuration.WorkShift,
-            WorkDays = configuration.WorkDays,
-            GracePeriod = configuration.GracePeriod,
-            MaxLatePerMonth = configuration.MaxLatePerMonth,
-            OvertimeEligible = configuration.OvertimeEligible,
-            AttendanceMethod = configuration.AttendanceMethod,
-            LateDeductionPolicy = configuration.LateDeductionPolicy,
-            AbsenceDeductionPolicy = configuration.AbsenceDeductionPolicy,
-            HalfDayRule = configuration.HalfDayRule,
-            MissingCheckoutHandling = configuration.MissingCheckoutHandling
+            BranchSchedule = branch is null ? null : new EmployeeBranchScheduleDto
+            {
+                StartTime = EmployeeAttendancePolicyInput.Clock(branch.StartTime),
+                EndTime = EmployeeAttendancePolicyInput.Clock(branch.EndTime),
+                WorkDays = EmployeeAttendancePolicyInput.DaysOf(branch).ToList(),
+                GracePeriodLateMinutes = branch.GracePeriodLate is { } late ? (int)late.TotalMinutes : null,
+                GracePeriodEarlyLeaveMinutes = branch.GracePeriodEarlyLeave is { } early ? (int)early.TotalMinutes : null,
+            }
         };
+        if (policy is null)
+            return dto;
+
+        dto.HasPolicy = true;
+        dto.IsActive = policy.IsActive;
+        dto.StartTime = EmployeeAttendancePolicyInput.Clock(policy.StartTime);
+        dto.EndTime = EmployeeAttendancePolicyInput.Clock(policy.EndTime);
+        dto.WorkDays = EmployeeAttendancePolicyInput.DaysOf(policy).ToList();
+        dto.GracePeriodLateMinutes = policy.GracePeriodLateMinutes;
+        dto.GracePeriodEarlyLeaveMinutes = policy.GracePeriodEarlyLeaveMinutes;
+        dto.LegacyWorkShift = policy.LegacyWorkShift;
+        dto.LegacyWorkDays = policy.LegacyWorkDays;
+        dto.LegacyGracePeriod = policy.LegacyGracePeriod;
+        return dto;
     }
 
     private async Task<List<EmployeeAttendanceHistoryItemDto>> GetAttendanceHistoryAsync(Guid employeeId, int count, CancellationToken cancellationToken)
@@ -366,7 +374,7 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
 
         return await _context.Attendances
             .AsNoTracking()
-            .Where(a => a.EmployeeId == employeeId && !a.IsConfigurationRecord)
+            .Where(a => a.EmployeeId == employeeId)
             .OrderByDescending(a => a.Date)
             .ThenByDescending(a => a.CheckInTime)
             .Take(count)

@@ -133,7 +133,7 @@ public sealed class RequestSideEffectTests
 
     private static async Task<Dictionary<DateTime, Guid>> AttendanceAsync(SharedWorld shared, Guid employeeId, DateTime from, DateTime to) =>
         await QueryAsync(shared, db => db.Attendances.IgnoreQueryFilters()
-            .Where(a => a.EmployeeId == employeeId && !a.IsDeleted && !a.IsConfigurationRecord && a.Date >= from && a.Date <= to)
+            .Where(a => a.EmployeeId == employeeId && !a.IsDeleted && a.Date >= from && a.Date <= to)
             .ToDictionaryAsync(a => a.Date, a => a.StatusId));
 
     private static async Task WithDbAsync(SharedWorld shared, Func<ApplicationDbContext, Task> action)

@@ -57,7 +57,7 @@ public sealed class AttendanceScopeTests
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
 
         var dates = await QueryAsync(shared, db => db.Attendances.IgnoreQueryFilters()
-            .Where(a => a.EmployeeId == employee.EmployeeId && !a.IsConfigurationRecord)
+            .Where(a => a.EmployeeId == employee.EmployeeId)
             .Select(a => a.Date).ToListAsync());
         dates.Should().ContainSingle().Which.Year.Should().NotBe(2020, "a self punch is stamped by the server");
     }

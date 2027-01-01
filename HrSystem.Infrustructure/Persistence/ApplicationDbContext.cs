@@ -73,6 +73,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     public DbSet<HrSystem.Domain.Entities.Attendance.BranchAttendanceSetting> BranchAttendanceSettings => Set<HrSystem.Domain.Entities.Attendance.BranchAttendanceSetting>();
     public DbSet<HrSystem.Domain.Entities.Attendance.BranchCheckInPoint> BranchCheckInPoints => Set<HrSystem.Domain.Entities.Attendance.BranchCheckInPoint>();
     public DbSet<HrSystem.Domain.Entities.Attendance.AttendancePunch> AttendancePunches => Set<HrSystem.Domain.Entities.Attendance.AttendancePunch>();
+    public DbSet<HrSystem.Domain.Entities.Attendance.EmployeeAttendancePolicy> EmployeeAttendancePolicies => Set<HrSystem.Domain.Entities.Attendance.EmployeeAttendancePolicy>();
     public DbSet<HrSystem.Domain.Entities.Attendance.AttendanceDevice> AttendanceDevices => Set<HrSystem.Domain.Entities.Attendance.AttendanceDevice>();
     public DbSet<HrSystem.Domain.Entities.Attendance.AttendanceTimeFixBackup> AttendanceTimeFixBackups => Set<HrSystem.Domain.Entities.Attendance.AttendanceTimeFixBackup>();
 

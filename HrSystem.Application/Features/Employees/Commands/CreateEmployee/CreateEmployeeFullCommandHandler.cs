@@ -258,30 +258,20 @@ public class CreateEmployeeFullCommandHandler : IRequestHandler<CreateEmployeeFu
         DateTime hiringDate,
         CancellationToken cancellationToken)
     {
-        if (attendanceSection is null)
+        // ATT-09 (D-14): nothing entered = the employee follows the branch schedule.
+        if (attendanceSection is null || attendanceSection.IsEmpty)
         {
             return;
         }
 
-        var attendanceProfile = new HrSystem.Domain.Entities.Attendance.Attendance
+        var policy = new HrSystem.Domain.Entities.Attendance.EmployeeAttendancePolicy
         {
             EmployeeId = employee.Id,
-            Date = hiringDate.Date,
-            StatusId = AttendanceStatusIds.Present,
-            IsConfigurationRecord = true,
-            WorkShift = attendanceSection.WorkShift,
-            WorkDays = attendanceSection.WorkDays,
-            GracePeriod = attendanceSection.GracePeriod,
-            MaxLatePerMonth = attendanceSection.MaxLatePerMonth,
-            OvertimeEligible = attendanceSection.OvertimeEligible,
-            AttendanceMethod = attendanceSection.AttendanceMethod,
-            LateDeductionPolicy = attendanceSection.LateDeductionPolicy,
-            AbsenceDeductionPolicy = attendanceSection.AbsenceDeductionPolicy,
-            HalfDayRule = attendanceSection.HalfDayRule,
-            MissingCheckoutHandling = attendanceSection.MissingCheckoutHandling
+            BranchId = employee.BranchId
         };
+        attendanceSection.ToInput().ApplyTo(policy);
 
-        _context.Attendances.Add(attendanceProfile);
+        _context.EmployeeAttendancePolicies.Add(policy);
         await _context.SaveChangesAsync(cancellationToken);
     }
 

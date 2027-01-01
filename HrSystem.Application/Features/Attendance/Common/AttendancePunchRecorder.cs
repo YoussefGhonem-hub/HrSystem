@@ -180,7 +180,7 @@ public sealed class AttendancePunchRecorder
     private Task<AttendanceEntity?> FindDayAsync(Guid employeeId, DateTime date, CancellationToken cancellationToken)
         => _context.Attendances
             .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(a => !a.IsDeleted && !a.IsConfigurationRecord
+            .FirstOrDefaultAsync(a => !a.IsDeleted
                 && a.EmployeeId == employeeId && a.Date == date, cancellationToken);
 
     /// <summary>SQL Server 2601/2627: duplicate key in a unique index or constraint.</summary>

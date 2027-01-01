@@ -119,7 +119,7 @@ public class ImportAttendanceExcelCommandHandler
             {
                 var rows = await _context.Attendances
                     .Where(a => chunk.Contains(a.EmployeeId) && a.Date >= from && a.Date <= to
-                        && !a.IsDeleted && !a.IsConfigurationRecord)
+                        && !a.IsDeleted)
                     .ToListAsync(cancellationToken);
                 foreach (var row in rows)
                     existingDays[(row.EmployeeId, row.Date)] = row;
@@ -129,6 +129,8 @@ public class ImportAttendanceExcelCommandHandler
         var zone = BranchTime.Resolve(branch.TimeZone);
         var today = BranchTime.Today(_clock, zone);
         var schedule = await AttendanceMetricsCalculator.LoadScheduleAsync(_context, request.BranchId, cancellationToken);
+        // ATT-09: employees with an active attendance policy use their own shift, days and grace.
+        var policies = await EmployeeSchedules.ActivePoliciesAsync(_context, employeeIds, cancellationToken);
         var actorId = CurrentUser.Id ?? Guid.Empty;
         int successCount = 0, skippedCount = 0;
 
@@ -173,7 +175,7 @@ public class ImportAttendanceExcelCommandHandler
                     existing.CheckOutTime = day.CheckOut;
                     existing.CheckOutMethod = AttendanceMethod.ExcelImport;
                 }
-                AttendanceMetricsCalculator.Apply(existing, schedule, existing.StatusId);
+                AttendanceMetricsCalculator.Apply(existing, EmployeeSchedules.Effective(schedule, policies.GetValueOrDefault(existing.EmployeeId)), existing.StatusId);
                 existing.MarkAsModified(actorId);
                 AddPunches(existing, emp.Id, emp.TenantId, request.BranchId, day, zone, actorId);
                 successCount++;
@@ -193,7 +195,7 @@ public class ImportAttendanceExcelCommandHandler
                 CheckOutMethod = day.CheckOut.HasValue ? AttendanceMethod.ExcelImport : null,
                 Notes = "Imported from Excel"
             };
-            AttendanceMetricsCalculator.Apply(attendance, schedule);
+            AttendanceMetricsCalculator.Apply(attendance, EmployeeSchedules.Effective(schedule, policies.GetValueOrDefault(attendance.EmployeeId)));
             attendance.MarkAsCreated(actorId);
             _context.Attendances.Add(attendance);
             existingDays[(emp.Id, day.Date)] = attendance;

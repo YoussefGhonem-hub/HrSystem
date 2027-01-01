@@ -55,7 +55,7 @@ public sealed class FixUtcSelfPunchesCommandHandler(ApplicationDbContext context
 
         var candidates = context.Attendances
             .IgnoreQueryFilters()
-            .Where(a => !a.IsDeleted && !a.IsConfigurationRecord && a.BranchId != null)
+            .Where(a => !a.IsDeleted && a.BranchId != null)
             .Where(a => !withPunches.Contains(a.Id));
 
         var alreadyFixed = await candidates.CountAsync(a => fixedIds.Contains(a.Id), cancellationToken);
@@ -82,7 +82,7 @@ public sealed class FixUtcSelfPunchesCommandHandler(ApplicationDbContext context
         var employeeIds = rows.Select(r => r.EmployeeId).Distinct().ToList();
         var occupied = new HashSet<(Guid, DateTime)>(
             (await context.Attendances.IgnoreQueryFilters()
-                .Where(a => !a.IsDeleted && !a.IsConfigurationRecord)
+                .Where(a => !a.IsDeleted)
                 .Where(a => employeeIds.Contains(a.EmployeeId))
                 .Select(a => new { a.EmployeeId, a.Date })
                 .ToListAsync(cancellationToken))

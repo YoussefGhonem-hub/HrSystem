@@ -14,13 +14,16 @@ public sealed class AttendanceCalendar
 {
     private readonly IReadOnlyDictionary<Guid, BranchScheduleDays> _scheduleByBranch;
     private readonly IReadOnlyDictionary<Guid, List<BranchHolidayInfo>> _holidayByBranch;
+    private readonly IReadOnlyDictionary<Guid, BranchScheduleDays> _daysByEmployee;
 
     private AttendanceCalendar(
         IReadOnlyDictionary<Guid, BranchScheduleDays> scheduleByBranch,
-        IReadOnlyDictionary<Guid, List<BranchHolidayInfo>> holidayByBranch)
+        IReadOnlyDictionary<Guid, List<BranchHolidayInfo>> holidayByBranch,
+        IReadOnlyDictionary<Guid, BranchScheduleDays> daysByEmployee)
     {
         _scheduleByBranch = scheduleByBranch;
         _holidayByBranch = holidayByBranch;
+        _daysByEmployee = daysByEmployee;
     }
 
     public static async Task<AttendanceCalendar> LoadAsync(
@@ -28,7 +31,8 @@ public sealed class AttendanceCalendar
         IReadOnlyCollection<Guid> branchIds,
         DateTime fromDate,
         DateTime toDate,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<Guid>? employeeIds = null)
     {
         var minDate = fromDate.Date;
         var maxDate = toDate.Date;
@@ -64,7 +68,11 @@ public sealed class AttendanceCalendar
             .GroupBy(h => h.BranchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        return new AttendanceCalendar(scheduleByBranch, holidayByBranch);
+        // ATT-09 (D-14): an employee with an active attendance policy works the policy's days.
+        var policies = await EmployeeSchedules.ActivePoliciesAsync(context, employeeIds ?? [], cancellationToken);
+        var daysByEmployee = policies.ToDictionary(p => p.Key, p => EmployeeSchedules.Days(p.Value));
+
+        return new AttendanceCalendar(scheduleByBranch, holidayByBranch, daysByEmployee);
     }
 
     /// <summary>
@@ -126,6 +134,14 @@ public sealed class AttendanceCalendar
         return false;
     }
 
+    /// <summary>Weekend for the employee: the days of the employee's active policy, else the branch schedule's.</summary>
+    public bool IsWeekend(DateTime date, Guid? branchId, Guid? employeeId)
+    {
+        if (employeeId.HasValue && _daysByEmployee.TryGetValue(employeeId.Value, out var days))
+            return IsOff(date, days);
+        return IsWeekend(date, branchId);
+    }
+
     public bool IsWeekend(DateTime date, Guid? branchId)
     {
         if (!branchId.HasValue || !_scheduleByBranch.TryGetValue(branchId.Value, out var schedule))
@@ -134,6 +150,11 @@ public sealed class AttendanceCalendar
             return date.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday;
         }
 
+        return IsOff(date, schedule);
+    }
+
+    public static bool IsOff(DateTime date, BranchScheduleDays schedule)
+    {
         return date.DayOfWeek switch
         {
             DayOfWeek.Sunday => !schedule.IsSunday,

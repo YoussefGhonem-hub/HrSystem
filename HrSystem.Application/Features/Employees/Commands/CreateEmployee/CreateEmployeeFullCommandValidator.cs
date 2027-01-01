@@ -245,15 +245,9 @@ public class CreateEmployeeAttendanceSectionValidator : AbstractValidator<Create
 {
     public CreateEmployeeAttendanceSectionValidator()
     {
-        RuleFor(x => x.WorkShift).MaximumLength(128);
-        RuleFor(x => x.WorkDays).MaximumLength(128);
-        RuleFor(x => x.GracePeriod).MaximumLength(64);
-        RuleFor(x => x.MaxLatePerMonth).MaximumLength(64);
-        RuleFor(x => x.AttendanceMethod).MaximumLength(128);
-        RuleFor(x => x.LateDeductionPolicy).MaximumLength(128);
-        RuleFor(x => x.AbsenceDeductionPolicy).MaximumLength(128);
-        RuleFor(x => x.HalfDayRule).MaximumLength(128);
-        RuleFor(x => x.MissingCheckoutHandling).MaximumLength(128);
+        RuleFor(x => x.ToInput())
+            .SetValidator(new HrSystem.Application.Features.Employees.Common.EmployeeAttendancePolicyInputValidator())
+            .OverridePropertyName(string.Empty);
     }
 }
 

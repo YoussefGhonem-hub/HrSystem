@@ -97,7 +97,7 @@ public sealed class AttendanceLedger
         var employeeIds = byId.Keys.ToList();
         var branchIds = employees.Where(e => e.BranchId.HasValue).Select(e => e.BranchId!.Value).Distinct().ToList();
 
-        var calendar = await AttendanceCalendar.LoadAsync(context, branchIds, from, to, cancellationToken);
+        var calendar = await AttendanceCalendar.LoadAsync(context, branchIds, from, to, cancellationToken, employeeIds);
 
         var branches = await context.Branches.AsNoTracking()
             .Where(b => branchIds.Contains(b.Id))
@@ -115,7 +115,7 @@ public sealed class AttendanceLedger
         foreach (var chunk in employeeIds.Chunk(2000))
         {
             var rows = await context.Attendances.AsNoTracking()
-                .Where(a => chunk.Contains(a.EmployeeId) && !a.IsDeleted && !a.IsConfigurationRecord
+                .Where(a => chunk.Contains(a.EmployeeId) && !a.IsDeleted
                             && a.Date >= from && a.Date <= to)
                 .ToListAsync(cancellationToken);
             foreach (var row in rows.OrderBy(r => r.CreatedDate))
@@ -198,14 +198,17 @@ public sealed class AttendanceLedger
 
         var count = 0;
         for (var date = start; date <= end; date = date.AddDays(1))
-            if (!_calendar.IsHoliday(date, employee.BranchId) && !_calendar.IsWeekend(date, employee.BranchId))
+            if (!_calendar.IsHoliday(date, employee.BranchId) && !_calendar.IsWeekend(date, employee.BranchId, employee.Id))
                 count++;
         return count;
     }
 
-    /// <summary>A day that is neither a holiday nor a weekend for the branch (whatever the employee did).</summary>
-    public bool IsCalendarWorkingDay(Guid? branchId, DateTime date) =>
-        !_calendar.IsHoliday(date.Date, branchId) && !_calendar.IsWeekend(date.Date, branchId);
+    /// <summary>
+    /// A day that is neither a holiday of the branch nor a weekend of the employee (the employee's active
+    /// attendance policy, else the branch schedule), whatever the employee did.
+    /// </summary>
+    public bool IsCalendarWorkingDay(Guid? branchId, Guid employeeId, DateTime date) =>
+        !_calendar.IsHoliday(date.Date, branchId) && !_calendar.IsWeekend(date.Date, branchId, employeeId);
 
     public static Summary Summarize(IEnumerable<Day> days)
     {
@@ -253,7 +256,7 @@ public sealed class AttendanceLedger
     {
         var branchId = employee.BranchId;
         var isHoliday = _calendar.IsHoliday(date, branchId);
-        var isWeekend = !isHoliday && _calendar.IsWeekend(date, branchId);
+        var isWeekend = !isHoliday && _calendar.IsWeekend(date, branchId, employee.Id);
         var calendarWorkDay = !isHoliday && !isWeekend;
         var offKind = isHoliday ? DayKind.Holiday : DayKind.Weekend;
 

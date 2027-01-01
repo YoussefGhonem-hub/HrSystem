@@ -51,7 +51,9 @@ public sealed class GetMyScheduleQueryHandler : IRequestHandler<GetMyScheduleQue
         }
 
         var today = await BranchTime.TodayForCallerAsync(_context, _clock, cancellationToken);
-        var schedule = await AttendanceMetricsCalculator.LoadScheduleAsync(_context, branchId, cancellationToken);
+        // ATT-09: the employee's own shift, days and grace when HR activated an attendance policy.
+        var schedule = await AttendanceMetricsCalculator.LoadScheduleAsync(_context, branchId, cancellationToken,
+            CurrentUser.EmployeeId);
         if (schedule is null)
         {
             return GenericResponse<MyScheduleDto>.SuccessResult(new MyScheduleDto(

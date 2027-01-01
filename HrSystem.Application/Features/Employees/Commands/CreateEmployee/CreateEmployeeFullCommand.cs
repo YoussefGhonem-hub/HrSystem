@@ -15,7 +15,8 @@ public class CreateEmployeeFullCommand : IRequest<ErrorOr<GenericResponse<Employ
     public CreateEmployeePersonalInfoSection PersonalInfo { get; set; } = null!;
     public CreateEmployeeJobInfoSection JobInfo { get; set; } = null!;
     public CreateEmployeePayrollSection Payroll { get; set; } = null!;
-    public CreateEmployeeAttendanceSection Attendance { get; set; } = null!;
+    /// <summary>ATT-09: optional; without it the employee follows the branch schedule.</summary>
+    public CreateEmployeeAttendanceSection? Attendance { get; set; }
     public CreateEmployeeLeavesSection? Leaves { get; set; }
     public CreateEmployeeDocumentsSection? Documents { get; set; }
     public CreateEmployeeAssetsSection? Assets { get; set; }
@@ -68,18 +69,26 @@ public class CreateEmployeePayrollSection
     public string? Notes { get; set; }
 }
 
+/// <summary>
+/// ATT-09 (D-14): the employee's own shift, working days and grace. Left empty, the employee follows the branch
+/// schedule. Deductions are company settings, not per employee.
+/// </summary>
 public class CreateEmployeeAttendanceSection
 {
-    public string? WorkShift { get; set; }
-    public string? WorkDays { get; set; }
-    public string? GracePeriod { get; set; }
-    public string? MaxLatePerMonth { get; set; }
-    public bool OvertimeEligible { get; set; }
-    public string? AttendanceMethod { get; set; }
-    public string? LateDeductionPolicy { get; set; }
-    public string? AbsenceDeductionPolicy { get; set; }
-    public string? HalfDayRule { get; set; }
-    public string? MissingCheckoutHandling { get; set; }
+    public bool IsActive { get; set; }
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+    public List<string>? WorkDays { get; set; }
+    public int? GracePeriodLateMinutes { get; set; }
+    public int? GracePeriodEarlyLeaveMinutes { get; set; }
+
+    public HrSystem.Application.Features.Employees.Common.EmployeeAttendancePolicyInput ToInput() =>
+        new(IsActive, StartTime, EndTime, WorkDays, GracePeriodLateMinutes, GracePeriodEarlyLeaveMinutes);
+
+    /// <summary>Nothing was entered: no policy row is created.</summary>
+    public bool IsEmpty => !IsActive && string.IsNullOrWhiteSpace(StartTime) && string.IsNullOrWhiteSpace(EndTime)
+                           && (WorkDays is null || WorkDays.Count == 0)
+                           && GracePeriodLateMinutes is null && GracePeriodEarlyLeaveMinutes is null;
 }
 
 public class CreateEmployeeLeavesSection

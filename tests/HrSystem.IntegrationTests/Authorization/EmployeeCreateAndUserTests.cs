@@ -137,7 +137,6 @@ public sealed class EmployeeCreateAndUserTests
             ["Payroll.EffectiveDate"] = hire,
             ["Payroll.Currency"] = "EGP",
             ["Payroll.IncludeSocialInsurance"] = "false",
-            ["Attendance.OvertimeEligible"] = "false",
             ["Leaves.Annual"] = "21"
         };
     }
