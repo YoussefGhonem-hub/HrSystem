@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Notifications;
 using HrSystem.Application.Common.Security;
 using HrSystem.Application.Common.Time;
 using ErrorOr;
@@ -5,11 +6,13 @@ using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Application.Features.Attendance.Queries.GetAttendanceById;
 using AttendanceEntity = HrSystem.Domain.Entities.Attendance.Attendance;
 using HrSystem.Domain.Enums;
+using HrSystem.Infrustructure.Notifications;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.CurrentUser;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace HrSystem.Application.Features.Attendance.Commands.CheckInOut;
 
@@ -19,12 +22,17 @@ public class CheckInOutCommandHandler
     private readonly ApplicationDbContext _context;
     private readonly IClock _clock;
     private readonly AttendancePunchRecorder _recorder;
+    private readonly INotifier _notifier;
+    private readonly ILogger<CheckInOutCommandHandler> _logger;
 
-    public CheckInOutCommandHandler(ApplicationDbContext context, IClock clock, AttendancePunchRecorder recorder)
+    public CheckInOutCommandHandler(ApplicationDbContext context, IClock clock, AttendancePunchRecorder recorder,
+        INotifier notifier, ILogger<CheckInOutCommandHandler> logger)
     {
         _context = context;
         _clock = clock;
         _recorder = recorder;
+        _notifier = notifier;
+        _logger = logger;
     }
 
     public async Task<ErrorOr<GenericResponse<AttendanceDto>>> Handle(
@@ -164,6 +172,12 @@ public class CheckInOutCommandHandler
             return Error.Validation("Attendance.FutureDateNotAllowed", "Attendance date cannot be in the future.");
         var occurredAt = hrSetsTime ? BranchTime.ToUtc(localTime, zone) : nowUtc;
 
+        // D-23: a self punch from another phone is never blocked; HR of the branch is told instead.
+        var deviceId = string.IsNullOrWhiteSpace(request.DeviceId) ? null : request.DeviceId.Trim();
+        var usualDevice = isSelf && deviceId is not null
+            ? await UsualDeviceAsync(employeeId, cancellationToken)
+            : null;
+
         var recorded = await _recorder.RecordAsync(new PunchInput(
             employeeId, employee.TenantId, branchId.Value, request.PunchType, occurredAt, localTime,
             request.Method, CurrentUser.Id ?? Guid.Empty, setting,
@@ -179,9 +193,62 @@ public class CheckInOutCommandHandler
             return recorded.Errors;
         }
 
+        if (usualDevice is not null && !string.Equals(usualDevice, deviceId, StringComparison.Ordinal))
+            await NotifyDeviceChangedAsync(employee, deviceId!, localTime, recorded.Value.Id, cancellationToken);
+
         var action = request.PunchType == AttendancePunchType.CheckIn ? "Check-in" : "Check-out";
         return await BuildResponseAsync(recorded.Value.Id,
             $"{action} recorded successfully via {request.Method}.", cancellationToken);
+    }
+
+    /// <summary>A short, stable tag for a device id (ids can be 200 characters; the dedup key holds 200).</summary>
+    private static string DeviceTag(string deviceId) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(deviceId)))[..16];
+
+    /// <summary>D-23: the phone of the employee's last own punch that carried one; null before their first.</summary>
+    private Task<string?> UsualDeviceAsync(Guid employeeId, CancellationToken cancellationToken)
+    {
+        var me = CurrentUser.Id;
+        return _context.AttendancePunches
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(p => p.EmployeeId == employeeId && !p.IsDeleted && p.DeviceId != null && p.DeviceId != ""
+                        && p.CreatedBy == me)
+            .OrderByDescending(p => p.OccurredAtUtc)
+            .Select(p => p.DeviceId)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// D-23: tells HR of the employee's branch (never the employee) that a punch came from a phone other than the
+    /// one they usually use. At most one notice per employee, phone and day. The punch is already saved, so a failure
+    /// here is logged and never reaches the employee.
+    /// </summary>
+    private async Task NotifyDeviceChangedAsync(
+        HrSystem.Domain.Entities.Employee.Employee employee, string deviceId, DateTime localTime, Guid attendanceId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var hr = await NotificationRecipients.HrOfBranchAsync(_context, employee.TenantId, employee.BranchId, cancellationToken);
+            var recipients = hr.Where(id => id != employee.UserId).ToList();
+            if (recipients.Count == 0)
+                return;
+
+            var time = localTime.ToString("yyyy-MM-dd HH:mm");
+            await _notifier.NotifyAsync(recipients, new NotificationMessage(
+                NotificationTypes.PunchDeviceChanged,
+                $"Punch from a different phone: {employee.FullNameEn}",
+                $"بصمة من هاتف مختلف: {employee.FullNameAr}",
+                $"{employee.FullNameEn} ({employee.EmployeeCode}) punched at {time} from a phone other than the one they usually use. The punch was recorded.",
+                $"سجّل {employee.FullNameAr} ({employee.EmployeeCode}) بصمة في {time} من هاتف غير الذي يستخدمه عادةً. تم تسجيل البصمة.",
+                "Attendance", attendanceId,
+                $"device-changed:{employee.Id}:{localTime:yyyyMMdd}:{DeviceTag(deviceId)}"), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "D-23: could not notify HR about a punch from a new device for employee {EmployeeId}.", employee.Id);
+        }
     }
 
     private async Task<ErrorOr<GenericResponse<AttendanceDto>>?> ReplayAsync(
