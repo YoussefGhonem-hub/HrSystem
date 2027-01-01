@@ -274,4 +274,37 @@ public sealed class FinalSettlementTests
         (await DataAsync(await otherHr.GetAsync("api/end-of-service/policies"))).GetArrayLength().Should().Be(0);
         (await otherHr.PostAsJsonAsync("api/final-settlements/preview", Body(org))).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    /// <summary>
+    /// D-19: the account stays locked after the separation; HR downloads the PDF and hands it over (no email).
+    /// The employee page, the settlement list and the PDF keep working for HR once the employee is Resigned or Terminated.
+    /// </summary>
+    [Theory]
+    [InlineData(SeparationReason.Resignation, "Resigned")]
+    [InlineData(SeparationReason.TerminationByEmployer, "Terminated")]
+    public async Task Hr_Downloads_The_Pdf_After_The_Employee_Leaves_And_The_Account_Stays_Locked(SeparationReason reason, string status)
+    {
+        var (shared, org, _, hr) = await SetupAsync();
+        var employeeUser = await EmployeeUserAsync(shared, org);
+        var id = (await DataAsync(await hr.PostAsJsonAsync("api/final-settlements", Body(org, reason)))).GetProperty("id").GetGuid();
+        await DataAsync(await hr.PostAsync($"api/final-settlements/{id}/approve", null));
+
+        var statusId = await Query(shared, db => db.Employees.IgnoreQueryFilters().Where(e => e.Id == org.EmployeeId).Select(e => e.StatusId).SingleAsync());
+        statusId.Should().Be(status == "Resigned" ? EmployeeStatusIds.Resigned : EmployeeStatusIds.Terminated);
+
+        foreach (var stage in new[] { "approved", "paid" })
+        {
+            if (stage == "paid") await DataAsync(await hr.PostAsync($"api/final-settlements/{id}/mark-paid", null));
+
+            (await hr.GetAsync($"api/Employees/{org.EmployeeId}/details")).StatusCode.Should().Be(HttpStatusCode.OK, $"{stage}: the employee page opens");
+            (await DataAsync(await hr.GetAsync($"api/final-settlements?employeeId={org.EmployeeId}"))).GetArrayLength().Should().Be(1, stage);
+            var pdf = await hr.GetAsync($"api/final-settlements/{id}/pdf");
+            pdf.StatusCode.Should().Be(HttpStatusCode.OK, stage);
+            pdf.Content.Headers.ContentType!.MediaType.Should().Be("application/pdf");
+            (await pdf.Content.ReadAsByteArrayAsync()).Length.Should().BeGreaterThan(1_000, $"{stage}: a real document");
+        }
+
+        (await shared.Api.LoginAsync(employeeUser.Username, TenantFixture.Password)).IsSuccessStatusCode
+            .Should().BeFalse("the account stays locked after the separation (D-19)");
+    }
 }
