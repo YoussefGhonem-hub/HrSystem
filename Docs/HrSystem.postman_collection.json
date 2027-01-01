@@ -697,6 +697,32 @@
           }
         },
         {
+          "name": "GET /api/Attendance/team/today",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "{{language}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/Attendance/team/today",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "Attendance",
+                "team",
+                "today"
+              ],
+              "variable": [],
+              "query": []
+            }
+          }
+        },
+        {
           "name": "GET /api/Attendance/{id}",
           "request": {
             "method": "GET",
@@ -4880,6 +4906,45 @@
               ],
               "variable": [],
               "query": []
+            }
+          }
+        },
+        {
+          "name": "PUT /api/Employees/me/contact",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "{{language}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/Employees/me/contact",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "Employees",
+                "me",
+                "contact"
+              ],
+              "variable": [],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumber\": \"string\",\n  \"mobileNumber\": \"string\",\n  \"addressAr\": \"string\",\n  \"addressEn\": \"string\",\n  \"emergencyContactName\": \"string\",\n  \"emergencyContactPhone\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },

@@ -14,6 +14,7 @@ using HrSystem.Application.Features.Employees.Commands.UpdateEmployeeJobInfo;
 using HrSystem.Application.Features.Employees.Commands.UpdateEmployeePersonalInfo;
 using HrSystem.Application.Features.Employees.Commands.UpdateEmployeePayroll;
 using HrSystem.Application.Features.Employees.Commands.UploadEmployeeDocument;
+using HrSystem.Application.Features.Employees.Commands.UpdateMyContact;
 using HrSystem.Application.Features.Employees.Commands.UpdateMyProfileImage;
 using HrSystem.Application.Features.Employees.Commands.UpdateProfileImage;
 using HrSystem.Application.Features.Employees.Commands.UpdateEmployeeRoles;
@@ -218,6 +219,17 @@ public class EmployeesController : APIBaseController
             response => Ok(response),
             errors => Problem(errors)
         );
+    }
+
+    /// <summary>
+    /// D-07 / MOB-GAP-09: the employee updates their own phone, address and emergency contact (no approval).
+    /// </summary>
+    [HttpPut("me/contact")]
+    [Authorize(Policy = Policies.AnyUser)]
+    public async Task<IActionResult> UpdateMyContact([FromBody] UpdateMyContactCommand command)
+    {
+        var result = await _mediator.Send(command);
+        return result.Match(response => Ok(response), errors => Problem(errors));
     }
 
     /// <summary>

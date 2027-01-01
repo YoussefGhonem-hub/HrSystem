@@ -47,6 +47,7 @@ public sealed class AuthorizationMatrixTests
         // Attendance: check-in S; edits B (HRS without delete); settings and check-in points HRM; reports and dashboard D.
         (@"^DELETE api/Attendance/", Policies.HrManagers),
         (@"^GET api/Attendance/dashboard$", Policies.HrStaffAndManagers),
+        (@"^GET api/Attendance/team/today$", Policies.HrStaffAndManagers), // MOB-GAP-15
         (@"^(GET|POST) api/Attendance/devices$", Policies.HrManagers), // SEC-10: register and list fingerprint devices
         (@"^POST api/Attendance/maintenance/", Policies.PlatformAdmin), // ATT-18 one-time data fix
         (@"^GET api/Attendance", Policies.AnyUser), // own records and history, check-in points and settings for check-in
@@ -85,6 +86,7 @@ public sealed class AuthorizationMatrixTests
         // Employees.
         (@"^GET api/Employees/me", Policies.AnyUser),
         (@"^POST api/Employees/me/profile-image$", Policies.AnyUser),
+        (@"^PUT api/Employees/me/contact$", Policies.AnyUser), // D-07
         (@"^GET api/Employees/\{id:guid\}/details$", Policies.AnyUser), // own profile page; B / D / S and SEC-26 DTO in the handler
         (@"^GET api/Employees(/\{id:guid\})?$", Policies.HrStaffAndManagers),
         (@"^GET api/Employees/\{id:guid\}/salaries$", Policies.HrManagers), // D-08

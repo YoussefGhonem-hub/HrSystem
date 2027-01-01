@@ -2,7 +2,7 @@
 
 > Generated from the OpenAPI document by `tools/api-docs/generate_api_docs.py`. Do not edit by hand.
 
-314 operations in 32 groups. Base URL: `https://<host>/` (every route below starts with `/api/`).
+316 operations in 32 groups. Base URL: `https://<host>/` (every route below starts with `/api/`).
 
 ## Conventions
 
@@ -16,7 +16,7 @@
 
 ## Groups
 
-- [Attendance](#attendance) (19)
+- [Attendance](#attendance) (20)
 - [AttendanceDevices](#attendancedevices) (4)
 - [AttendanceMaintenance](#attendancemaintenance) (1)
 - [AttendanceReports](#attendancereports) (7)
@@ -31,7 +31,7 @@
 - [EmployeeRequestLimits](#employeerequestlimits) (2)
 - [EmployeeRequests](#employeerequests) (9)
 - [EmployeeRequestSubmissions](#employeerequestsubmissions) (8)
-- [Employees](#employees) (28)
+- [Employees](#employees) (29)
 - [EndOfService](#endofservice) (6)
 - [FinalSettlements](#finalsettlements) (10)
 - [Goals](#goals) (10)
@@ -243,6 +243,8 @@ Body (application/json): `QuickCheckInOutCommand`
 | `employeeId` | string(uuid) | no |
 | `punchType` | AttendancePunchType | no |
 | `eventDateTime` | string(date-time) | no |
+
+### `GET /api/Attendance/team/today`
 
 ### `GET /api/Attendance/{id}`
 
@@ -1238,6 +1240,19 @@ Body (multipart/form-data): `object`
 | `Assets.Assets` | CreateEmployeeAssetPayload[] | no |
 
 ### `GET /api/Employees/me`
+
+### `PUT /api/Employees/me/contact`
+
+Body (application/json): `UpdateMyContactCommand`
+
+| Field | Type | Required |
+|---|---|---|
+| `phoneNumber` | string? | no |
+| `mobileNumber` | string? | no |
+| `addressAr` | string? | no |
+| `addressEn` | string? | no |
+| `emergencyContactName` | string? | no |
+| `emergencyContactPhone` | string? | no |
 
 ### `GET /api/Employees/me/documents`
 

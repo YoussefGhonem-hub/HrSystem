@@ -21,6 +21,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using HrSystem.Application.Features.Attendance.Queries.GetMySchedule;
+using HrSystem.Application.Features.Attendance.Queries.GetMyTeamToday;
 
 namespace HrSystem.API.Controllers;
 
@@ -122,6 +123,15 @@ public class AttendanceController : APIBaseController
     public async Task<IActionResult> GetMySchedule()
     {
         var result = await _mediator.Send(new GetMyScheduleQuery());
+        return result.Match(response => Ok(response), errors => Problem(errors));
+    }
+
+    /// <summary>MOB-GAP-15: the caller's direct reports today.</summary>
+    [HttpGet("team/today")]
+    [Authorize(Policy = Policies.HrStaffAndManagers)]
+    public async Task<IActionResult> GetMyTeamToday()
+    {
+        var result = await _mediator.Send(new GetMyTeamTodayQuery());
         return result.Match(response => Ok(response), errors => Problem(errors));
     }
 

@@ -34,6 +34,9 @@ public class Employee : BaseAuditableEntity
     public string? MobileNumber { get; set; }
     public string AddressAr { get; set; } = string.Empty;
     public string? AddressEn { get; set; }
+    // D-07: the employee keeps these up to date themselves (PUT Employees/me/contact).
+    public string? EmergencyContactName { get; set; }
+    public string? EmergencyContactPhone { get; set; }
     public string? City { get; set; }
     public string? Country { get; set; } = "Egypt";
     
