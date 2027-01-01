@@ -1,6 +1,7 @@
 using ErrorOr;
 using HrSystem.Application.Common.Time;
 using HrSystem.Application.Features.Attendance.Common;
+using HrSystem.Application.Features.Payroll.Common;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -77,6 +78,11 @@ public class GetPayrollAttendanceReportQueryHandler
             .GroupBy(o => o.EmployeeId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        // D-13 / PAY-03: the same company switches payroll uses, so the report shows what payroll will deduct.
+        var settings = await PayrollPeriodCalculator.LoadSettingsAsync(_context, _context.CurrentTenantId, cancellationToken);
+        var deductAbsence = settings?.DeductAbsence ?? true;
+        var deductLateness = settings?.DeductLateness ?? false;
+
         var rows = page.Employees.Select(e =>
         {
             var s = ledger.Summarize(e.Id);
@@ -93,8 +99,8 @@ public class GetPayrollAttendanceReportQueryHandler
             var dailyRate = expectedDays > 0 ? proratedBasic / expectedDays : 0m;
             var hourlyRate = basic / MonthlyHours;
 
-            var absentDeduction = Math.Min(proratedBasic, s.AbsentDays * dailyRate);
-            var lateDeduction = (decimal)(s.LateMinutes / 60.0) * hourlyRate;
+            var absentDeduction = deductAbsence ? Math.Min(proratedBasic, s.AbsentDays * dailyRate) : 0m;
+            var lateDeduction = deductLateness ? (decimal)(s.LateMinutes / 60.0) * hourlyRate : 0m;
 
             overtime.TryGetValue(e.Id, out var otRequests);
             var otHours = 0d;

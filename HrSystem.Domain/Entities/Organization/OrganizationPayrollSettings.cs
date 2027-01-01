@@ -37,6 +37,12 @@ public class OrganizationPayrollSettings : BaseEntity, IOrganizationScoped
     public bool DeductAbsence { get; set; } = true;
 
     /// <summary>
+    /// D-13: off by default. When on, payroll deducts late minutes at the hourly rate (basic / 240), and the
+    /// payroll attendance report shows the same amount.
+    /// </summary>
+    public bool DeductLateness { get; set; }
+
+    /// <summary>
     /// Optional notes visible only to HR/Admin.
     /// </summary>
     public string? Notes { get; set; }

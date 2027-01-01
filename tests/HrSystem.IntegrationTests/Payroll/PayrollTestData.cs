@@ -34,7 +34,8 @@ internal static class PayrollTestData
     internal static Task<T> Query<T>(SharedWorld shared, Func<HrSystem.Infrustructure.Persistence.ApplicationDbContext, Task<T>> query) =>
         AttendanceTestData.QueryAsync(shared, query);
 
-    internal static async Task<PayrollOrg> PayrollOrgAsync(SharedWorld shared, bool deductAbsence = true, string countryCode = "EG")
+    internal static async Task<PayrollOrg> PayrollOrgAsync(SharedWorld shared, bool deductAbsence = true, string countryCode = "EG",
+        bool deductLateness = false)
     {
         var (orgId, hr) = await TenantFixture.AddOrganizationWithUserAsync(shared.Factory, role: RoleNames.HRManager);
         var branchId = await Query(shared, db => db.Branches.IgnoreQueryFilters()
@@ -59,7 +60,8 @@ internal static class PayrollTestData
             });
             db.OrganizationPayrollSettings.Add(new OrganizationPayrollSettings
             {
-                TenantId = orgId, CycleType = PayCycleType.MonthlyCalendar, DeductAbsence = deductAbsence
+                TenantId = orgId, CycleType = PayCycleType.MonthlyCalendar, DeductAbsence = deductAbsence,
+                DeductLateness = deductLateness
             });
             await db.SaveChangesAsync();
             return 0;

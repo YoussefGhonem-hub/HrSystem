@@ -82,6 +82,12 @@ public static class PayrollCalculator
         /// <summary>Off when the company does not track attendance (PAY-03).</summary>
         public bool DeductAbsence { get; init; } = true;
 
+        /// <summary>D-13: off unless the company turns it on.</summary>
+        public bool DeductLateness { get; init; }
+
+        /// <summary>Late minutes on paid working days, from the attendance ledger.</summary>
+        public double LateMinutes { get; init; }
+
         public IReadOnlyList<OvertimeItem> Overtime { get; init; } = Array.Empty<OvertimeItem>();
 
         public bool SocialInsuranceEnabled { get; init; }
@@ -104,6 +110,7 @@ public static class PayrollCalculator
         public decimal GrossSalary { get; init; }
         public decimal AbsenceDeduction { get; init; }
         public decimal LeaveDeduction { get; init; }
+        public decimal LateDeduction { get; init; }
         public decimal InsurableWage { get; init; }
         public decimal SocialInsuranceEmployee { get; init; }
         public decimal SocialInsuranceEmployer { get; init; }
@@ -178,6 +185,11 @@ public static class PayrollCalculator
 
         var gross = basicSalary + totalAllowances + overtime;
 
+        // D-13: late minutes at the overtime hourly rate (basic / 240), as the payroll attendance report shows them.
+        var late = input.DeductLateness && input.LateMinutes > 0
+            ? Math.Min(Round((decimal)(input.LateMinutes / 60.0) * hourly), Math.Max(0m, basicSalary - absence - leave))
+            : 0m;
+
         // 4. Social insurance.
         var basicAfterAbsence = Math.Max(0m, basicSalary - absence - leave);
         var insurableWage = basicAfterAbsence + Round(insurableAllowances);
@@ -211,6 +223,7 @@ public static class PayrollCalculator
         var deductionLines = deductionOrder.Select(k => new Line(k.Item1, k.Item2, Round(deductionAmounts[k]))).ToList();
         if (absence > 0) deductionLines.Add(new Line("خصم غياب", "Absence Deduction", absence));
         if (leave > 0) deductionLines.Add(new Line("خصم أجازة بدون أجر", "Unpaid Leave Deduction", leave));
+        if (late > 0) deductionLines.Add(new Line("خصم تأخير", "Late Deduction", late));
 
         var beforeLoans = deductionLines.Sum(l => l.Amount) + siEmployee + tax;
 

@@ -592,7 +592,8 @@ public class OrganizationsController : APIBaseController
             body.CustomCutoffEndDay,
             body.AnchorDate,
             body.Notes,
-            body.DeductAbsence);
+            body.DeductAbsence,
+            body.DeductLateness);
 
         var result = await _mediator.Send(command, ct);
         return result.Match(Ok, Problem);
@@ -688,6 +689,7 @@ public record UpsertPayrollSettingsRequest(
     int? CustomCutoffEndDay,
     DateOnly? AnchorDate,
     string? Notes,
-    bool? DeductAbsence = null
+    bool? DeductAbsence = null,
+    bool? DeductLateness = null
 );
 

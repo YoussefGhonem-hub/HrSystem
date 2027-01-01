@@ -21,7 +21,8 @@ public record UpsertPayrollSettingsCommand(
     int? CustomCutoffEndDay,
     DateOnly? AnchorDate,
     string? Notes,
-    bool? DeductAbsence = null
+    bool? DeductAbsence = null,
+    bool? DeductLateness = null
 ) : IRequest<ErrorOr<GenericResponse<PayrollSettingsDto>>>;
 
 public class UpsertPayrollSettingsCommandHandler
@@ -101,6 +102,8 @@ public class UpsertPayrollSettingsCommandHandler
         existing.Notes = request.Notes;
         if (request.DeductAbsence.HasValue)
             existing.DeductAbsence = request.DeductAbsence.Value;
+        if (request.DeductLateness.HasValue)
+            existing.DeductLateness = request.DeductLateness.Value;
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -115,6 +118,7 @@ public class UpsertPayrollSettingsCommandHandler
             AnchorDate = existing.AnchorDate,
             Notes = existing.Notes,
             DeductAbsence = existing.DeductAbsence,
+            DeductLateness = existing.DeductLateness,
             PeriodPreviews = GetPayrollSettingsQueryHandler.BuildPreviews(
                 existing.CycleType,
                 existing.CustomCutoffStartDay,

@@ -42,6 +42,7 @@ public sealed class PayrollRunContext
     private readonly PayPeriod _period;
     private readonly AttendanceLedger _ledger;
     private readonly bool _deductAbsence;
+    private bool _deductLateness;
     private readonly Dictionary<Guid, List<(DateTime From, DateTime? To)>> _suspensions;
     private readonly Dictionary<Guid, List<PayrollCalculator.OvertimeItem>> _overtime;
     private readonly Dictionary<Guid, List<PayrollCalculator.LoanItem>> _loans;
@@ -195,7 +196,8 @@ public sealed class PayrollRunContext
         return new PayrollRunContext(period, ledger, settings?.DeductAbsence ?? true, suspensions, overtime, loans,
             countryByBranch, defaultCountryId, taxByCountry, insuranceByCountry)
         {
-            _settledThisPeriod = settled.ToHashSet()
+            _settledThisPeriod = settled.ToHashSet(),
+            _deductLateness = settings?.DeductLateness ?? false
         };
     }
 
@@ -254,6 +256,7 @@ public sealed class PayrollRunContext
 
         // Attendance on paid days only.
         decimal absent = 0m;
+        double lateMinutes = 0;
         int unpaidLeave = 0, workingDays = 0;
         var paidSet = paidDates.ToHashSet();
         foreach (var date in paidDates)
@@ -265,6 +268,9 @@ public sealed class PayrollRunContext
             if (day.IsUnpaidLeave) unpaidLeave++;
             // PAY-02: today is still in progress; no punch yet is not an absence.
             else if (day.Date < today || day.Kind != AttendanceLedger.DayKind.Absent) absent += day.AbsentFraction;
+            // D-13: the same late minutes the ledger summary counts (present or half day, working day).
+            if (day.Kind is AttendanceLedger.DayKind.Present or AttendanceLedger.DayKind.HalfDay && day.IsLate)
+                lateMinutes += day.Record!.LateMinutes?.TotalMinutes ?? 0;
         }
 
         var countryId = employee.BranchId.HasValue && _countryByBranch.TryGetValue(employee.BranchId.Value, out var c)
@@ -296,6 +302,8 @@ public sealed class PayrollRunContext
             AbsentDays = absent,
             UnpaidLeaveDays = unpaidLeave,
             DeductAbsence = _deductAbsence,
+            DeductLateness = _deductLateness,
+            LateMinutes = Math.Round(lateMinutes, 1),
             Overtime = _overtime.GetValueOrDefault(employee.Id) ?? new List<PayrollCalculator.OvertimeItem>(),
             SocialInsuranceEnabled = salaryAtEnd.IsSocialInsuranceEnabled,
             SocialInsuranceEmployeeRate = salaryAtEnd.SocialInsuranceEmployeeRate,

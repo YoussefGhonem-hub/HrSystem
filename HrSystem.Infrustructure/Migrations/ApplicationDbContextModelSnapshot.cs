@@ -3221,6 +3221,9 @@ namespace HrSystem.Infrustructure.Migrations
                     b.Property<bool>("DeductAbsence")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("DeductLateness")
+                        .HasColumnType("bit");
+
                     b.Property<Guid?>("DeletedBy")
                         .HasColumnType("uniqueidentifier");
 

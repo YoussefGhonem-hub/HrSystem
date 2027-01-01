@@ -24,6 +24,8 @@ public record PayrollSettingsDto
     public string? Notes { get; init; }
     /// <summary>PAY-03: false when the company does not track attendance (no absence deduction).</summary>
     public bool DeductAbsence { get; init; } = true;
+    /// <summary>D-13: late minutes are deducted only when on (off by default).</summary>
+    public bool DeductLateness { get; init; }
     /// <summary>Preview of the next 6 pay periods based on current settings.</summary>
     public List<PayPeriodPreviewDto> PeriodPreviews { get; init; } = new();
 }
@@ -85,6 +87,7 @@ public class GetPayrollSettingsQueryHandler
                 AnchorDate = settings.AnchorDate,
                 Notes = settings.Notes,
                 DeductAbsence = settings.DeductAbsence,
+                DeductLateness = settings.DeductLateness,
                 PeriodPreviews = BuildPreviews(
                     settings.CycleType,
                     settings.CustomCutoffStartDay,
