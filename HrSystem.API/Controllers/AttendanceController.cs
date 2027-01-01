@@ -1,4 +1,4 @@
-﻿using HrSystem.API.Authorization;
+using HrSystem.API.Authorization;
 using HrSystem.API.Controllers.Shared;
 using HrSystem.Application.Features.Attendance.Commands.CheckInOut;
 using HrSystem.Application.Features.Attendance.Commands.CreateAttendance;
@@ -20,6 +20,7 @@ using HrSystem.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using HrSystem.Application.Features.Attendance.Queries.GetMySchedule;
 
 namespace HrSystem.API.Controllers;
 
@@ -110,6 +111,18 @@ public class AttendanceController : APIBaseController
             response => Ok(response),
             errors => Problem(errors)
         );
+    }
+
+    /// <summary>
+    /// MOB-23: the signed-in employee's shift (start, end, break, grace periods, working days)
+    /// and the branch's date today.
+    /// </summary>
+    [HttpGet("me/schedule")]
+    [Authorize(Policy = Policies.AnyUser)]
+    public async Task<IActionResult> GetMySchedule()
+    {
+        var result = await _mediator.Send(new GetMyScheduleQuery());
+        return result.Match(response => Ok(response), errors => Problem(errors));
     }
 
     /// <summary>

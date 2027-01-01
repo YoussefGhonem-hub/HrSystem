@@ -633,6 +633,32 @@
           }
         },
         {
+          "name": "GET /api/Attendance/me/schedule",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "{{language}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/Attendance/me/schedule",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "Attendance",
+                "me",
+                "schedule"
+              ],
+              "variable": [],
+              "query": []
+            }
+          }
+        },
+        {
           "name": "POST /api/Attendance/quick-check",
           "request": {
             "method": "POST",
