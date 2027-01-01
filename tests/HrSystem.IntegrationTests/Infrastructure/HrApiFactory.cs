@@ -21,10 +21,14 @@ public sealed class HrApiFactory : WebApplicationFactory<Program>
     private readonly bool _seedDemoFlag;
 
     private readonly int _authPermitPerMinute;
+    private readonly IReadOnlyDictionary<string, string?> _settings;
 
-    public HrApiFactory(string connectionString, string environment, bool seedDemoFlag, int authPermitPerMinute = 1_000_000)
+    /// <param name="settings">Extra configuration for this host; wins over the test defaults below.</param>
+    public HrApiFactory(string connectionString, string environment, bool seedDemoFlag, int authPermitPerMinute = 1_000_000,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
         _authPermitPerMinute = authPermitPerMinute;
+        _settings = settings ?? new Dictionary<string, string?>();
         var database = new SqlConnectionStringBuilder(connectionString).InitialCatalog;
         if (!database.StartsWith(SqlServerFixture.DatabasePrefix, StringComparison.Ordinal))
         {
@@ -53,6 +57,15 @@ public sealed class HrApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("JwtSettings:Key", TestJwtKey);
         // Every test request comes from the same address; the auth rate limit (SEC-27) has its own test.
         builder.UseSetting("RateLimiting:AuthPermitPerMinute", _authPermitPerMinute.ToString());
+        // P13: every test request also comes from one user or address; the upload and general limits have their own tests.
+        builder.UseSetting("RateLimiting:UploadPermitPerMinute", "1000000");
+        builder.UseSetting("RateLimiting:GeneralPermitPerMinute", "1000000");
+        // P13 (INF-06): servers no longer migrate at startup; the test databases start empty, so tests ask for it.
+        builder.UseSetting("Database:MigrateOnStartup", "true");
+        foreach (var (key, value) in _settings)
+        {
+            builder.UseSetting(key, value);
+        }
 
         builder.ConfigureLogging(logging => logging.AddProvider(Errors));
 

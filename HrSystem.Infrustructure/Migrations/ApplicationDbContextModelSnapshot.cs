@@ -470,6 +470,8 @@ namespace HrSystem.Infrustructure.Migrations
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
 
+                    b.HasIndex("TenantId", "BranchId", "Date");
+
                     b.ToTable("Attendances", "Attendance");
                 });
 
@@ -5724,6 +5726,8 @@ namespace HrSystem.Infrustructure.Migrations
                     b.HasIndex("EmployeeId", "RequestTypeId");
 
                     b.HasIndex("TenantId", "Status");
+
+                    b.HasIndex("TenantId", "EmployeeId", "Status");
 
                     b.ToTable("EmployeeRequests", "Requests");
                 });

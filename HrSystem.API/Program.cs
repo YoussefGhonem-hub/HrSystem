@@ -2,6 +2,7 @@ using HrSystem.Application;
 using HrSystem.API.Authorization;
 using HrSystem.API.BackgroundJobs;
 using HrSystem.API.Common.Localization;
+using HrSystem.API.Hosting;
 using HrSystem.API.Middleware;
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Infrustructure;
@@ -20,6 +21,10 @@ using System.Globalization;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// P13: JSON logs with CorrelationId, UserId and TenantId on servers; no Server header from Kestrel.
+builder.Logging.ConfigureHrLogging(builder.Environment, builder.Configuration);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
 // Add services to the container.
 
 builder.Services.AddControllers(options =>
@@ -32,6 +37,7 @@ builder.Services.AddHrJobs(builder.Configuration, builder.Environment); // P12
 // Role level of the permission matrix (PHASES_ROADMAP.md section 10). Controllers use Policies.*, not role strings.
 builder.Services.AddAuthorization(options => options.AddHrPolicies());
 builder.Services.AddHrRateLimits(builder.Configuration);
+builder.Services.AddHrHealthChecks(); // P13: GET /health (database, storage)
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IApiMessageLocalizer, ApiMessageLocalizer>();
 builder.Services.AddScoped<LocalizeApiResponseFilter>();
@@ -108,17 +114,8 @@ builder.Services.AddSwaggerGen(options =>
     }
 });
 
-// Add CORS policy
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowAll", policy =>
-    {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader()
-              .WithExposedHeaders("Content-Disposition", "X-Bank-Export-Excluded", "X-Bank-Export-Warnings");
-    });
-});
+// SEC-17: origins from Cors:AllowedOrigins; a server without them allows no browser origin.
+builder.Services.AddHrCors(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 var requestLocalizationOptions = app.Services.GetRequiredService<IOptions<RequestLocalizationOptions>>().Value;
@@ -138,7 +135,8 @@ using (var scope = app.Services.CreateScope())
 
     using (CurrentUser.SystemScope())
     {
-        await dbContext.Database.MigrateAsync();
+        // INF-06: servers get their migrations from the deployment; startup only checks none is pending.
+        await ProductionHardening.PrepareDatabaseAsync(dbContext, env, app.Configuration);
         await AppDbContextSeed.SeedAsync(dbContext, userManager, roleManager, env, seedDemoData);
     }
 
@@ -147,19 +145,30 @@ using (var scope = app.Services.CreateScope())
     HrSystem.Shared.CurrentUser.CurrentUser.Initialize(accessor);
 }
 
+if (!app.Environment.IsLocal() && ProductionHardening.AllowedOrigins(app.Configuration).Length == 0)
+{
+    app.Logger.LogWarning("Cors:AllowedOrigins is empty: browsers on every origin are refused. Set Cors__AllowedOrigins__0 to the web app's address.");
+}
+
 // Configure the HTTP request pipeline.
+app.UseMiddleware<CorrelationId>(); // P13: first, so every log entry of the request carries it
+app.UseMiddleware<SecurityHeadersMiddleware>(); // SEC-31
 app.UseRequestLocalization(requestLocalizationOptions);
 app.UseMiddleware<HrSystem.API.Middleware.ExceptionMiddleware>();
 
-app.UseSwagger();
-app.UseSwaggerUI(options =>
+// SEC-17: Swagger locally and in Staging; Production only with Swagger:Enabled=true.
+if (ProductionHardening.SwaggerEnabled(app.Environment, app.Configuration))
 {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", "HR System API v1");
-    options.DisplayRequestDuration();
-    options.EnableDeepLinking();
-    options.EnableFilter();
-    options.ShowExtensions();
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "HR System API v1");
+        options.DisplayRequestDuration();
+        options.EnableDeepLinking();
+        options.EnableFilter();
+        options.ShowExtensions();
+    });
+}
 
 // In Development the Angular dev server calls the plain-HTTP endpoint (http://localhost:5206).
 // Redirecting to HTTPS there breaks CORS preflight requests (browsers reject redirected
@@ -168,11 +177,16 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
+if (!app.Environment.IsLocal())
+{
+    app.UseHsts(); // SEC-31
+}
 
-app.UseCors("AllowAll");
-app.UseRateLimiter();
+app.UseCors(ProductionHardening.CorsPolicy);
 
 app.UseAuthentication();
+// After authentication, so the general and upload limits count a signed-in caller by user (P13).
+app.UseRateLimiter();
 app.UseMiddleware<HrSystem.API.Middleware.MustChangePasswordMiddleware>();
 app.UseMiddleware<SelectedOrganizationContextMiddleware>();
 app.UseMiddleware<HrSystem.API.Middleware.SubscriptionStatusMiddleware>(); // ORG-05
@@ -181,6 +195,7 @@ app.UseAuthorization();
 app.UseHrJobs(); // P12: Hangfire dashboard (SuperAdmin) and the recurring jobs
 
 app.MapControllers();
+app.MapHrHealthChecks();
 
 app.Run();
 

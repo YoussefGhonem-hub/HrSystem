@@ -12,7 +12,9 @@ public sealed class ApplicationDbContextFactory : IDesignTimeDbContextFactory<Ap
 {
     public ApplicationDbContext CreateDbContext(string[] args)
     {
-        var basePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "HrSystem.API");
+        // From the repo (dotnet ef) the settings are in ../HrSystem.API; the migration bundle runs anywhere (P13, INF-06).
+        var apiFolder = Path.Combine(Directory.GetCurrentDirectory(), "..", "HrSystem.API");
+        var basePath = Directory.Exists(apiFolder) ? apiFolder : Directory.GetCurrentDirectory();
 
         var configuration = new ConfigurationBuilder()
             .SetBasePath(basePath)
@@ -21,10 +23,12 @@ public sealed class ApplicationDbContextFactory : IDesignTimeDbContextFactory<Ap
             .AddEnvironmentVariables()
             .Build();
 
+        // `efbundle --connection "..."` replaces it after the context is built, and `migrations add` never connects,
+        // so a missing value only fails when something really tries to reach the database.
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
+            connectionString = "Server=(not-configured);Database=(set ConnectionStrings__DefaultConnection or --connection)";
         }
 
         var builder = new DbContextOptionsBuilder<ApplicationDbContext>()

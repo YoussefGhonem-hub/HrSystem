@@ -1,6 +1,9 @@
 # Demo Users & Login Credentials
 
-This document contains the login credentials for all demo users in the HR System.
+> **Development only.** These users are created only when `ASPNETCORE_ENVIRONMENT=Development` **and** `Seed:Demo=true`
+> (SEC-17, INF-06). They never exist on a server: Staging and Production get reference data only.
+
+This document contains the login credentials for the demo users of a local development database.
 
 ## Role Users
 

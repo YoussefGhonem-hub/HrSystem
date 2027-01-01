@@ -141,8 +141,8 @@ public sealed class RoleGateTests
         // read its claims (CurrentUser used to fall back to the raw header).
         var shared = await _sql.WorldAsync();
         var forged = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
-            issuer: "ContractingApi",
-            audience: "ContractingApiUsers",
+            issuer: "HrSystem.Api",
+            audience: "HrSystem.Clients",
             claims:
             [
                 new Claim("sub", shared.World.SuperAdmin.UserId.ToString()),

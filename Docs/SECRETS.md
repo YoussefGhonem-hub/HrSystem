@@ -13,6 +13,8 @@
 | `AWSConfiguration__AWSAccessKey` | الـ access key الجديد من AWS IAM |
 | `AWSConfiguration__AWSSecretKey` | الـ secret key الجديد |
 
+وبعد P13 لازم كمان `Cors__AllowedOrigins__0` (عنوان الويب). التفاصيل وخطوات كل deploy في [DEPLOYMENT.md](DEPLOYMENT.md).
+
 على IIS (site4now): من الـ control panel لو بيدعم environment variables، أو في `web.config` اللي الـ publish بيطلّعه:
 
 ```xml

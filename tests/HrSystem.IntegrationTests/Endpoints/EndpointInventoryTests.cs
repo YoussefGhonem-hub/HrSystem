@@ -22,7 +22,9 @@ public sealed class EndpointInventoryTests
         "POST api/Auth/refresh",
         "POST api/Auth/logout",
         // SEC-10: a registered attendance device; its own API key (X-Device-Key) is the credential, rate limited.
-        "POST api/Attendance/devices/punch"
+        "POST api/Attendance/devices/punch",
+        // P13: load balancers and uptime checks; it answers only status words, never data or errors.
+        "GET health"
     };
 
     private readonly SqlServerFixture _sql;

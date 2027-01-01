@@ -34,7 +34,8 @@ public sealed class AuthorizationMatrixTests
         "POST api/Auth/login",
         "POST api/Auth/refresh", // P4: the refresh token is the credential
         "POST api/Auth/logout",
-        "POST api/Attendance/devices/punch" // SEC-10: the device key is the credential
+        "POST api/Attendance/devices/punch", // SEC-10: the device key is the credential
+        "GET health" // P13: uptime checks; status words only
     };
 
     /// <summary>

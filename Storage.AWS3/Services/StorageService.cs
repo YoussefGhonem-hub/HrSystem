@@ -50,6 +50,20 @@ namespace Storage.AWS3.Services
         private RegionEndpoint Region => RegionEndpoint.GetBySystemName(
             string.IsNullOrWhiteSpace(_storageConfig.Region) ? DefaultRegion : _storageConfig.Region);
 
+        public async Task<bool?> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(_storageConfig.AWSAccessKey) || string.IsNullOrWhiteSpace(_storageConfig.AWSSecretKey))
+                return null;
+            try
+            {
+                return await AmazonS3Util.DoesS3BucketExistV2Async(_client.Value, _bucketName);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+        }
+
         public async Task<StoredFile> Upload(IFormFile? file, CancellationToken cancellationToken = default)
         {
             if (file is null)

@@ -69,7 +69,8 @@ public static class ServicesRegistrationExtensions
             })
             .AddJwtBearer(options =>
             {
-                options.RequireHttpsMetadata = false;
+                // SEC-17: the key is symmetric (no metadata is fetched today); if an Authority is ever added it must be HTTPS.
+                options.RequireHttpsMetadata = true;
                 options.SaveToken = true;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {

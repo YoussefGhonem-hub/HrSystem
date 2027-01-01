@@ -11,6 +11,8 @@ public class AttendanceConfiguration : IEntityTypeConfiguration<Attendance>
         builder.ToTable("Attendances", "Attendance");
 
         builder.HasIndex(a => new { a.EmployeeId, a.Date, a.IsConfigurationRecord }).IsUnique().HasFilter("[IsDeleted] = 0");
+        // P13: the attendance screens, reports and the jobs read one branch for a date range.
+        builder.HasIndex(a => new { a.TenantId, a.BranchId, a.Date });
 
         builder.Property(a => a.IsConfigurationRecord)
             .HasDefaultValue(false);

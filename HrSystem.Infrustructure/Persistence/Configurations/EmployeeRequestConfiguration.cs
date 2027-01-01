@@ -24,6 +24,8 @@ public class EmployeeRequestConfiguration : IEntityTypeConfiguration<EmployeeReq
         builder.HasIndex(r => new { r.EmployeeId, r.RequestTypeId });
         builder.HasIndex(r => new { r.BranchId, r.RequestTypeId });
         builder.HasIndex(r => new { r.TenantId, r.Status });
+        // P13: "my requests", balances and limits read one employee's requests by status.
+        builder.HasIndex(r => new { r.TenantId, r.EmployeeId, r.Status });
 
         builder.HasOne(r => r.Employee)
             .WithMany(e => e.EmployeeRequests)

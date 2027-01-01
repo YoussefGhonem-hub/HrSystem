@@ -1,0 +1,95 @@
+# الـ Deployment (P13)
+
+الملف ده لصاحب المشروع أو أي حد بيرفع نسخة جديدة على السيرفر. الـ secrets نفسها في [SECRETS.md](SECRETS.md).
+
+## قبل أول deploy بعد P13 (مرة واحدة)
+
+| Variable | ليه | من غيره |
+|---|---|---|
+| `Cors__AllowedOrigins__0` | عنوان الويب، مثلاً `https://hr.example.com`. لو في أكتر من عنوان: `__1` و `__2`، أو قيمة واحدة مفصولة بـ comma. | **الويب كله هيقف**: السيرفر بيرفض أي browser. الموبايل مش بيتأثر. |
+| `ASPNETCORE_ENVIRONMENT` | `Production` أو `Staging`. | لو مش متحط، بيبقى Production. |
+| `Firebase__CredentialsJson` أو `Firebase__CredentialsPath` | الـ push للموبايل (P12). | الـ push مقفول، والإشعارات جوه التطبيق شغالة عادي. |
+
+- **الـ JWT issuer اتغيّر** (`HrSystem.Api` / `HrSystem.Clients`). أول ما النسخة دي تشتغل، كل الناس هتعمل login تاني مرة واحدة. ده متوقع.
+- **Swagger** مقفول في Production. لو محتاجه مؤقتاً: `Swagger__Enabled=true`. وفي Staging شغال لوحده.
+
+## كل deploy
+
+1. **اعمل النسخة:**
+   ```powershell
+   ./tools/deploy/build-release.ps1 -Output E:\release\<التاريخ>
+   ```
+   بيشغّل الـ unit tests، وبيعمل publish للـ API في `app\`، وبيعمل `efbundle.exe` فيه الـ migrations كلها.
+2. **خد backup من الداتابيز** (تحت).
+3. **طبّق الـ migrations** قبل ما النسخة الجديدة تشتغل:
+   ```powershell
+   E:\release\<التاريخ>\efbundle.exe --connection "<connection string بتاع السيرفر>"
+   ```
+   - بيطبّق اللي ناقص بس. تشغيله تاني مش بيعمل حاجة.
+   - لو فشل، ماتكمّلش. الداتابيز لسه على النسخة القديمة، والـ API القديم شغال عليها.
+4. **انسخ `app\`** على السيرفر، فوق القديم. الـ `web.config` اللي على السيرفر فيه الـ environment variables، فماتمسحوش.
+5. **اتأكد:** `GET https://<api>/health`:
+   ```json
+   {"status":"Healthy","checks":{"database":{"status":"Healthy"},"storage":{"status":"Healthy"}}}
+   ```
+   - `Degraded` مع `storage`: مفاتيح AWS مش متحطة، فالرفع مش هيشتغل والباقي شغال.
+   - `Unhealthy`: السيرفر مش شايف الداتابيز أو الـ S3.
+
+### لو نسيت الخطوة 3
+
+الـ API **مش هيقوم**، وفي الـ log هتلاقي:
+`The database has N pending migration(s) (...). Apply them with the migration bundle ...`
+
+ده مقصود، عشان السيرفر مايشتغلش على schema قديمة. شغّل الـ bundle وبعدين اعمل restart.
+
+ولو محتاج ترجع للطريقة القديمة مؤقتاً (الـ API يطبّق الـ migrations وهو بيقوم): `Database__MigrateOnStartup=true`.
+
+## الـ Backup والـ Restore
+
+**الـ Backup** (قبل كل deploy، وكل يوم من الـ hosting لو بيدعم):
+
+```sql
+BACKUP DATABASE [HrSystem] TO DISK = N'D:\backup\HrSystem-2027-01-01.bak' WITH INIT, CHECKSUM;
+RESTORE VERIFYONLY FROM DISK = N'D:\backup\HrSystem-2027-01-01.bak' WITH CHECKSUM;
+```
+
+على site4now: من الـ control panel (MSSQL → Backup). نزّل الملف واحفظه برة السيرفر.
+
+**الـ Restore** (في داتابيز جديدة الأول، عشان تتأكد قبل ما تبدّل):
+
+```sql
+RESTORE FILELISTONLY FROM DISK = N'D:\backup\HrSystem-2027-01-01.bak';   -- أسماء الملفات
+RESTORE DATABASE [HrSystem_restore] FROM DISK = N'D:\backup\HrSystem-2027-01-01.bak'
+  WITH MOVE N'<data name>' TO N'D:\data\HrSystem_restore.mdf',
+       MOVE N'<log name>'  TO N'D:\data\HrSystem_restore_log.ldf', CHECKSUM;
+DBCC CHECKDB ([HrSystem_restore]) WITH NO_INFOMSGS;
+```
+
+**الـ Drill** (2027-01-01، على LocalDB):
+- `efbundle.exe` على داتابيز فاضية طبّق الـ 42 migration، وتشغيله تاني ماعملش حاجة.
+- backup بـ CHECKSUM، و VERIFYONLY سليم، و restore في داتابيز تانية.
+- النسختين نفس العدد: 42 migration، و 92 table، و 247 index.
+- `DBCC CHECKDB` نضيف.
+
+الـ drill على السيرفر الحقيقي لسه على صاحب المشروع، لأنه محتاج صلاحيات الـ hosting.
+
+## الـ Logs
+
+على السيرفر الـ logs سطر JSON لكل entry، وفيه `CorrelationId` و `UserId` و `TenantId`:
+
+- كل response فيه header اسمه `X-Correlation-ID`. لو حد بلّغ عن مشكلة، خد الرقم ده ودوّر بيه في الـ logs.
+- الموبايل أو الويب يقدروا يبعتوا `X-Correlation-ID` بتاعهم، والسيرفر بيرجّعه زي ما هو لو كان حروف وأرقام بس، لحد 64 حرف.
+- `Logging__Json=false` بيرجّع الشكل العادي.
+
+## الـ Rate limits
+
+كل الأرقام في الدقيقة، وكلها بتتغيّر من الـ environment:
+
+| Variable | الافتراضي | على إيه |
+|---|---|---|
+| `RateLimiting__AuthPermitPerMinute` | 60 | الـ login وتغيير الباسورد، لكل IP |
+| `RateLimiting__UploadPermitPerMinute` | 30 | أي رفع ملف، لكل مستخدم (أو IP قبل الـ login) |
+| `RateLimiting__GeneralPermitPerMinute` | 1200 | كل الـ requests، لكل مستخدم (أو IP قبل الـ login). `/health` مش محسوب |
+| `RateLimiting__DevicePermitPerMinute` | 600 | أجهزة البصمة، لكل IP |
+
+فوق الحد السيرفر بيرد بـ 429.
