@@ -135,7 +135,7 @@ public class CheckInOutCommandHandler
 
             if (checkInPoints.Count == 0)
                 return Error.Validation("Attendance.NoCheckInPoints",
-                    "No check-in points configured for this branch. Please contact your administrator.");
+                    "This branch has no check-in point yet. Ask HR to add one in the branch attendance settings.");
 
             var defaultRadius = setting?.DefaultGeofenceRadiusMeters ?? 200;
             var bestMatch = checkInPoints

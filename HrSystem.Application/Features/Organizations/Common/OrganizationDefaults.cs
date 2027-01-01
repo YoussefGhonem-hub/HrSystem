@@ -63,12 +63,14 @@ public static class OrganizationDefaults
             {
                 BranchId = branch.Id,
                 TenantId = branch.TenantId,
-                PrimaryMethod = AttendanceMethod.FaceId,
-                AllowFaceId = true,
-                AllowLocation = false,
+                // D-11: a new branch takes attendance from day one by location (HR can still record
+                // manually). FaceId stays off until P6-F; fingerprints need a registered device.
+                PrimaryMethod = AttendanceMethod.Location,
+                AllowFaceId = false,
+                AllowLocation = true,
                 AllowExcelImport = false,
                 AllowFingerprint = false,
-                AllowManual = false,
+                AllowManual = true,
                 RequireLocationValidation = false,
                 DefaultGeofenceRadiusMeters = 200,
                 AutoCheckoutEnabled = true,

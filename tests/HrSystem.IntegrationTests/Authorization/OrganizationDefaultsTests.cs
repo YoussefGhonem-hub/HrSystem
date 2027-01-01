@@ -1,6 +1,9 @@
 using System.Net.Http.Json;
 using FluentAssertions;
+using HrSystem.Application.Features.Organizations.Common;
+using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
+using System.Net;
 using HrSystem.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,6 +81,15 @@ public sealed class OrganizationDefaultsTests
             .Where(s => s.BranchId == branchId && !s.IsDeleted).Select(s => s.TenantId).ToListAsync());
         attendance.Should().Equal(new[] { tenant.OrganizationId }, "one attendance setting in the branch's organization");
 
+        // D-11: a new branch can take attendance from day one: Location (and Manual for HR), no FaceId.
+        var methods = await QueryAsync(shared, db => db.BranchAttendanceSettings.IgnoreQueryFilters()
+            .SingleAsync(s => s.BranchId == branchId && !s.IsDeleted));
+        methods.AllowLocation.Should().BeTrue();
+        methods.AllowManual.Should().BeTrue();
+        methods.AllowFaceId.Should().BeFalse();
+        methods.AllowFingerprint.Should().BeFalse();
+        methods.PrimaryMethod.Should().Be(AttendanceMethod.Location);
+
         var activeTypes = await ActiveRequestTypeCountAsync(shared);
         var requestTenants = await QueryAsync(shared, db => db.BranchRequestSettings.IgnoreQueryFilters()
             .Where(s => s.BranchId == branchId && !s.IsDeleted).Select(s => s.TenantId).ToListAsync());
@@ -146,5 +158,31 @@ public sealed class OrganizationDefaultsTests
     {
         using var scope = shared.Factory.Services.CreateScope();
         return await query(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    }
+    /// <summary>
+    /// D-11: a branch with the new defaults but no check-in point yet: the punch is refused with a code the
+    /// apps recognise and a message that says what to do, not "out of range".
+    /// </summary>
+    [Fact]
+    public async Task New_Branch_Without_CheckIn_Point_Refuses_Punch_With_Clear_Message()
+    {
+        var shared = await _sql.WorldAsync();
+        var (_, user) = await TenantFixture.AddOrganizationWithUserAsync(shared.Factory);
+        await QueryAsync(shared, async db =>
+        {
+            var branchId = await db.Employees.IgnoreQueryFilters().Where(e => e.Id == user.EmployeeId)
+                .Select(e => e.BranchId!.Value).SingleAsync();
+            var branch = await db.Branches.IgnoreQueryFilters().SingleAsync(b => b.Id == branchId);
+            await OrganizationDefaults.AddForNewBranchesAsync(db, new[] { branch }, CancellationToken.None);
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        var response = await (await shared.Api.AsAsync(user)).PostAsJsonAsync("api/Attendance/check",
+            AttendanceTestData.LocationPunch(1));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().Contain("Attendance.NoCheckInPoints").And.Contain("HR");
     }
 }
