@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Builds the scenario database through the real API, hosted in this process (see README.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>HrSystem.SeedScenario</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\HrSystem.API\HrSystem.API.csproj" />
+    <ProjectReference Include="..\..\HrSystem.Infrustructure\HrSystem.Infrustructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The integration tests' in-memory storage: uploads never reach AWS. -->
+    <Compile Include="..\..\tests\HrSystem.IntegrationTests\Infrastructure\FakeStorageService.cs" Link="Shared\FakeStorageService.cs" />
+  </ItemGroup>
+
+</Project>
