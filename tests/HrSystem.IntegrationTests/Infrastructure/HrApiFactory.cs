@@ -45,6 +45,9 @@ public sealed class HrApiFactory : WebApplicationFactory<Program>
 
     public string ConnectionString => _connectionString;
 
+    /// <summary>The web origin a server-environment test host allows unless the test sets its own.</summary>
+    public const string DefaultServerOrigin = "https://web.server.test";
+
     /// <summary>Unhandled exceptions logged by ExceptionMiddleware since the last <see cref="CapturedErrors.Drain"/>.</summary>
     public CapturedErrors Errors { get; } = new();
 
@@ -62,6 +65,11 @@ public sealed class HrApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimiting:GeneralPermitPerMinute", "1000000");
         // P13 (INF-06): servers no longer migrate at startup; the test databases start empty, so tests ask for it.
         builder.UseSetting("Database:MigrateOnStartup", "true");
+        // A server (Production, Staging) needs its web origin to start (RequiredSettings); a test may override or blank it.
+        if (_environment is not ("Development" or "Testing"))
+        {
+            builder.UseSetting("Cors:AllowedOrigins:0", DefaultServerOrigin);
+        }
         foreach (var (key, value) in _settings)
         {
             builder.UseSetting(key, value);

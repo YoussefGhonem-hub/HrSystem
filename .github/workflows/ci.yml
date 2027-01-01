@@ -4,9 +4,12 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  # The backend deploy (deploy-backend.yml) runs these same jobs first and deploys only when they pass.
+  workflow_call:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # github.workflow is the caller's name when deploy-backend.yml calls this, so a push never cancels a deploy's tests.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

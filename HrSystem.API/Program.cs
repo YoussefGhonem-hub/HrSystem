@@ -21,6 +21,9 @@ using System.Globalization;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Stop before anything else when a required setting is missing; the message names the settings, never a value.
+RequiredSettings.EnsurePresent(builder.Configuration, builder.Environment);
+
 // P13: JSON logs with CorrelationId, UserId and TenantId on servers; no Server header from Kestrel.
 builder.Logging.ConfigureHrLogging(builder.Environment, builder.Configuration);
 builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
@@ -146,10 +149,12 @@ using (var scope = app.Services.CreateScope())
     HrSystem.Shared.CurrentUser.CurrentUser.Initialize(accessor);
 }
 
-if (!app.Environment.IsLocal() && ProductionHardening.AllowedOrigins(app.Configuration).Length == 0)
+if (!app.Environment.IsLocal() && RequiredSettings.MissingStorage(app.Configuration) is { Count: > 0 } missingStorage)
 {
-    app.Logger.LogWarning("Cors:AllowedOrigins is empty: browsers on every origin are refused. Set Cors__AllowedOrigins__0 to the web app's address.");
+    app.Logger.LogWarning("File storage is not configured ({Settings}): uploads, photos and documents fail until it is set.",
+        string.Join(", ", missingStorage));
 }
+
 
 // Configure the HTTP request pipeline.
 app.UseMiddleware<CorrelationId>(); // P13: first, so every log entry of the request carries it

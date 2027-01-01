@@ -86,14 +86,71 @@ public sealed class ProductionHardeningTests
     }
 
     [Fact]
-    public async Task Cors_On_A_Server_Without_Origins_Allows_No_Browser()
+    public async Task Server_Without_Origins_Refuses_To_Start()
     {
         var shared = await _sql.WorldAsync();
-        await using var server = new HrApiFactory(shared.Factory.ConnectionString, "Production", seedDemoFlag: false);
+        await using var server = new HrApiFactory(shared.Factory.ConnectionString, "Production", seedDemoFlag: false,
+            settings: Settings(("Cors:AllowedOrigins:0", "")));
 
-        (await PreflightAsync(server.CreateClient(), WebOrigin)).Should().BeNull();
+        StartupError(server).Should().Contain("Cors:AllowedOrigins").And.Contain("Cors__AllowedOrigins__0");
         // Locally any origin is fine (ng serve, Playwright).
         (await PreflightAsync(shared.Factory.CreateClient(), "http://localhost:4200")).Should().Be("*");
+    }
+
+    [Fact]
+    public async Task Missing_Settings_Stop_Startup_Naming_Each_Never_A_Value()
+    {
+        var shared = await _sql.WorldAsync();
+        const string shortKey = "too-short-signing-value";
+        await using var server = new HrApiFactory(shared.Factory.ConnectionString, "Production", seedDemoFlag: false,
+            settings: Settings(("JwtSettings:Key", shortKey), ("JwtSettings:Audience", " "), ("Cors:AllowedOrigins:0", "")));
+
+        var message = StartupError(server);
+
+        message.Should().Contain("JwtSettings:Key").And.Contain("JwtSettings__Key")
+            .And.Contain("JwtSettings:Audience").And.Contain("JwtSettings__Audience")
+            .And.Contain("Cors:AllowedOrigins");
+        message.Should().NotContain("ConnectionStrings:DefaultConnection", "a setting that is present is not listed")
+            .And.NotContain("JwtSettings:Issuer");
+        message.Should().NotContain(shortKey).And.NotContain(shared.Factory.ConnectionString);
+    }
+
+    [Fact]
+    public async Task Server_Without_Storage_Starts_And_Names_What_Is_Missing()
+    {
+        var shared = await _sql.WorldAsync();
+        await using var server = new HrApiFactory(shared.Factory.ConnectionString, "Production", seedDemoFlag: false,
+            settings: Settings(("AWSConfiguration:AWSSecretKey", ""), ("AWSConfiguration:AWSAccessKey", "")));
+
+        (await server.CreateClient().GetAsync("health")).StatusCode.Should().Be(HttpStatusCode.OK,
+            "uploads fail without storage, everything else works");
+        RequiredSettings.MissingStorage(server.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>())
+            .Should().Equal("AWSConfiguration:AWSAccessKey", "AWSConfiguration:AWSSecretKey");
+    }
+
+    [Theory]
+    [InlineData("Development", false)]
+    [InlineData("Testing", false)]
+    [InlineData("Staging", true)]
+    [InlineData("Production", true)]
+    public void Servers_Also_Need_Their_Web_Origin(string environment, bool server)
+    {
+        var empty = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var missing = RequiredSettings.Missing(empty, new ServerEnvironment(environment));
+
+        missing.Should().StartWith(RequiredSettings.Always);
+        if (server) missing.Should().Equal([.. RequiredSettings.Always, .. RequiredSettings.OnServers]);
+        else missing.Should().Equal(RequiredSettings.Always);
+    }
+
+    private static string StartupError(HrApiFactory server)
+    {
+        var start = () => server.Start();
+        var error = start.Should().Throw<Exception>().Which;
+        var startup = error as InvalidOperationException ?? error.InnerException as InvalidOperationException;
+        startup.Should().NotBeNull(error.ToString());
+        startup!.Message.Should().StartWith("The API cannot start in Production");
+        return startup.Message;
     }
 
     [Fact]

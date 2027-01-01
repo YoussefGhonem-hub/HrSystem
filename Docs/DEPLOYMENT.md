@@ -6,14 +6,42 @@
 
 | Variable | ليه | من غيره |
 |---|---|---|
-| `Cors__AllowedOrigins__0` | عنوان الويب، مثلاً `https://hr.example.com`. لو في أكتر من عنوان: `__1` و `__2`، أو قيمة واحدة مفصولة بـ comma. | **الويب كله هيقف**: السيرفر بيرفض أي browser. الموبايل مش بيتأثر. |
+| `Cors__AllowedOrigins__0` | عنوان الويب، مثلاً `https://hr.example.com`. لو في أكتر من عنوان: `__1` و `__2`، أو قيمة واحدة مفصولة بـ comma. | **الـ API مش هيقوم**، والـ log فيه اسم الإعداد الناقص. |
 | `ASPNETCORE_ENVIRONMENT` | `Production` أو `Staging`. | لو مش متحط، بيبقى Production. |
 | `Firebase__CredentialsJson` أو `Firebase__CredentialsPath` | الـ push للموبايل (P12). | الـ push مقفول، والإشعارات جوه التطبيق شغالة عادي. |
 
 - **الـ JWT issuer اتغيّر** (`HrSystem.Api` / `HrSystem.Clients`). أول ما النسخة دي تشتغل، كل الناس هتعمل login تاني مرة واحدة. ده متوقع.
 - **Swagger** مقفول في Production. لو محتاجه مؤقتاً: `Swagger__Enabled=true`. وفي Staging شغال لوحده.
 
-## كل deploy
+## النشر من GitHub (الطريقة المقترحة)
+
+الـ workflow اسمه **Deploy backend (SmarterASP)** (`.github/workflows/deploy-backend.yml`):
+- بيشتغل بالزرار بس (Actions ← Deploy backend ← Run workflow)، ومفيش أي تشغيل على push.
+- بينشر من `dev` بس، ولازم تكتب `DEPLOY` في خانة التأكيد.
+- بيشغّل نفس الـ tests بتاعة الـ CI الأول، ولو فشلت مابينشرش.
+- بياخد القيم من الـ GitHub Secrets ويكتب `appsettings.Production.json` جوه النسخة بس (الأسماء في [SECRETS.md](SECRETS.md)).
+- بيرفع `app_offline.htm` الأول، وبعدين الملفات (FTPS)، وبعدين بيشيله.
+- بعد النشر: `/health` لازم يرجّع 200، و`appsettings.Production.json` و`appsettings.json` و`web.config` لازم مايتفتحوش من الـ browser، وإلا الـ workflow بيفشل.
+- **مابيشغّلش migrations** ومابيلمسش الداتابيز.
+
+### الترتيب كل مرة
+
+1. **Backup للداتابيز** (تحت في "الـ Backup والـ Restore"). نزّل الملف واحفظه برة السيرفر.
+2. **الـ migrations بالإيد**، من جهازك:
+   ```powershell
+   git switch dev; git pull
+   ./tools/deploy/build-release.ps1 -Output E:\release\<التاريخ>
+   E:\release\<التاريخ>\efbundle.exe --connection "<connection string بتاع السيرفر>"
+   ```
+   - لو الـ connection string مش عايزه يظهر في الـ history بتاع PowerShell: حطه في `$env:HR_CS` بـ `Read-Host -MaskInput` واستخدم `--connection $env:HR_CS`.
+   - لو فشل: ماتنشرش. الداتابيز لسه على النسخة القديمة والـ API القديم شغال.
+   - الـ migrations اللي مستنية دلوقتي على السيرفر التجريبي: `M7_*` و`M8_PunchIdempotencyKey` و`D13_DeductLateness` و`ATT09_EmployeeAttendancePolicy` (ده بيحوّل قيم الحضور القديمة لكل موظف لـ policy **مش مفعّلة**، وبيمسح سطور الإعدادات القديمة).
+3. **اضغط Run workflow** على `dev`، واكتب `DEPLOY`.
+4. **اتأكد** من آخر خطوة في الـ run: `health: Healthy` (أو `Degraded` مع storage لو مفاتيح AWS مش متحطة).
+
+> أول نشر بالـ workflow هيكتب `web.config` جديد فوق اللي على السيرفر. أي environment variables كانت متحطة فيه هتروح، والقيم بقت جاية من الـ secrets. لو في قيمة على السيرفر مش في الجدول، ضيفها الأول.
+
+## كل deploy (بالإيد، من غير GitHub)
 
 1. **اعمل النسخة:**
    ```powershell

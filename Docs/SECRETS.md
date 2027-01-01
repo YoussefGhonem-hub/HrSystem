@@ -1,8 +1,46 @@
 # الـ Secrets (SEC-01)
 
-من 2026-12-30، مفيش أي secret في `appsettings.json`. الـ API بيرفض يشتغل لو connection string الـ database أو مفتاح الـ JWT مش متظبطين، وبيقول اسم الـ variable الناقص.
+من 2026-12-30، مفيش أي secret في `appsettings.json`.
 
-## الـ Production: قبل أول deploy من الـ branch ده
+**الـ API بيقف وهو بيقوم** لو إعداد أساسي ناقص (`RequiredSettings`)، ورسالته فيها أسماء الإعدادات والـ variables اللي تتحط، من غير أي قيمة:
+- في كل مكان: `ConnectionStrings:DefaultConnection`، و`JwtSettings:Key` (32 byte على الأقل)، و`JwtSettings:Issuer`، و`JwtSettings:Audience`.
+- على السيرفر (مش Development ولا Testing) كمان: `Cors:AllowedOrigins`.
+- مفاتيح AWS مش بتوقف التشغيل: من غيرها الرفع والصور والمستندات بس اللي بتقف، والـ API بيكتب warning بأسماء الناقص.
+
+## النشر من GitHub (deploy-backend.yml)
+
+الـ workflow بيكتب وقت النشر ملف `appsettings.Production.json` من الـ GitHub Secrets، جوه النسخة اللي بتترفع بس. الملف ده في `.gitignore`، ومش بيطلع في الـ logs، ومش بيترفع كـ artifact، والـ `web.config` بيمنع الـ browser يفتحه (والـ workflow بيتأكد إنه بيرجع 404 بعد النشر).
+
+الـ secrets بتتضاف بالسكريبت [tools/deploy/set-github-secrets.ps1](../tools/deploy/set-github-secrets.ps1) (صاحب المشروع بيشغّله):
+
+```powershell
+pwsh -File .\tools\deploy\set-github-secrets.ps1 -SettingsFile 'D:\private\hr-settings.json'
+```
+
+### الـ Secrets
+
+| الاسم | بيعمل إيه | تجيبه منين | لازم؟ |
+|---|---|---|---|
+| `PROD_DB_CONNECTION` | connection string الداتابيز (`ConnectionStrings:DefaultConnection`) | control panel بتاع SmarterASP ← Databases ← MSSQL ← الداتابيز ← Connection string | أيوه |
+| `PROD_JWT_KEY` | مفتاح توقيع الـ tokens (`JwtSettings:Key`) | السكريبت بيولّد واحد جديد كل مرة. كل الناس هتعمل login تاني مرة واحدة | أيوه |
+| `PROD_AWS_ACCESS_KEY` | رفع الملفات على S3 (`AWSConfiguration:AWSAccessKey`) | AWS console ← IAM ← Users ← الـ user بتاع S3 ← Security credentials ← Access keys | لأ، بس من غيره الرفع والصور والمستندات بتقف |
+| `PROD_AWS_SECRET_KEY` | الجزء السري من مفتاح S3 (`AWSConfiguration:AWSSecretKey`) | بيظهر مرة واحدة لما المفتاح اتعمل. لو ضاع لازم مفتاح جديد | زي اللي فوقه |
+| `PROD_FIREBASE_CREDENTIALS_JSON` | إشعارات الموبايل (`Firebase:CredentialsJson`) | Firebase console ← Project settings ← Service accounts ← Generate new private key (ملف json) | لأ، من غيره الـ push مقفول |
+| `FTP_USERNAME` | رفع النسخة على السيرفر | control panel بتاع SmarterASP ← FTP: الحساب اللي يقدر يكتب في فولدر الـ API | أيوه |
+| `FTP_PASSWORD` | باسورد حساب الـ FTP ده | نفس الصفحة (لو محدش عارفه اعمله reset هناك) | أيوه |
+
+### الـ Variables (مش سرية)
+
+| الاسم | بيعمل إيه | القيمة |
+|---|---|---|
+| `PROD_API_BASE_URL` | عنوان الـ API من غير `/api`، للـ health check بعد النشر | متحط |
+| `FTP_SERVER` | الـ host بتاع الـ FTP | متحط |
+| `PROD_CORS_ORIGINS` | عنوان (أو عناوين مفصولة بـ comma) الويب اللي الناس بتفتحه | السكريبت بيسأل عنه |
+| `FTP_API_DIR` | فولدر موقع الـ API على الـ FTP | السكريبت بيسأل عنه |
+| `FTP_PROTOCOL` | `ftps` (الافتراضي) أو `ftp` لو السيرفر مش بيقبل TLS | اختياري |
+| `PROD_AWS_BUCKET`، `PROD_AWS_REGION`، `MOBILE_ANDROID_STORE_URL`، `MOBILE_IOS_STORE_URL` | بيغيّروا القيم اللي في `appsettings.json` | اختياري |
+
+## الـ Production بالإيد (من غير GitHub)
 
 حط القيم دي على السيرفر كـ environment variables **قبل** الـ deploy. من غيرها الـ API مش هيقوم.
 

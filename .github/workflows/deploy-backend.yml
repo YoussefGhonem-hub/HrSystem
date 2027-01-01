@@ -1,0 +1,213 @@
+name: Deploy backend (SmarterASP)
+
+# Manual only: never on push. The owner runs it from the Actions tab (Run workflow, branch dev).
+# Before running: database backup, then the migrations by hand (Docs/DEPLOYMENT.md). This workflow never touches
+# the database; a server with pending migrations refuses to start (INF-06) and the health check below fails.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type DEPLOY. The backup and the migrations are done first, by hand (Docs/DEPLOYMENT.md)."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Only dev, only when confirmed
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch and confirmation
+        env:
+          REF: ${{ github.ref }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$REF" != "refs/heads/dev" ]; then
+            echo "::error::The backend deploys from dev only (this run is on $REF)."
+            exit 1
+          fi
+          if [ "$CONFIRM" != "DEPLOY" ]; then
+            echo "::error::Type DEPLOY in the confirm box to deploy."
+            exit 1
+          fi
+
+  tests:
+    name: Tests (same jobs as CI)
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Publish and upload
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      APP_DIR: ${{ github.workspace }}/../publish/app
+      SETTINGS_FILE: appsettings.Production.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Check settings (names only)
+        env:
+          PROD_DB_CONNECTION: ${{ secrets.PROD_DB_CONNECTION }}
+          PROD_JWT_KEY: ${{ secrets.PROD_JWT_KEY }}
+          PROD_AWS_ACCESS_KEY: ${{ secrets.PROD_AWS_ACCESS_KEY }}
+          PROD_AWS_SECRET_KEY: ${{ secrets.PROD_AWS_SECRET_KEY }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          PROD_API_BASE_URL: ${{ vars.PROD_API_BASE_URL }}
+          PROD_CORS_ORIGINS: ${{ vars.PROD_CORS_ORIGINS }}
+          FTP_SERVER: ${{ vars.FTP_SERVER }}
+          FTP_API_DIR: ${{ vars.FTP_API_DIR }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          required = ["PROD_DB_CONNECTION", "PROD_JWT_KEY", "FTP_USERNAME", "FTP_PASSWORD",
+                      "PROD_API_BASE_URL", "PROD_CORS_ORIGINS", "FTP_SERVER", "FTP_API_DIR"]
+          missing = [n for n in required if not os.environ.get(n, "").strip()]
+          if missing:
+              print("::error::Missing secrets or variables: " + ", ".join(missing) + " (see Docs/SECRETS.md)")
+              sys.exit(1)
+          if len(os.environ["PROD_JWT_KEY"].strip().encode()) < 32:
+              print("::error::PROD_JWT_KEY is shorter than 32 bytes.")
+              sys.exit(1)
+          storage = [n for n in ("PROD_AWS_ACCESS_KEY", "PROD_AWS_SECRET_KEY") if not os.environ.get(n, "").strip()]
+          if storage:
+              print("::warning::Not set: " + ", ".join(storage) + ". The API starts, but uploads, photos and documents fail.")
+          print("All required settings are present.")
+          PY
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish the API
+        run: >
+          dotnet publish HrSystem.API/HrSystem.API.csproj -c Release -r win-x64 --self-contained false
+          -p:EnvironmentName=Production -o "$APP_DIR" -nologo
+
+      - name: Write the production settings file (not in git, never logged)
+        env:
+          PROD_DB_CONNECTION: ${{ secrets.PROD_DB_CONNECTION }}
+          PROD_JWT_KEY: ${{ secrets.PROD_JWT_KEY }}
+          PROD_AWS_ACCESS_KEY: ${{ secrets.PROD_AWS_ACCESS_KEY }}
+          PROD_AWS_SECRET_KEY: ${{ secrets.PROD_AWS_SECRET_KEY }}
+          PROD_FIREBASE_CREDENTIALS_JSON: ${{ secrets.PROD_FIREBASE_CREDENTIALS_JSON }}
+          PROD_CORS_ORIGINS: ${{ vars.PROD_CORS_ORIGINS }}
+          PROD_AWS_BUCKET: ${{ vars.PROD_AWS_BUCKET }}
+          PROD_AWS_REGION: ${{ vars.PROD_AWS_REGION }}
+          MOBILE_ANDROID_STORE_URL: ${{ vars.MOBILE_ANDROID_STORE_URL }}
+          MOBILE_IOS_STORE_URL: ${{ vars.MOBILE_IOS_STORE_URL }}
+        run: |
+          umask 077
+          python3 - <<'PY'
+          import json, os
+          def v(name): return os.environ.get(name, "").strip()
+          settings = {
+              "ConnectionStrings": {"DefaultConnection": v("PROD_DB_CONNECTION")},
+              "JwtSettings": {"Key": v("PROD_JWT_KEY")},
+              "Cors": {"AllowedOrigins": [o.strip() for o in v("PROD_CORS_ORIGINS").split(",") if o.strip()]},
+          }
+          aws = {k: v(e) for k, e in (("AWSAccessKey", "PROD_AWS_ACCESS_KEY"), ("AWSSecretKey", "PROD_AWS_SECRET_KEY"),
+                                       ("DefaultBucket", "PROD_AWS_BUCKET"), ("Region", "PROD_AWS_REGION")) if v(e)}
+          if aws: settings["AWSConfiguration"] = aws
+          if v("PROD_FIREBASE_CREDENTIALS_JSON"):
+              settings["Firebase"] = {"CredentialsJson": v("PROD_FIREBASE_CREDENTIALS_JSON")}
+          mobile = {}
+          if v("MOBILE_ANDROID_STORE_URL"): mobile["Android"] = {"StoreUrl": v("MOBILE_ANDROID_STORE_URL")}
+          if v("MOBILE_IOS_STORE_URL"): mobile["Ios"] = {"StoreUrl": v("MOBILE_IOS_STORE_URL")}
+          if mobile: settings["MobileApp"] = mobile
+          path = os.path.join(os.environ["APP_DIR"], os.environ["SETTINGS_FILE"])
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(settings, f, indent=2)
+          print("Wrote " + os.environ["SETTINGS_FILE"] + " with sections: " + ", ".join(settings))
+          PY
+          # Local-only files stay off the server.
+          rm -f "$APP_DIR/appsettings.Development.json"
+
+      - name: Keep settings files out of the browser (web.config)
+        run: |
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          path = os.path.join(os.environ["APP_DIR"], "web.config")
+          tree = ET.parse(path)
+          server = tree.getroot().find(".//system.webServer")
+          if server is None:
+              raise SystemExit("web.config has no system.webServer section")
+          def child(parent, tag):
+              node = parent.find(tag)
+              return node if node is not None else ET.SubElement(parent, tag)
+          hidden = child(child(child(server, "security"), "requestFiltering"), "hiddenSegments")
+          for segment in ("appsettings.json", "appsettings.Production.json", "appsettings.Development.json"):
+              if not any(n.get("segment") == segment for n in hidden.findall("add")):
+                  ET.SubElement(hidden, "add", {"segment": segment})
+          core = server.find("aspNetCore")
+          env = [e.get("name") for e in core.iter("environmentVariable")] if core is not None else []
+          if "ASPNETCORE_ENVIRONMENT" not in env:
+              raise SystemExit("web.config does not set ASPNETCORE_ENVIRONMENT (EnvironmentName=Production)")
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          print("web.config: IIS refuses the appsettings files; ASPNETCORE_ENVIRONMENT is set.")
+          PY
+
+      - name: Upload over FTP (app offline while files change)
+        env:
+          FTP_SERVER: ${{ vars.FTP_SERVER }}
+          FTP_API_DIR: ${{ vars.FTP_API_DIR }}
+          FTP_PROTOCOL: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          sudo apt-get install -y -qq lftp > /dev/null
+          offline="$RUNNER_TEMP/app_offline.htm"
+          echo '<!doctype html><meta charset="utf-8"><title>Updating</title><p>The system is being updated. Back in a minute.</p>' > "$offline"
+          if [ "$FTP_PROTOCOL" = "ftp" ]; then
+            tls="set ftp:ssl-allow false"
+          else
+            tls="set ftp:ssl-force true; set ftp:ssl-protect-data true"
+          fi
+          # The password comes from LFTP_PASSWORD (--env-password), never the command line.
+          lftp -c "set net:max-retries 2; set net:timeout 30; $tls;
+            open --env-password -u \"$FTP_USERNAME\" \"$FTP_SERVER\";
+            cd \"$FTP_API_DIR\";
+            put \"$offline\" -o app_offline.htm;
+            sleep 10;
+            mirror --reverse --parallel=4 --no-perms --exclude-glob logs/ --exclude-glob app_offline.htm \"$APP_DIR\" .;
+            rm app_offline.htm"
+
+      - name: Health check and settings-file exposure check
+        env:
+          PROD_API_BASE_URL: ${{ vars.PROD_API_BASE_URL }}
+        run: |
+          base="${PROD_API_BASE_URL%/}"
+          for i in $(seq 1 18); do
+            code=$(curl -s -o "$RUNNER_TEMP/health.json" -w '%{http_code}' "$base/health" || true)
+            if [ "$code" = "200" ]; then break; fi
+            sleep 10
+          done
+          if [ "$code" != "200" ]; then
+            echo "::error::/health answered $code. Pending migrations stop the API (Docs/DEPLOYMENT.md); check the server log."
+            exit 1
+          fi
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('health:', d.get('status'), {k: c.get('status') for k, c in d.get('checks', {}).items()})" "$RUNNER_TEMP/health.json"
+          for file in appsettings.Production.json appsettings.json web.config; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$file" || true)
+            if [ "$code" = "200" ]; then
+              echo "::error::$file is reachable from the browser. Take the site offline and fix web.config now."
+              exit 1
+            fi
+            echo "$file from the browser: $code"
+          done
+
+      - name: Remove the settings file from the runner
+        if: always()
+        run: rm -f "$APP_DIR/$SETTINGS_FILE" "$RUNNER_TEMP/app_offline.htm" "$RUNNER_TEMP/health.json"

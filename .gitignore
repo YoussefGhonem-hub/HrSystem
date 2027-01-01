@@ -39,3 +39,6 @@ secrets.json
 bin-temp/
 TestResults/
 *.trx
+
+# Production settings are written at deploy time from GitHub Secrets (deploy-backend.yml), never committed.
+appsettings.Production.json
