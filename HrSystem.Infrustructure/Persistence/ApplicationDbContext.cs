@@ -284,11 +284,28 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        ApplyAuditing();
-        EnforceBranchScope();
-        AuditTrailCollector.Collect(this);
-        return await base.SaveChangesAsync(cancellationToken);
+        try
+        {
+            ApplyAuditing();
+            EnforceBranchScope();
+            AuditTrailCollector.Collect(this);
+            return await base.SaveChangesAsync(cancellationToken);
+        }
+        finally
+        {
+            _crossBranchWrites.Clear();
+        }
     }
+
+    /// <summary>D-12: the rows the next save may change outside the caller's branch (see <see cref="AllowCrossBranchWrite"/>).</summary>
+    private readonly HashSet<object> _crossBranchWrites = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// D-12: the one exception to the branch write guard. The direct manager's manager-step decision on a direct
+    /// report's request in another branch may change exactly these row instances, in the next save only.
+    /// Every other row keeps the guard; callers must have checked that the actor is the direct manager.
+    /// </summary>
+    public void AllowCrossBranchWrite(BaseEntity entity) => _crossBranchWrites.Add(entity);
 
     /// <summary>
     /// MT-07 write guard: a caller below OrganizationAdmin adds, changes and deletes rows of their own branch only.
@@ -308,7 +325,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)
-                || entry.Entity is IOrganizationScoped)
+                || entry.Entity is IOrganizationScoped
+                || (entry.State == EntityState.Modified && _crossBranchWrites.Contains(entry.Entity)))
             {
                 continue;
             }

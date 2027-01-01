@@ -182,9 +182,10 @@ public class GetMyDashboardRequestsQueryHandler
                     BaseQuery()
                         .Where(r =>
                             (!employeeId.HasValue || r.EmployeeId != employeeId.Value) &&
-                            (!branchId.HasValue || r.BranchId == branchId) &&
-                            (r.Status == EmployeeRequestStatus.ManagerApproved ||
-                             (r.Status == EmployeeRequestStatus.Pending && r.Employee.DirectManagerId == null) ||
+                            (((!branchId.HasValue || r.BranchId == branchId) &&
+                              (r.Status == EmployeeRequestStatus.ManagerApproved ||
+                               (r.Status == EmployeeRequestStatus.Pending && r.Employee.DirectManagerId == null))) ||
+                             // D-12: the HR user's own direct reports, in any branch (manager step only).
                              (employeeId.HasValue && r.Status == EmployeeRequestStatus.Pending && r.Employee.DirectManagerId == employeeId.Value))),
                     request),
                 request);

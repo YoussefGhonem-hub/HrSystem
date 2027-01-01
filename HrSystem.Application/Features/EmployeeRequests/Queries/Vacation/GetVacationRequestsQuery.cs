@@ -60,7 +60,8 @@ public class GetVacationRequestsQueryHandler : IRequestHandler<GetVacationReques
         bool isEmployee = !isHRManager && !isDepartmentManager;
 
         // Build query with includes
-        var query = _context.EmployeeRequests.ApplyBranchScope()
+        // D-12: the branch scope applies to HR lists; a manager sees their direct reports in any branch (below).
+        var query = _context.EmployeeRequests
             .Include(r => r.RequestTypeRef)
             .Include(r => r.Employee)
                 .ThenInclude(e => e.Department)
@@ -95,7 +96,7 @@ public class GetVacationRequestsQueryHandler : IRequestHandler<GetVacationReques
         else if (isHRManager)
         {
             // HR Manager: Get requests that are manager approved and waiting for HR approval
-            query = query.Where(r => r.Status == EmployeeRequestStatus.ManagerApproved);
+            query = query.ApplyBranchScope().Where(r => r.Status == EmployeeRequestStatus.ManagerApproved);
         }
 
         // Apply additional filters if provided

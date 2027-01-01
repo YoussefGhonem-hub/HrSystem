@@ -87,6 +87,11 @@ public class ApproveRequestCommandHandler
         bool isDirectManager = currentEmployeeId.HasValue
             && employeeRequest.Employee.DirectManagerId == currentEmployeeId.Value;
 
+        // D-12: the request belongs to another branch than the approver's (OA and SA see every branch).
+        bool otherBranch = employeeRequest.BranchId is { } requestBranch && requestBranch != Guid.Empty
+            && requestBranch != CurrentUser.BranchId
+            && !CurrentUser.IsSuperAdmin && !CurrentUser.IsOrganizationAdmin;
+
         // When the employee's direct manager is part of HR (HR role or HR department), the manager step
         // and the HR step collapse into a single approval handled by any HR approver.
         bool managerIsHrApprover = employeeRequest.Status == EmployeeRequestStatus.Pending
@@ -99,7 +104,8 @@ public class ApproveRequestCommandHandler
             // Employee has no direct manager → HR handles full approval directly
             level = ApprovalLevel.HR;
         }
-        else if (employeeRequest.Status == EmployeeRequestStatus.Pending && isHR && (isDirectManager || managerIsHrApprover))
+        else if (employeeRequest.Status == EmployeeRequestStatus.Pending && isHR && (isDirectManager || managerIsHrApprover)
+                 && !(otherBranch && isDirectManager))
         {
             // Direct manager is HR (or is the approver) → single approval covers both levels
             level = ApprovalLevel.HR;
@@ -148,7 +154,14 @@ public class ApproveRequestCommandHandler
         var decision = new ApprovalDecision(employeeRequest, request, currentUserId, currentEmployeeId);
 
         if (level == ApprovalLevel.Manager)
+        {
+            // D-12: the direct manager decides the manager step of a report in another branch; only the request
+            // row may be written there (RequestApprovalGuard above already checked the direct manager).
+            // (Detail rows are not branch rows, so the guard never checks them.)
+            if (otherBranch && isDirectManager)
+                _context.AllowCrossBranchWrite(employeeRequest);
             return await DecideManagerStepAsync(decision, typeHandler, cancellationToken);
+        }
 
         // Fill the manager-level fields too when the single HR approval also covers the manager step.
         var coversManagerStep = (isDirectManager || managerIsHrApprover) && employeeRequest.Status == EmployeeRequestStatus.Pending;
