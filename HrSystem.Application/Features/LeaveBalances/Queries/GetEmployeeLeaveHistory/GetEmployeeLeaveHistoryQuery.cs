@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using System;
 using ErrorOr;
 using HrSystem.Application.Features.LeaveBalances.Dtos;
@@ -35,7 +36,8 @@ public class GetEmployeeLeaveHistoryQueryHandler
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == request.EmployeeId, cancellationToken);
 
-        if (employee is null)
+        // MOB-GAP-13: AnyUser reaches this route; the caller sees only the employees they may read (SEC-13).
+        if (employee is null || !await EmployeeScope.CanViewAsync(_context, employee, cancellationToken))
         {
             return Error.NotFound(description: "Employee not found.");
         }

@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Security;
 using ErrorOr;
 using HrSystem.Application.Features.LeaveBalances.Dtos;
 using HrSystem.Infrustructure.Persistence;
@@ -69,7 +70,8 @@ public class GetEmployeeLeaveBalanceSummaryQueryHandler
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == employeeId.Value, cancellationToken);
 
-        if (employee is null)
+        // AnyUser reaches {employeeId}/summary; the caller sees only the employees they may read (SEC-13).
+        if (employee is null || !await EmployeeScope.CanViewAsync(_context, employee, cancellationToken))
         {
             return Error.NotFound(description: "Employee not found.");
         }
