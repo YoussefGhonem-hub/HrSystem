@@ -11,7 +11,10 @@ public class UserDevice : BaseEntity, IOrganizationScoped
 {
     public Guid UserId { get; set; }
 
-    /// <summary>The FCM registration token. One token belongs to one user at a time.</summary>
+    /// <summary>
+    /// The device's Firebase Installation ID (FID), the FCM send target (registration tokens are deprecated).
+    /// The column keeps its old name; one FID belongs to one user at a time.
+    /// </summary>
     public string Token { get; set; } = string.Empty;
 
     /// <summary><c>android</c>, <c>ios</c> or <c>web</c>.</summary>

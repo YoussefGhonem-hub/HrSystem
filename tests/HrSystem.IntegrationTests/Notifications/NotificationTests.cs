@@ -264,12 +264,12 @@ public sealed class NotificationTests
             var until = DateTime.UtcNow + timeout;
             while (DateTime.UtcNow < until)
             {
-                var found = _sent.Where(m => m.Token == token).ToList();
+                var found = _sent.Where(m => m.Fid == token).ToList();
                 if (found.Any(m => m.Data["type"] == NotificationTypes.RequestApproved))
                     return found;
                 await Task.Delay(100);
             }
-            return _sent.Where(m => m.Token == token).ToList();
+            return _sent.Where(m => m.Fid == token).ToList();
         }
     }
 }

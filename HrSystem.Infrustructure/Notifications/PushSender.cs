@@ -8,8 +8,8 @@ using Microsoft.Extensions.Logging;
 
 namespace HrSystem.Infrustructure.Notifications;
 
-/// <summary>One message to one device.</summary>
-public sealed record PushMessage(string Token, string Title, string Body, IReadOnlyDictionary<string, string> Data);
+/// <summary>One message to one device, addressed by its Firebase Installation ID (FID).</summary>
+public sealed record PushMessage(string Fid, string Title, string Body, IReadOnlyDictionary<string, string> Data);
 
 /// <summary>The outcome of a send: <see cref="TokenInvalid"/> means the device is gone and its row should be removed.</summary>
 public enum PushResult { Sent, TokenInvalid, Failed }
@@ -55,11 +55,13 @@ public sealed class FirebasePushSender : IPushSender
     {
         var json = configuration["Firebase:CredentialsJson"];
         var path = configuration["Firebase:CredentialsPath"];
+        // The credential type is fixed to a service account (GoogleCredential.FromJson/FromFile accepted
+        // any type, which Google deprecated as a security risk).
         GoogleCredential? credential = null;
         if (!string.IsNullOrWhiteSpace(json))
-            credential = GoogleCredential.FromJson(json);
+            credential = CredentialFactory.FromJson<ServiceAccountCredential>(json).ToGoogleCredential();
         else if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-            credential = GoogleCredential.FromFile(path);
+            credential = CredentialFactory.FromFile<ServiceAccountCredential>(path).ToGoogleCredential();
         if (credential is null)
             return null;
 
@@ -73,7 +75,8 @@ public sealed class FirebasePushSender : IPushSender
         {
             await _messaging.SendAsync(new Message
             {
-                Token = message.Token,
+                // FCM moved from registration tokens to FIDs; the app registers with register()/onRegistered.
+                Fid = message.Fid,
                 Notification = new FirebaseAdmin.Messaging.Notification { Title = message.Title, Body = message.Body },
                 Data = message.Data,
                 Android = new AndroidConfig { Priority = Priority.High },
