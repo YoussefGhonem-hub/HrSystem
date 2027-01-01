@@ -58,6 +58,31 @@ public sealed class StartupSeedTests
         (await db.SubscriptionPlans.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0);
     }
 
+    // BUG-01 (bug hunt 2027-01-01): on a new server the first startup has no organization yet, and these lookups were
+    // seeded only under one, so the first company's employee wizard had no genders, marital statuses or contract
+    // types (and the attendance job no Absent status) until the API restarted.
+    [Fact]
+    public async Task Startup_On_Empty_Db_Seeds_Shared_Lookups_Without_An_Organization()
+    {
+        var cs = _sql.NewDatabaseConnectionString();
+        await using var factory = new HrApiFactory(cs, "Production", seedDemoFlag: false);
+        factory.Start();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        (await db.Organizations.IgnoreQueryFilters().CountAsync()).Should().Be(0);
+
+        (await db.Genders.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0, "genders");
+        (await db.MaritalStatuses.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0, "marital statuses");
+        (await db.ContractTypes.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0, "contract types");
+        (await db.EmployeeStatuses.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0, "employee statuses");
+        (await db.AttendanceStatuses.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0, "attendance statuses");
+        (await db.PayrollStatuses.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0, "payroll statuses");
+        (await db.ReviewTypes.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0, "review types");
+        (await db.ReviewStatuses.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0, "review statuses");
+        (await db.InvoiceStatuses.IgnoreQueryFilters().CountAsync()).Should().BeGreaterThan(0, "invoice statuses");
+    }
+
     [Fact]
     public async Task Production_Startup_Twice_Creates_No_Demo_Data_And_Changes_No_Existing_Rows()
     {

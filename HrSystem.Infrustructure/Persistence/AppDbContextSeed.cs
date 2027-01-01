@@ -2623,6 +2623,18 @@ public static class AppDbContextSeed
         return true;
     }
 
+    /// <summary>
+    /// Owner of a shared lookup row (SharedLookupTypes: read by every organization, no tenant filter). Under the demo
+    /// organization as before when it exists; on a new server, where no organization exists yet at the first startup,
+    /// without one (like the MT-03 tables), so the first company can add employees without a restart (BUG-01).
+    /// </summary>
+    private static async Task<(Guid TenantId, Guid? BranchId)> SharedLookupOwnerAsync(ApplicationDbContext context)
+    {
+        var organization = await ReferenceDataOwnerAsync(context);
+        if (organization == null) return (Guid.Empty, null);
+        return (organization.Id, await GetDefaultBranchIdAsync(context));
+    }
+
     private static async Task<Guid?> GetDefaultBranchIdAsync(ApplicationDbContext context)
     {
         var organization = await ReferenceDataOwnerAsync(context);
@@ -3557,11 +3569,7 @@ public static class AppDbContextSeed
 
         if (reviewTypes == null) return;
 
-        var organization = await ReferenceDataOwnerAsync(context);
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        var (ownerTenantId, ownerBranchId) = await SharedLookupOwnerAsync(context);
 
         foreach (var typeData in reviewTypes)
         {
@@ -3575,8 +3583,8 @@ public static class AppDbContextSeed
                 DescriptionEn = typeData.DescriptionEn,
                 DisplayOrder = typeData.DisplayOrder,
                 IsActive = typeData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = ownerTenantId,
+                BranchId = ownerBranchId,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -3599,11 +3607,7 @@ public static class AppDbContextSeed
 
         if (reviewStatuses == null) return;
 
-        var organization = await ReferenceDataOwnerAsync(context);
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        var (ownerTenantId, ownerBranchId) = await SharedLookupOwnerAsync(context);
 
         foreach (var statusData in reviewStatuses)
         {
@@ -3618,8 +3622,8 @@ public static class AppDbContextSeed
                 ColorCode = statusData.ColorCode,
                 DisplayOrder = statusData.DisplayOrder,
                 IsActive = statusData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = ownerTenantId,
+                BranchId = ownerBranchId,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -3642,11 +3646,7 @@ public static class AppDbContextSeed
 
         if (invoiceStatuses == null) return;
 
-        var organization = await ReferenceDataOwnerAsync(context);
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        var (ownerTenantId, ownerBranchId) = await SharedLookupOwnerAsync(context);
 
         foreach (var statusData in invoiceStatuses)
         {
@@ -3661,8 +3661,8 @@ public static class AppDbContextSeed
                 ColorCode = statusData.ColorCode,
                 DisplayOrder = statusData.DisplayOrder,
                 IsActive = statusData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = ownerTenantId,
+                BranchId = ownerBranchId,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -3699,11 +3699,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await ReferenceDataOwnerAsync(context);
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        var (ownerTenantId, ownerBranchId) = await SharedLookupOwnerAsync(context);
 
         foreach (var statusData in statuses)
         {
@@ -3716,8 +3712,8 @@ public static class AppDbContextSeed
                 ColorCode = statusData.ColorCode,
                 DisplayOrder = statusData.DisplayOrder,
                 IsActive = statusData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = ownerTenantId,
+                BranchId = ownerBranchId,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -4063,11 +4059,7 @@ public static class AppDbContextSeed
 
         if (types == null) return;
 
-        var organization = await ReferenceDataOwnerAsync(context);
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        var (ownerTenantId, ownerBranchId) = await SharedLookupOwnerAsync(context);
 
         foreach (var typeData in types)
         {
@@ -4079,8 +4071,8 @@ public static class AppDbContextSeed
                 Description = typeData.Description,
                 DisplayOrder = typeData.DisplayOrder,
                 IsActive = typeData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = ownerTenantId,
+                BranchId = ownerBranchId,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -4103,11 +4095,7 @@ public static class AppDbContextSeed
 
         if (genders == null) return;
 
-        var organization = await ReferenceDataOwnerAsync(context);
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        var (ownerTenantId, ownerBranchId) = await SharedLookupOwnerAsync(context);
 
         foreach (var genderData in genders)
         {
@@ -4118,8 +4106,8 @@ public static class AppDbContextSeed
                 NameAr = genderData.NameAr,
                 DisplayOrder = genderData.DisplayOrder,
                 IsActive = genderData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = ownerTenantId,
+                BranchId = ownerBranchId,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -4142,11 +4130,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await ReferenceDataOwnerAsync(context);
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        var (ownerTenantId, ownerBranchId) = await SharedLookupOwnerAsync(context);
 
         foreach (var statusData in statuses)
         {
@@ -4157,8 +4141,8 @@ public static class AppDbContextSeed
                 NameAr = statusData.NameAr,
                 DisplayOrder = statusData.DisplayOrder,
                 IsActive = statusData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = ownerTenantId,
+                BranchId = ownerBranchId,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -4181,11 +4165,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await ReferenceDataOwnerAsync(context);
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        var (ownerTenantId, ownerBranchId) = await SharedLookupOwnerAsync(context);
 
         foreach (var statusData in statuses)
         {
@@ -4198,8 +4178,8 @@ public static class AppDbContextSeed
                 ColorCode = statusData.ColorCode,
                 DisplayOrder = statusData.DisplayOrder,
                 IsActive = statusData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = ownerTenantId,
+                BranchId = ownerBranchId,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
@@ -4222,11 +4202,7 @@ public static class AppDbContextSeed
 
         if (statuses == null) return;
 
-        var organization = await ReferenceDataOwnerAsync(context);
-        if (organization == null) return;
-
-        var defaultBranchId = await GetDefaultBranchIdAsync(context);
-        if (!defaultBranchId.HasValue) return;
+        var (ownerTenantId, ownerBranchId) = await SharedLookupOwnerAsync(context);
 
         foreach (var statusData in statuses)
         {
@@ -4239,8 +4215,8 @@ public static class AppDbContextSeed
                 ColorCode = statusData.ColorCode,
                 DisplayOrder = statusData.DisplayOrder,
                 IsActive = statusData.IsActive,
-                TenantId = organization.Id,
-                BranchId = defaultBranchId.Value,
+                TenantId = ownerTenantId,
+                BranchId = ownerBranchId,
                 CreatedDate = DateTimeOffset.UtcNow
             };
 
