@@ -1,5 +1,6 @@
 using HrSystem.Application;
 using HrSystem.API.Authorization;
+using HrSystem.API.BackgroundJobs;
 using HrSystem.API.Common.Localization;
 using HrSystem.API.Middleware;
 using HrSystem.Domain.Entities.Account;
@@ -27,6 +28,7 @@ builder.Services.AddControllers(options =>
 });
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
+builder.Services.AddHrJobs(builder.Configuration, builder.Environment); // P12
 // Role level of the permission matrix (PHASES_ROADMAP.md section 10). Controllers use Policies.*, not role strings.
 builder.Services.AddAuthorization(options => options.AddHrPolicies());
 builder.Services.AddHrRateLimits(builder.Configuration);
@@ -175,6 +177,8 @@ app.UseMiddleware<HrSystem.API.Middleware.MustChangePasswordMiddleware>();
 app.UseMiddleware<SelectedOrganizationContextMiddleware>();
 app.UseMiddleware<HrSystem.API.Middleware.SubscriptionStatusMiddleware>(); // ORG-05
 app.UseAuthorization();
+
+app.UseHrJobs(); // P12: Hangfire dashboard (SuperAdmin) and the recurring jobs
 
 app.MapControllers();
 

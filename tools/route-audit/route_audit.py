@@ -36,7 +36,7 @@ def collect(root, exts, routes):
                 s = s.replace('${this.' + var + '}', suffix)
             for m in re.finditer(r"`\$\{this\.(?:api|apiBaseUrl|baseUrl|apiUrl|base)\}([a-zA-Z][^`]*)`", s):
                 used.add(norm(re.sub(r'\$\{[^}]*\}', '{x}', m.group(1))))
-            for m in re.finditer(r"[`'\"](?:\$\{[^}]*\}|\$[a-zA-Z_]+)?/?((?:api/)?(?:[A-Z][A-Za-z]+|auth|employees|attendance|payroll|users|lookups|organizations|branches)[A-Za-z0-9/_\-\$\{\}\.\?=&]*)[`'\"]", s):
+            for m in re.finditer(r"[`'\"](?:\$\{[^}]*\}|\$[a-zA-Z_]+)?/?((?:api/)?(?:[A-Z][A-Za-z]+|auth|employees|attendance|payroll|users|lookups|organizations|branches|devices)[A-Za-z0-9/_\-\$\{\}\.\?=&]*)[`'\"]", s):
                 raw = m.group(1)
                 if '/' not in raw and raw[0].islower():
                     continue

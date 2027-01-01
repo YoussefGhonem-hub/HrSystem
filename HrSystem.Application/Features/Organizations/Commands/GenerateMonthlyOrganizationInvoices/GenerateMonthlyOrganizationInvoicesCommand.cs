@@ -1,4 +1,5 @@
 using HrSystem.Application.Common.Billing;
+using HrSystem.Application.Common.Time;
 using ErrorOr;
 using HrSystem.Domain.Entities.Organization;
 using HrSystem.Infrustructure.Persistence;
@@ -58,11 +59,13 @@ public class GenerateMonthlyOrganizationInvoicesCommandHandler
 {
     private readonly ApplicationDbContext _context;
     private readonly IBillingCalculator _billing;
+    private readonly IClock _clock;
 
-    public GenerateMonthlyOrganizationInvoicesCommandHandler(ApplicationDbContext context, IBillingCalculator billing)
+    public GenerateMonthlyOrganizationInvoicesCommandHandler(ApplicationDbContext context, IBillingCalculator billing, IClock clock)
     {
         _context = context;
         _billing = billing;
+        _clock = clock;
     }
 
     public async Task<ErrorOr<GenericResponse<GenerateMonthlyOrganizationInvoicesDto>>> Handle(
@@ -76,8 +79,8 @@ public class GenerateMonthlyOrganizationInvoicesCommandHandler
                 description: "DueInDays must be between 1 and 60.");
         }
 
-        var year = request.Year ?? DateTime.UtcNow.Year;
-        var month = request.Month ?? DateTime.UtcNow.Month;
+        var year = request.Year ?? _clock.UtcNow.UtcDateTime.Year;
+        var month = request.Month ?? _clock.UtcNow.UtcDateTime.Month;
 
         if (year < 2000 || year > 2100)
         {
@@ -124,7 +127,7 @@ public class GenerateMonthlyOrganizationInvoicesCommandHandler
                 o.SubscriptionPlan.IsActive)
             .ToListAsync(cancellationToken);
 
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = _clock.UtcNow.UtcDateTime; // P12: the scheduled run and its tests share one clock
         var run = new Run();
 
         foreach (var organization in organizations)

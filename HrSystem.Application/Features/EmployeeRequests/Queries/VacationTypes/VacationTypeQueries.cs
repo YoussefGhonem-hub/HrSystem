@@ -52,6 +52,7 @@ public class GetVacationTypesQueryHandler : IRequestHandler<GetVacationTypesQuer
             IsActive = e.IsActive,
             SortOrder = e.SortOrder,
             MaxDaysPerYear = e.MaxDaysPerYear,
+            MaxCarryOverDays = e.MaxCarryOverDays,
             CreatedDate = e.CreatedDate,
             ModifiedDate = e.ModifiedDate
         }).ToList();
@@ -93,6 +94,7 @@ public class GetVacationTypeByIdQueryHandler : IRequestHandler<GetVacationTypeBy
             IsActive = entity.IsActive,
             SortOrder = entity.SortOrder,
             MaxDaysPerYear = entity.MaxDaysPerYear,
+            MaxCarryOverDays = entity.MaxCarryOverDays,
             CreatedDate = entity.CreatedDate,
             ModifiedDate = entity.ModifiedDate
         };

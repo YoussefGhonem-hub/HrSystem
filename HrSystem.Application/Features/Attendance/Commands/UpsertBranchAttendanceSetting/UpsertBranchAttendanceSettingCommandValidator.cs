@@ -11,7 +11,8 @@ public class UpsertBranchAttendanceSettingCommandValidator : AbstractValidator<U
             .NotEmpty().WithMessage("Branch ID is required.");
 
         RuleFor(x => x.PrimaryMethod)
-            .IsInEnum().WithMessage("Invalid attendance method.");
+            .IsInEnum().WithMessage("Invalid attendance method.")
+            .Must(m => m != HrSystem.Domain.Enums.AttendanceMethod.Auto).WithMessage("Invalid attendance method.");
 
         RuleFor(x => x.DefaultGeofenceRadiusMeters)
             .GreaterThan(0).WithMessage("Geofence radius must be greater than 0.")

@@ -12,6 +12,39 @@ public static class CurrentUser
     public static IHttpContextAccessor? HttpContextAccessor { get; set; }
 
     private static readonly AsyncLocal<bool> Bypass = new();
+    private static readonly AsyncLocal<Guid?> JobTenant = new();
+
+    /// <summary>
+    /// P12 (MT-01): the organization a background job is working on. While set, the flow acts as that one
+    /// organization: queries are filtered to it and new rows are stamped with it. Jobs loop over organizations
+    /// with <see cref="TenantScope"/> instead of turning the filters off.
+    /// </summary>
+    public static Guid? SystemTenantId => JobTenant.Value;
+
+    /// <summary>Acts as <paramref name="organizationId"/> until the returned handle is disposed (background jobs only).</summary>
+    public static IDisposable TenantScope(Guid organizationId)
+    {
+        if (organizationId == Guid.Empty)
+            throw new ArgumentException("A job tenant scope needs an organization.", nameof(organizationId));
+        var previousTenant = JobTenant.Value;
+        var previousBypass = BypassScopeFilters;
+        JobTenant.Value = organizationId;
+        BypassScopeFilters = false;
+        return new RestoreTenant(previousTenant, previousBypass);
+    }
+
+    private sealed class RestoreTenant(Guid? tenant, bool bypass) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            JobTenant.Value = tenant;
+            BypassScopeFilters = bypass;
+        }
+    }
 
     /// <summary>
     /// When true, multi-tenant query filters are bypassed (seeding, test fixtures). The value belongs to the
@@ -132,7 +165,7 @@ public static class CurrentUser
     /// The organization new rows are created in (MT-15). A SuperAdmin writes only into an organization selected
     /// explicitly (X-Selected-Organization-Id), never silently into the one their account belongs to.
     /// </summary>
-    public static Guid? WriteOrganizationId => IsSuperAdmin ? SelectedOrganizationId : GetClaimOrganizationId();
+    public static Guid? WriteOrganizationId => JobTenant.Value ?? (IsSuperAdmin ? SelectedOrganizationId : GetClaimOrganizationId());
 
     public static Guid? SelectedOrganizationId
     {
@@ -307,6 +340,7 @@ public static class CurrentUser
     // Manual token parsing helper
     private static Guid? GetClaimOrganizationId()
     {
+        if (JobTenant.Value.HasValue) return JobTenant.Value;
         var raw = GetClaimValue(OrganizationIdClaim) ?? GetClaimValue("OrganizationId");
         return Guid.TryParse(raw, out var orgId) ? orgId : null;
     }

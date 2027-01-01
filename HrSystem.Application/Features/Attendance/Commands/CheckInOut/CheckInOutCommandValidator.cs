@@ -13,7 +13,9 @@ public class CheckInOutCommandValidator : AbstractValidator<CheckInOutCommand>
         RuleFor(x => x.Method)
             .IsInEnum().WithMessage("Invalid attendance method.")
             .Must(m => m != AttendanceMethod.ExcelImport)
-            .WithMessage("Use the Excel import endpoint for bulk attendance import.");
+            .WithMessage("Use the Excel import endpoint for bulk attendance import.")
+            .Must(m => m != AttendanceMethod.Auto)
+            .WithMessage("Invalid attendance method.");
 
         // Location validation
         RuleFor(x => x.Latitude)

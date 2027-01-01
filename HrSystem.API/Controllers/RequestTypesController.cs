@@ -73,7 +73,8 @@ public class RequestTypesController : APIBaseController
     {
         var command = new CreateVacationTypeCommand(
             dto.NameAr, dto.NameEn, dto.Description,
-            dto.IsPaid, dto.RequiresManagerApproval, dto.RequireAttachment, dto.IsActive, dto.SortOrder, dto.MaxDaysPerYear);
+            dto.IsPaid, dto.RequiresManagerApproval, dto.RequireAttachment, dto.IsActive, dto.SortOrder, dto.MaxDaysPerYear,
+            dto.MaxCarryOverDays is > 0 ? dto.MaxCarryOverDays : null);
 
         var result = await _mediator.Send(command);
         return result.Match(
@@ -92,7 +93,8 @@ public class RequestTypesController : APIBaseController
 
         var command = new UpdateVacationTypeCommand(
             dto.Id, dto.NameAr, dto.NameEn, dto.Description,
-            dto.IsPaid, dto.RequiresManagerApproval, dto.RequireAttachment, dto.IsActive, dto.SortOrder, dto.MaxDaysPerYear);
+            dto.IsPaid, dto.RequiresManagerApproval, dto.RequireAttachment, dto.IsActive, dto.SortOrder, dto.MaxDaysPerYear,
+            dto.MaxCarryOverDays is > 0 ? dto.MaxCarryOverDays : null);
 
         var result = await _mediator.Send(command);
         return result.Match(Ok, Problem);

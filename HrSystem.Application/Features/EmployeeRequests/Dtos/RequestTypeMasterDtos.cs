@@ -55,6 +55,7 @@ public record CreateVacationTypeDto
     public bool IsActive { get; init; } = true;
     public int SortOrder { get; init; } = 1;
     public int? MaxDaysPerYear { get; init; }
+    public int? MaxCarryOverDays { get; init; }
 }
 
 public record UpdateVacationTypeDto
@@ -69,6 +70,7 @@ public record UpdateVacationTypeDto
     public bool IsActive { get; init; } = true;
     public int SortOrder { get; init; } = 1;
     public int? MaxDaysPerYear { get; init; }
+    public int? MaxCarryOverDays { get; init; }
 }
 
 public record VacationTypeDetailDto
@@ -83,6 +85,7 @@ public record VacationTypeDetailDto
     public bool IsActive { get; init; }
     public int SortOrder { get; init; }
     public int? MaxDaysPerYear { get; init; }
+    public int? MaxCarryOverDays { get; init; }
     public DateTimeOffset CreatedDate { get; init; }
     public DateTimeOffset? ModifiedDate { get; init; }
 }

@@ -61,6 +61,16 @@ public sealed class IgnoreQueryFiltersAllowlistTests
         ["HrSystem.Application/Features/Payroll/Common/PayrollCycleTotals.cs"] = "payslips of a cycle loaded through the tenant filter",
         ["HrSystem.Infrustructure/Persistence/AuditTrailCollector.cs"] = "employee of a row being saved, for the audit trail",
 
+        // P12: background jobs and notifications.
+        ["HrSystem.Application/BackgroundJobs/TenantJobRunner.cs"] = "lists the organizations to loop over (ids only); each one then runs in its own tenant scope (MT-01)",
+        ["HrSystem.Application/BackgroundJobs/ScheduledJobs.cs"] = "refresh-token cleanup: tokens are global rows with no organization",
+        ["HrSystem.Application/BackgroundJobs/BillingJob.cs"] = "invoices and the organization filtered by the job's own organization id; invoice statuses are a global lookup",
+        ["HrSystem.Application/Common/Notifications/NotificationRecipients.cs"] = "recipients filtered by an explicit organization id (and branch) given by the caller",
+        ["HrSystem.Application/Common/Notifications/RequestNotifications.cs"] = "a request the caller has just saved in scope, read by its id",
+        ["HrSystem.Application/Features/Notifications/NotificationFeature.cs"] = "devices are global rows (no organization), always matched by the caller's user id or their own token",
+        ["HrSystem.Infrustructure/Notifications/Notifier.cs"] = "duplicate check by explicit recipient user ids and dedup key",
+        ["HrSystem.Infrustructure/Notifications/PushSender.cs"] = "devices are global rows, read by the recipient's user id",
+
         // The guard itself only mentions the method in its documentation.
         ["HrSystem.Application/Common/Security/TenantGuard.cs"] = "documentation comment",
     };

@@ -2,6 +2,7 @@
 using HrSystem.Domain.Entities.Account;
 using HrSystem.Domain.Entities.Attendance;
 using HrSystem.Domain.Entities.Audit;
+using HrSystem.Domain.Entities.Notifications;
 using HrSystem.Domain.Entities.Leave;
 using HrSystem.Domain.Entities.Organization;
 using HrSystem.Domain.Entities.Payroll;
@@ -112,6 +113,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
 
     // Audit trail
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<UserDevice> UserDevices => Set<UserDevice>();
 
     // Employee Self-Service Requests
     public DbSet<EmployeeRequest> EmployeeRequests => Set<EmployeeRequest>();
@@ -330,7 +333,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     /// sub-type templates (D-02) that only the SuperAdmin writes.
     /// </summary>
     private static bool IsGlobalEntity(BaseEntity entity) =>
-        SharedLookupTypes.Contains(entity.GetType()) || entity is RefreshToken
+        SharedLookupTypes.Contains(entity.GetType()) || entity is RefreshToken || entity is UserDevice
         || (entity is IRequestSubType && CurrentUser.IsSuperAdmin);
 
     /// <summary>A branch keeps OrganizationId (MT-11); it must equal its TenantId. Department and JobTitle have only TenantId.</summary>

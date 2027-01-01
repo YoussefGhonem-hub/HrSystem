@@ -4,6 +4,7 @@ using HrSystem.Application.Features.Payroll.Common;
 using HrSystem.Domain.Entities.Organization;
 using HrSystem.Domain.Entities.Payroll;
 using HrSystem.Domain.Enums;
+using HrSystem.Infrustructure.Notifications;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
 using HrSystem.Shared.Constants;
@@ -59,11 +60,13 @@ public class GeneratePayslipsCommandHandler
 {
     private readonly ApplicationDbContext _context;
     private readonly IClock _clock;
+    private readonly INotifier _notifier;
 
-    public GeneratePayslipsCommandHandler(ApplicationDbContext context, IClock clock)
+    public GeneratePayslipsCommandHandler(ApplicationDbContext context, IClock clock, INotifier notifier)
     {
         _context = context;
         _clock = clock;
+        _notifier = notifier;
     }
 
     public async Task<ErrorOr<GenericResponse<GeneratePayslipsResultDto>>> Handle(
@@ -169,6 +172,8 @@ public class GeneratePayslipsCommandHandler
                 "Payroll for this period was changed at the same time by another request. Reload and try again.");
         }
 
+        await NotifyPayslipsReadyAsync(touchedCycles, cancellationToken);
+
         var firstCycle = touchedCycles[0];
         result.PayrollCycleId = firstCycle.Id;
         result.CycleName = touchedCycles.Count == 1
@@ -178,6 +183,30 @@ public class GeneratePayslipsCommandHandler
         return GenericResponse<GeneratePayslipsResultDto>.SuccessResult(
             result,
             $"Payslips generated successfully for {result.CycleName}. {result.PayslipsGenerated} created, {result.PayslipsSkipped} skipped.");
+    }
+
+    /// <summary>
+    /// P12: tells each employee of the cycles that their payslip is ready (payslips are visible once generated).
+    /// One notice per employee and cycle: a second run tells only the employees it added.
+    /// </summary>
+    private async Task NotifyPayslipsReadyAsync(IReadOnlyCollection<PayrollCycle> cycles, CancellationToken cancellationToken)
+    {
+        foreach (var cycle in cycles)
+        {
+            var users = await _context.Payslips.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.PayrollCycleId == cycle.Id && !p.IsDeleted && p.Employee.UserId != null)
+                .Select(p => p.Employee.UserId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            await _notifier.NotifyAsync(users, new NotificationMessage(
+                NotificationTypes.PayslipReady,
+                $"Your payslip for {cycle.CycleName} is ready",
+                $"قسيمة راتبك لفترة {cycle.CycleName} جاهزة",
+                "Open My Payslips to see the details.",
+                "افتح قسائم الراتب لعرض التفاصيل.",
+                "PayrollCycle", cycle.Id, $"payslip-ready:{cycle.Id}"), cancellationToken);
+        }
     }
 
     private async Task<PayrollCycle> GetOrCreateCycleAsync(PayPeriod period, Guid tenantId, CancellationToken cancellationToken)

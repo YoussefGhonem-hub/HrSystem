@@ -1,3 +1,4 @@
+using HrSystem.Application.Common.Notifications;
 using System.Diagnostics.CodeAnalysis;
 using ErrorOr;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
@@ -24,7 +25,7 @@ public sealed record RequestFields(string Title, string? Description, DateTime? 
 /// P5 (Create): the submit pipeline shared by the 8 create commands, so each one keeps only its own validation,
 /// detail and response. Start → (type checks) → Create → add the detail → Save (one SaveChanges, REQ-15).
 /// </summary>
-public sealed class RequestSubmitter(ApplicationDbContext context, IStorageService storage)
+public sealed class RequestSubmitter(ApplicationDbContext context, IStorageService storage, RequestNotifications notifications)
 {
     /// <summary>Requests that still count as open (MaxOpenRequests, overlaps).</summary>
     public static readonly EmployeeRequestStatus[] OpenStatuses =
@@ -126,6 +127,7 @@ public sealed class RequestSubmitter(ApplicationDbContext context, IStorageServi
     {
         context.EmployeeRequests.Add(request);
         await context.SaveChangesAsync(cancellationToken);
+        await notifications.SubmittedAsync(request, cancellationToken); // P12: tell whoever decides next
     }
 
     /// <summary>The common part of the response for a new request.</summary>

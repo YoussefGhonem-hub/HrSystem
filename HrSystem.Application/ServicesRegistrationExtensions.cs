@@ -31,6 +31,14 @@ public static class ServicesRegistrationExtensions
         services.AddScoped<Features.EmployeeRequests.Common.RequestSubmitter>();
         services.AddSingleton<Common.Time.IClock, Common.Time.SystemClock>(); // ATT-01
         services.AddScoped<Features.Attendance.Common.AttendancePunchRecorder>();
+        services.AddScoped<Common.Notifications.RequestNotifications>(); // P12
+        // P12: background jobs (scheduled by Hangfire in the API; tests call them directly).
+        services.AddScoped<BackgroundJobs.TenantJobRunner>();
+        services.AddScoped<BackgroundJobs.ScheduledJobs>();
+        services.AddScoped<BackgroundJobs.AttendanceJob>();
+        services.AddScoped<BackgroundJobs.ProbationJob>();
+        services.AddScoped<BackgroundJobs.LeaveAllocationJob>();
+        services.AddScoped<BackgroundJobs.BillingJob>();
         services.AddMemoryCache();
         services.AddScoped<Common.Billing.IBillingCalculator, Common.Billing.BillingCalculator>(); // ORG-10/11
         services.AddScoped<Features.Organizations.Common.IOrganizationEntitlements, Features.Organizations.Common.OrganizationEntitlements>(); // ORG-04/05/06

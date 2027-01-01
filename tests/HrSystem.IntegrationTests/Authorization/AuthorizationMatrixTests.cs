@@ -102,6 +102,8 @@ public sealed class AuthorizationMatrixTests
         (@"^POST api/PerformanceReviews/\{id:guid\}/acknowledge$", Policies.AnyUser),
         (@" api/KPIs", Policies.HrStaff),
         (@" api/(Goals|PerformanceReviews)", Policies.HrStaffAndManagers),
+        // P12: every user reads and marks their own notifications and registers their own devices for push.
+        (@" api/(Notifications|devices/fcm-token)", Policies.AnyUser),
 
         // Leave balances: read S / D / B, report D, write HR (not self).
         (@"^GET api/LeaveBalances/report$", Policies.HrStaffAndManagers),

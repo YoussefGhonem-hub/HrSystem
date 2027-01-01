@@ -1,4 +1,5 @@
 using ErrorOr;
+using HrSystem.Application.Common.Notifications;
 using HrSystem.Application.Features.EmployeeRequests.Common.Approval;
 using HrSystem.Application.Features.EmployeeRequests.Common;
 using HrSystem.Application.Features.EmployeeRequests.Dtos;
@@ -36,11 +37,14 @@ public class ApproveRequestCommandHandler
 {
     private readonly ApplicationDbContext _context;
     private readonly IEnumerable<IRequestTypeHandler> _typeHandlers;
+    private readonly RequestNotifications _notifications;
 
-    public ApproveRequestCommandHandler(ApplicationDbContext context, IEnumerable<IRequestTypeHandler> typeHandlers)
+    public ApproveRequestCommandHandler(ApplicationDbContext context, IEnumerable<IRequestTypeHandler> typeHandlers,
+        RequestNotifications notifications)
     {
         _context = context;
         _typeHandlers = typeHandlers;
+        _notifications = notifications;
     }
 
     public async Task<ErrorOr<GenericResponse<EmployeeRequestDto>>> Handle(
@@ -168,6 +172,7 @@ public class ApproveRequestCommandHandler
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        await _notifications.ManagerDecidedAsync(employeeRequest, cancellationToken); // P12
         return GenericResponse<EmployeeRequestDto>.SuccessResult(EmployeeRequestDtoMapper.ToDto(employeeRequest),
             $"Request {(decision.IsApproved ? "approved" : "rejected")} by manager successfully.");
     }
@@ -202,6 +207,7 @@ public class ApproveRequestCommandHandler
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        await _notifications.DecidedAsync(employeeRequest, cancellationToken); // P12
         return GenericResponse<EmployeeRequestDto>.SuccessResult(EmployeeRequestDtoMapper.ToDto(employeeRequest),
             $"Request {(decision.IsApproved ? "approved" : "rejected")} by HR successfully.");
     }

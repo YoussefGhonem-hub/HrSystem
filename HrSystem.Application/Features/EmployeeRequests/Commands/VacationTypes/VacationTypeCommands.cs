@@ -19,7 +19,8 @@ public record CreateVacationTypeCommand(
     bool RequireAttachment,
     bool IsActive,
     int SortOrder,
-    int? MaxDaysPerYear
+    int? MaxDaysPerYear,
+    int? MaxCarryOverDays = null
 ) : IRequest<ErrorOr<GenericResponse<VacationTypeDetailDto>>>;
 
 public class CreateVacationTypeCommandHandler : IRequestHandler<CreateVacationTypeCommand, ErrorOr<GenericResponse<VacationTypeDetailDto>>>
@@ -46,6 +47,7 @@ public class CreateVacationTypeCommandHandler : IRequestHandler<CreateVacationTy
             IsActive = request.IsActive,
             SortOrder = request.SortOrder,
             MaxDaysPerYear = request.MaxDaysPerYear,
+            MaxCarryOverDays = request.MaxCarryOverDays,
             CreatedDate = DateTimeOffset.UtcNow
         };
 
@@ -69,6 +71,7 @@ public class CreateVacationTypeCommandHandler : IRequestHandler<CreateVacationTy
             IsActive = entity.IsActive,
             SortOrder = entity.SortOrder,
             MaxDaysPerYear = entity.MaxDaysPerYear,
+            MaxCarryOverDays = entity.MaxCarryOverDays,
             CreatedDate = entity.CreatedDate,
             ModifiedDate = entity.ModifiedDate
         };
@@ -89,7 +92,8 @@ public record UpdateVacationTypeCommand(
     bool RequireAttachment,
     bool IsActive,
     int SortOrder,
-    int? MaxDaysPerYear
+    int? MaxDaysPerYear,
+    int? MaxCarryOverDays = null
 ) : IRequest<ErrorOr<GenericResponse<VacationTypeDetailDto>>>;
 
 public class UpdateVacationTypeCommandHandler : IRequestHandler<UpdateVacationTypeCommand, ErrorOr<GenericResponse<VacationTypeDetailDto>>>
@@ -122,6 +126,7 @@ public class UpdateVacationTypeCommandHandler : IRequestHandler<UpdateVacationTy
         entity.IsActive = request.IsActive;
         entity.SortOrder = request.SortOrder;
         entity.MaxDaysPerYear = request.MaxDaysPerYear;
+        entity.MaxCarryOverDays = request.MaxCarryOverDays;
         entity.ModifiedDate = DateTimeOffset.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -138,6 +143,7 @@ public class UpdateVacationTypeCommandHandler : IRequestHandler<UpdateVacationTy
             IsActive = entity.IsActive,
             SortOrder = entity.SortOrder,
             MaxDaysPerYear = entity.MaxDaysPerYear,
+            MaxCarryOverDays = entity.MaxCarryOverDays,
             CreatedDate = entity.CreatedDate,
             ModifiedDate = entity.ModifiedDate
         };
