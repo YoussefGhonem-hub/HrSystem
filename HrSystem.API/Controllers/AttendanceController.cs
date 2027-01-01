@@ -21,6 +21,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using HrSystem.Application.Features.Attendance.Queries.GetMySchedule;
+using HrSystem.Application.Features.Attendance.Queries.GetMyHolidays;
 using HrSystem.Application.Features.Attendance.Queries.GetMyTeamToday;
 
 namespace HrSystem.API.Controllers;
@@ -123,6 +124,15 @@ public class AttendanceController : APIBaseController
     public async Task<IActionResult> GetMySchedule()
     {
         var result = await _mediator.Send(new GetMyScheduleQuery());
+        return result.Match(response => Ok(response), errors => Problem(errors));
+    }
+
+    /// <summary>MOB-GAP-18: the caller's branch holidays for a year (default: this year).</summary>
+    [HttpGet("me/holidays")]
+    [Authorize(Policy = Policies.AnyUser)]
+    public async Task<IActionResult> GetMyHolidays([FromQuery] int? year = null)
+    {
+        var result = await _mediator.Send(new GetMyHolidaysQuery(year));
         return result.Match(response => Ok(response), errors => Problem(errors));
     }
 

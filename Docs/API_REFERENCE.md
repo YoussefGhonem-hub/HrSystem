@@ -2,7 +2,7 @@
 
 > Generated from the OpenAPI document by `tools/api-docs/generate_api_docs.py`. Do not edit by hand.
 
-316 operations in 32 groups. Base URL: `https://<host>/` (every route below starts with `/api/`).
+317 operations in 32 groups. Base URL: `https://<host>/` (every route below starts with `/api/`).
 
 ## Conventions
 
@@ -16,7 +16,7 @@
 
 ## Groups
 
-- [Attendance](#attendance) (20)
+- [Attendance](#attendance) (21)
 - [AttendanceDevices](#attendancedevices) (4)
 - [AttendanceMaintenance](#attendancemaintenance) (1)
 - [AttendanceReports](#attendancereports) (7)
@@ -231,6 +231,12 @@ Body (application/json): `UpdateCheckInPointCommand`
 | `searchTerm` | query | string | no |
 | `sortBy` | query | string | no |
 | `sortDescending` | query | boolean | no |
+
+### `GET /api/Attendance/me/holidays`
+
+| Parameter | In | Type | Required |
+|---|---|---|---|
+| `year` | query | integer(int32) | no |
 
 ### `GET /api/Attendance/me/schedule`
 

@@ -633,6 +633,38 @@
           }
         },
         {
+          "name": "GET /api/Attendance/me/holidays",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "{{language}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/Attendance/me/holidays",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "Attendance",
+                "me",
+                "holidays"
+              ],
+              "variable": [],
+              "query": [
+                {
+                  "key": "year",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "GET /api/Attendance/me/schedule",
           "request": {
             "method": "GET",
