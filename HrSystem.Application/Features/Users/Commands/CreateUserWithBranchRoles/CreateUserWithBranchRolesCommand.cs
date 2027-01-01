@@ -125,6 +125,11 @@ public class CreateUserWithBranchRolesCommandHandler : IRequestHandler<CreateUse
             }
         }
 
+        // D-15: a privileged role needs a 12-character password (the user has no role yet when it is set).
+        var minLength = PasswordPolicy.MinLengthFor(resolvedRoleNames);
+        if (request.Password.Length < minLength)
+            return Error.Validation("Password", PasswordPolicy.TooShortMessage(minLength));
+
         // SEC-09 / SEC-22: role hierarchy, never SuperAdmin.
         var roleCheck = RoleAssignmentPolicy.EnsureCanAssign(resolvedRoleNames, null, []);
         if (roleCheck.IsError)

@@ -1,3 +1,4 @@
+using HrSystem.Shared.Constants;
 using FluentValidation;
 
 namespace HrSystem.Application.Features.Users.Commands.ResetUserPassword;
@@ -10,7 +11,7 @@ public class ResetUserPasswordCommandValidator : AbstractValidator<ResetUserPass
             .NotEmpty().WithMessage("User ID is required");
 
         RuleFor(x => x.NewPassword)
-            .MinimumLength(6).WithMessage("Password must be at least 6 characters")
+            .MinimumLength(PasswordPolicy.EmployeeMinLength).WithMessage($"Password must be at least {PasswordPolicy.EmployeeMinLength} characters")
             .MaximumLength(100).WithMessage("Password must not exceed 100 characters")
             .Matches(@"[A-Z]").WithMessage("Password must contain at least one uppercase letter")
             .Matches(@"[a-z]").WithMessage("Password must contain at least one lowercase letter")

@@ -53,13 +53,16 @@ public static class ServicesRegistrationExtensions
         services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
             {
                 options.User.RequireUniqueEmail = true;
+                // D-15: 8 characters for everyone; RoleAwarePasswordValidator asks 12 of SA, OA and HRM.
+                options.Password.RequiredLength = HrSystem.Shared.Constants.PasswordPolicy.EmployeeMinLength;
                 // SEC-27: lock an account for 15 minutes after 5 wrong passwords in a row (login counts them).
                 options.Lockout.AllowedForNewUsers = true;
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddEntityFrameworkStores<ApplicationDbContext>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddPasswordValidator<HrSystem.Infrustructure.Identity.RoleAwarePasswordValidator>();
 
         var jwtSection = configuration.GetSection("JwtSettings");
         services.AddAuthentication(options =>

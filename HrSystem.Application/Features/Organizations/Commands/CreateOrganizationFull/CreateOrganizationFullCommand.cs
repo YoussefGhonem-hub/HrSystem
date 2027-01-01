@@ -313,6 +313,12 @@ public class CreateOrganizationFullCommandHandler
         if (string.Equals(request.AdminUser.Email, request.HrManagerUser.Email, StringComparison.OrdinalIgnoreCase))
             return Error.Validation("User.DuplicateEmail", "Admin and HR Manager must have different emails");
 
+        // D-15: the organization admin and the HR manager are privileged roles: 12 characters.
+        if (request.AdminUser.Password.Length < PasswordPolicy.PrivilegedMinLength)
+            return Error.Validation("AdminUser.Password", PasswordPolicy.TooShortMessage(PasswordPolicy.PrivilegedMinLength));
+        if (request.HrManagerUser.Password.Length < PasswordPolicy.PrivilegedMinLength)
+            return Error.Validation("HrManagerUser.Password", PasswordPolicy.TooShortMessage(PasswordPolicy.PrivilegedMinLength));
+
         // Check OrganizationAdmin role exists
         if (!await _roleManager.RoleExistsAsync(RoleNames.OrganizationAdmin))
             return Error.NotFound("Role.NotFound", "OrganizationAdmin role not found");
