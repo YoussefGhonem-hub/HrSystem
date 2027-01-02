@@ -332,8 +332,56 @@ public sealed class PayrollRunContext
 
         var picked = years[0]; // latest year not after the period's year
         if (year(picked) != _period.Year)
-            warnings.Add($"No {what} table for {_period.Year}; the {year(picked)} table was used.");
+            warnings.Add(TableFallbackWarning(what, _period.Year, year(picked)));
         return picked;
+    }
+
+    /// <summary>PAY-01 / D-29: the warning of a year computed with an earlier year's table.</summary>
+    public static string TableFallbackWarning(string what, int year, int usedYear) =>
+        $"No {what} table for {year}; the {usedYear} table was used.";
+
+    /// <summary>
+    /// D-29: the table warnings of one employee's month, worded as the payroll run words them, for the employee's
+    /// salary breakdown (the preview and the generated payslips alike). The branch's country, or the headquarters'.
+    /// </summary>
+    public static async Task<List<string>> TableWarningsAsync(ApplicationDbContext context, Guid employeeId, int year, int month, CancellationToken ct)
+    {
+        var warnings = new List<string>();
+        var employee = await context.Employees.AsNoTracking().IgnoreQueryFilters()
+            .Where(e => e.Id == employeeId)
+            .Select(e => new { e.TenantId, e.BranchId })
+            .FirstOrDefaultAsync(ct);
+        if (employee is null) return warnings;
+
+        var branches = await context.Branches.AsNoTracking().IgnoreQueryFilters()
+            .Where(b => b.OrganizationId == employee.TenantId && !b.IsDeleted)
+            .Select(b => new { b.Id, b.CountryId, b.IsHeadquarter })
+            .ToListAsync(ct);
+        var countryId = branches.Where(b => b.Id == employee.BranchId).Select(b => (Guid?)b.CountryId).FirstOrDefault()
+            ?? branches.OrderByDescending(b => b.IsHeadquarter).Select(b => (Guid?)b.CountryId).FirstOrDefault();
+        if (!countryId.HasValue) return warnings;
+
+        var taxYear = await context.TaxBrackets.AsNoTracking()
+            .Where(t => t.IsActive && !t.IsDeleted && t.CountryId == countryId && t.Year <= year)
+            .MaxAsync(t => (int?)t.Year, ct);
+        if (taxYear.HasValue && taxYear.Value != year)
+            warnings.Add(TableFallbackWarning("income tax", year, taxYear.Value));
+
+        var monthEnd = new DateTime(year, month, 1).AddMonths(1).AddDays(-1);
+        var insured = await context.Salaries.AsNoTracking().IgnoreQueryFilters()
+            .Where(s => s.EmployeeId == employeeId && !s.IsDeleted && s.EffectiveDate <= monthEnd)
+            .OrderByDescending(s => s.EffectiveDate)
+            .Select(s => (bool?)s.IsSocialInsuranceEnabled)
+            .FirstOrDefaultAsync(ct) ?? false;
+        if (insured)
+        {
+            var insuranceYear = await context.SocialInsuranceRates.AsNoTracking()
+                .Where(r => r.IsActive && !r.IsDeleted && r.CountryId == countryId && r.Year <= year)
+                .MaxAsync(r => (int?)r.Year, ct);
+            if (insuranceYear.HasValue && insuranceYear.Value != year)
+                warnings.Add(TableFallbackWarning("social insurance limits", year, insuranceYear.Value));
+        }
+        return warnings;
     }
 
     private static bool IsSuspended(Dictionary<Guid, List<(DateTime From, DateTime? To)>> suspensions, Guid employeeId, DateTime day) =>

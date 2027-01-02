@@ -23,6 +23,9 @@ public class SalaryBreakdownDto
     /// <summary>Paid | Unpaid | Preview</summary>
     public string Status => IsPreview ? "Preview" : IsPaid ? "Paid" : "Unpaid";
 
+    /// <summary>D-29: e.g. "No income tax table for 2027; the 2026 table was used." (the payroll run's wording).</summary>
+    public List<string> Warnings { get; set; } = new();
+
     /// <summary>Payslips summed into this month (several with weekly or bi-weekly cycles).</summary>
     public int PayslipCount { get; set; }
 }

@@ -189,6 +189,40 @@ public sealed class PayrollReportsTests
         (await employee.GetAsync("api/Payroll/my-salary")).StatusCode.Should().Be(HttpStatusCode.NotFound, "DEAD-13: removed");
     }
 
+    // D-29: a year without tax and insurance tables is computed with the latest year's, and the employee's
+    // breakdown shows the same warning as the payroll run, before and after the payslip exists.
+    [Fact]
+    public async Task MySalaryBreakdown_Warns_When_The_Year_Has_No_Tables()
+    {
+        const int noTableYear = 2027;
+        var shared = await _sql.WorldAsync();
+        (await Query(shared, db => db.TaxBrackets.IgnoreQueryFilters().CountAsync(t => t.Year == noTableYear && !t.IsDeleted)))
+            .Should().Be(0, "precondition: the seed has no 2027 tables");
+        var org = await PayrollOrgAsync(shared, deductAbsence: false);
+        await AddSalaryAsync(shared, org, 22_000, new DateTime(2020, 1, 1), insurance: true);
+        var employee = await shared.Api.AsAsync(await EmployeeUserAsync(shared, org));
+
+        var preview = await DataAsync(await employee.GetAsync($"api/Payroll/my-salary-breakdown?year={noTableYear}&month=1"));
+        preview.GetProperty("isPreview").GetBoolean().Should().BeTrue();
+        var previewWarnings = preview.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()).ToList();
+        previewWarnings.Should().Contain(w => w!.Contains("No income tax table for 2027") && w.Contains("2026"));
+        previewWarnings.Should().Contain(w => w!.Contains("No social insurance limits table for 2027"));
+
+        var hr = await shared.Api.AsAsync(org.Hr);
+        var run = await DataAsync(await hr.PostAsJsonAsync("api/Payroll/generate-payslips",
+            new { month = 1, year = noTableYear, employeeId = org.EmployeeId }));
+        run.GetProperty("payslipsGenerated").GetInt32().Should().Be(1, run.ToString());
+        var runWarnings = run.GetProperty("warnings").ToString();
+        foreach (var w in previewWarnings) runWarnings.Should().Contain(w!, "the same warning as the payroll run");
+
+        var actual = await DataAsync(await employee.GetAsync($"api/Payroll/my-salary-breakdown?year={noTableYear}&month=1"));
+        actual.GetProperty("isPreview").GetBoolean().Should().BeFalse();
+        actual.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()).Should().BeEquivalentTo(previewWarnings);
+
+        var covered = await DataAsync(await employee.GetAsync($"api/Payroll/my-salary-breakdown?year={Year}&month={Month}"));
+        covered.GetProperty("warnings").GetArrayLength().Should().Be(0, "2026 has its own tables");
+    }
+
     [Fact]
     public async Task TaxTables_Read_By_Hr_Written_By_SuperAdmin_With_Validation()
     {

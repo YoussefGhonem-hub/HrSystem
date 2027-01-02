@@ -74,6 +74,7 @@ public static class MySalaryPreview
             breakdown.NetSalary = payslips.Sum(p => p.NetSalary);
             breakdown.IsPaid = payslips.All(p => p.IsPaid);
             breakdown.PayslipCount = payslips.Count;
+            breakdown.Warnings = await PayrollRunContext.TableWarningsAsync(context, employeeId.Value, y, m, ct);
             return breakdown;
         }
 
@@ -133,6 +134,7 @@ public static class MySalaryPreview
         breakdown.NetSalary = net;
         breakdown.IsPaid = false;
         breakdown.IsPreview = true;
+        breakdown.Warnings = await PayrollRunContext.TableWarningsAsync(context, employeeId.Value, y, m, ct);
         return breakdown;
     }
 
