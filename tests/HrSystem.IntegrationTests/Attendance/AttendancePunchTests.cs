@@ -168,6 +168,31 @@ public sealed class AttendancePunchTests
         body.Should().NotContainAny("m away", "allowed:", AttendanceTestData.PointName);
     }
 
+    // QA sheet Mobile-011: the app's check-in failed with "400 One or more validation errors occurred".
+    // The exact body the app sends (explicit nulls, its install id, the idempotency header) is accepted.
+    [Fact]
+    public async Task Mobile_App_Location_CheckIn_Body_Is_Accepted()
+    {
+        var shared = await _sql.WorldAsync();
+        var employee = await TenantFixture.AddUserAsync(shared.Factory, shared.World.B, RoleNames.Employee, branch: 1);
+        await AttendanceTestData.EnsureCheckInPointAsync(shared, shared.World.B, shared.World.B.Branch1.Id);
+        var client = await shared.Api.AsAsync(employee);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/Attendance/check")
+        {
+            Content = JsonContent.Create(new Dictionary<string, object?>
+            {
+                ["employeeId"] = null, ["punchType"] = CheckIn, ["method"] = 2,
+                ["latitude"] = AttendanceTestData.Latitude, ["longitude"] = AttendanceTestData.Longitude,
+                ["faceTemplateBase64"] = null, ["deviceId"] = "6f1c2d9e-install-id", ["eventTime"] = null, ["notes"] = null
+            })
+        };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+    }
+
     // ── SEC-10: registered devices ───────────────────────────
 
     [Fact]
