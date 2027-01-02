@@ -39,7 +39,7 @@ public class GetDepartmentAttendanceReportQueryHandler
         if ((to - from).TotalDays > 366)
             return Error.Validation(description: "The range can be at most one year.");
 
-        var page = await AttendanceReportScope.EmployeesAsync(_context, request.DepartmentId, null, null, null, cancellationToken);
+        var page = await AttendanceReportScope.EmployeesAsync(_context, from, request.DepartmentId, null, null, null, cancellationToken);
         var ledger = await AttendanceLedger.BuildAsync(
             _context, _clock, page.Employees.Select(e => e.ForLedger()).ToList(), from, to, cancellationToken);
 

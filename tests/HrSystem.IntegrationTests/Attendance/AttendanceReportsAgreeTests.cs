@@ -237,6 +237,45 @@ public sealed class AttendanceReportsAgreeTests
         longDay.GetProperty("halfDayRule").GetString().Should().Be("FULL_DAY");
     }
 
+    // BUG-09: the reports kept Active and Probation employees only, so an employee who left inside the period
+    // vanished from it (the attendance list and the payslips still had them). They count up to their last day.
+    [Fact]
+    public async Task Reports_Keep_An_Employee_Who_Left_Inside_The_Period_Up_To_The_Last_Day()
+    {
+        var shared = await _sql.WorldAsync();
+        var org = await MonthOrgAsync(shared, MissingCheckoutPolicy.Present);
+        await AttendanceTestData.QueryAsync(shared, async db =>
+        {
+            var emp = await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == org.EmployeeId);
+            emp.StatusId = EmployeeStatusIds.Terminated;
+            emp.TerminationDate = new DateTime(Year, Month, 12);
+            return await db.SaveChangesAsync();
+        });
+        var hr = await shared.Api.AsAsync(org.Hr);
+        var q = $"departmentId={org.DepartmentId}";
+
+        // Working days up to the 12th: 1–5, 8, 9, 11, 12 (the 10th is a holiday) = 9; the 12th has no punch.
+        var mRow = (await DataAsync(hr, $"api/attendance-reports/monthly-summary?month={Month}&year={Year}&{q}"))
+            .GetProperty("rows").EnumerateArray().Single();
+        mRow.GetProperty("workingDays").GetInt32().Should().Be(9);
+        mRow.GetProperty("daysAbsent").GetInt32().Should().Be(1);
+
+        var pRow = (await DataAsync(hr, $"api/attendance-reports/payroll?month={Month}&year={Year}&{q}"))
+            .GetProperty("rows").EnumerateArray().Single();
+        pRow.GetProperty("totalWorkingDays").GetInt32().Should().Be(9);
+        pRow.GetProperty("absentDays").GetInt32().Should().Be(1);
+        pRow.GetProperty("leaveDays").GetInt32().Should().Be(0, "the vacation on the 15th–17th is after the last day");
+
+        (await DataAsync(hr, $"api/attendance-reports/absenteeism?fromDate={Year}-{Month:D2}-01&toDate={Year}-{Month:D2}-30&{q}"))
+            .GetProperty("rows").EnumerateArray().Single().GetProperty("absentDays").GetInt32().Should().Be(1);
+        (await DataAsync(hr, $"api/attendance-reports/daily?date={Year}-{Month:D2}-12&{q}"))
+            .GetProperty("rows").EnumerateArray().Single().GetProperty("status").GetString().Should().Be("Absent");
+        (await DataAsync(hr, $"api/attendance-reports/daily?date={Year}-{Month:D2}-15&{q}"))
+            .GetProperty("rows").GetArrayLength().Should().Be(0, "after the last day there is no row");
+        (await DataAsync(hr, $"api/attendance-reports/monthly-summary?month=12&year={Year}&{q}"))
+            .GetProperty("rows").GetArrayLength().Should().Be(0, "a later month does not list them");
+    }
+
     // BUG-08: the attendance dashboard filtered by the caller's own branch for every role, so an organization admin
     // saw one branch while the daily report and the org-admin dashboard showed the whole organization.
     [Fact]

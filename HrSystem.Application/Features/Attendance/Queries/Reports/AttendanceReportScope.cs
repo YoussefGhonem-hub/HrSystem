@@ -1,9 +1,11 @@
+using System.Linq.Expressions;
 using HrSystem.Application.Common.Time;
 using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Constants;
 using HrSystem.Shared.CurrentUser;
 using Microsoft.EntityFrameworkCore;
+using EmployeeEntity = HrSystem.Domain.Entities.Employee.Employee;
 
 namespace HrSystem.Application.Features.Attendance.Queries.Reports;
 
@@ -28,13 +30,25 @@ public static class AttendanceReportScope
     public static Guid? BranchFilter =>
         CurrentUser.IsOrganizationAdmin || CurrentUser.IsSuperAdmin ? null : CurrentUser.BranchId;
 
+    /// <summary>
+    /// BUG-09: employees on the books at some point from <paramref name="from"/> on: active or on probation,
+    /// or left (terminated / resigned) on or after that day. The ledger stops at the last working day.
+    /// </summary>
+    public static Expression<Func<EmployeeEntity, bool>> EmployedFrom(DateTime from)
+    {
+        var day = from.Date;
+        return e => !e.IsDeleted
+            && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation
+                || ((e.StatusId == EmployeeStatusIds.Terminated || e.StatusId == EmployeeStatusIds.Resigned)
+                    && e.TerminationDate != null && e.TerminationDate >= day));
+    }
+
     public static async Task<Page> EmployeesAsync(
-        ApplicationDbContext context, Guid? departmentId, Guid? employeeId,
+        ApplicationDbContext context, DateTime from, Guid? departmentId, Guid? employeeId,
         int? pageNumber, int? pageSize, CancellationToken cancellationToken)
     {
         var branchId = BranchFilter;
-        var query = context.Employees.AsNoTracking()
-            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
+        var query = context.Employees.AsNoTracking().Where(EmployedFrom(from));
         if (branchId.HasValue) query = query.Where(e => e.BranchId == branchId);
         if (departmentId.HasValue) query = query.Where(e => e.DepartmentId == departmentId);
         if (employeeId.HasValue) query = query.Where(e => e.Id == employeeId);

@@ -567,7 +567,7 @@ public class GetOrganizationAdminDashboardQueryHandler
         // and approved leave are never absences, and the counts match the attendance dashboard and the daily report.
         // (It counted every active employee without a record as absent, on a weekend too.)
         var activeEmployeesQuery = _context.Employees.AsNoTracking()
-            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
+            .Where(AttendanceReportScope.EmployedFrom(date)); // BUG-09: a past day keeps who worked then
         if (scopedEmployeeIds is not null)
             activeEmployeesQuery = activeEmployeesQuery.Where(e => scopedEmployeeIds.Contains(e.Id));
         var ledgerEmployees = await activeEmployeesQuery

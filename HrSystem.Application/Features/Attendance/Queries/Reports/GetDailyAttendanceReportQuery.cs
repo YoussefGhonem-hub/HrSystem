@@ -47,7 +47,7 @@ public class GetDailyAttendanceReportQueryHandler
         var reportDate = request.Date?.Date ?? await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
 
         var page = await AttendanceReportScope.EmployeesAsync(
-            _context, request.DepartmentId, request.EmployeeId, request.PageNumber, request.PageSize, cancellationToken);
+            _context, reportDate, request.DepartmentId, request.EmployeeId, request.PageNumber, request.PageSize, cancellationToken);
         var ledger = await AttendanceLedger.BuildAsync(
             _context, _clock, page.Employees.Select(e => e.ForLedger()).ToList(), reportDate, reportDate, cancellationToken);
 

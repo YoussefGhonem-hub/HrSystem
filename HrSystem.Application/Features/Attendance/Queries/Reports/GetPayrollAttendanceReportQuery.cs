@@ -55,7 +55,7 @@ public class GetPayrollAttendanceReportQueryHandler
         var daysInMonth = (toDate - fromDate).Days + 1;
 
         var page = await AttendanceReportScope.EmployeesAsync(
-            _context, request.DepartmentId, request.EmployeeId, request.PageNumber, request.PageSize, cancellationToken);
+            _context, fromDate, request.DepartmentId, request.EmployeeId, request.PageNumber, request.PageSize, cancellationToken);
         var employeeIds = page.Employees.Select(e => e.Id).ToList();
         var ledger = await AttendanceLedger.BuildAsync(
             _context, _clock, page.Employees.Select(e => e.ForLedger()).ToList(), fromDate, toDate, cancellationToken);

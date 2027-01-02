@@ -47,7 +47,7 @@ public class GetAbsenteeismReportQueryHandler
             return Error.Validation(description: "The range can be at most one year.");
 
         var page = await AttendanceReportScope.EmployeesAsync(
-            _context, request.DepartmentId, request.EmployeeId, request.PageNumber, request.PageSize, cancellationToken);
+            _context, from, request.DepartmentId, request.EmployeeId, request.PageNumber, request.PageSize, cancellationToken);
         var ledger = await AttendanceLedger.BuildAsync(
             _context, _clock, page.Employees.Select(e => e.ForLedger()).ToList(), from, to, cancellationToken);
 

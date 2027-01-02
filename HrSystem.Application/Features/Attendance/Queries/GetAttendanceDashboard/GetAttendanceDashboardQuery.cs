@@ -37,7 +37,7 @@ public class GetAttendanceDashboardQueryHandler : IRequestHandler<GetAttendanceD
         var branchId = AttendanceReportScope.BranchFilter; // BUG-08: organization-wide roles see every branch
 
         var employeesQuery = _context.Employees.AsNoTracking()
-            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
+            .Where(AttendanceReportScope.EmployedFrom(sameDayLastWeek)); // BUG-09: a past day keeps who worked then
         if (branchId.HasValue)
             employeesQuery = employeesQuery.Where(e => e.BranchId == branchId);
         var employees = await employeesQuery
