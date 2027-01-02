@@ -167,6 +167,8 @@ public record VacationDetailDto
     public DateTime? ManagerApprovalDate { get; init; }
     public string? ManagerComments { get; init; }
     public Guid? HRApprovedBy { get; init; }
+    /// <summary>BUG-13: the name of the HR approver, so screens never show the id.</summary>
+    public string? HRApprovedByName { get; init; }
     public DateTime? HRApprovalDate { get; init; }
     public string? HRComments { get; init; }
     public string? EmergencyContactName { get; init; }

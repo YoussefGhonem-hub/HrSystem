@@ -54,6 +54,17 @@ public class GetRequestDetailQueryHandler
         if (r == null)
             return Error.NotFound("Request.NotFound", "Employee request not found.");
 
+        // BUG-13: the manager and HR approver are stored as employee ids; the detail names them. Only the names are read;
+        // the global filter keeps it to the caller's company, and no branch or team scope applies to a name.
+        var personIds = new[] { r.VacationDetail?.ManagerId, r.VacationDetail?.HRApprovedBy, r.PermissionDetail?.ManagerId }
+            .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToList();
+        var personNames = personIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _context.Employees.AsNoTracking()
+                .Where(e => personIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, e => e.FullNameEn, cancellationToken);
+        string? NameOf(Guid? id) => id.HasValue && personNames.TryGetValue(id.Value, out var name) ? name : null;
+
         // SEC-12: other people's requests look like missing ones.
         if (!await RequestReadGuard.CanReadAsync(_context, r, cancellationToken))
             return Error.NotFound("Request.NotFound", "Employee request not found.");
@@ -145,9 +156,11 @@ public class GetRequestDetailQueryHandler
                 VacationTypeName = r.VacationDetail.VacationType?.NameEn,
                 TotalDays = r.VacationDetail.TotalDays,
                 ManagerId = r.VacationDetail.ManagerId,
+                ManagerName = NameOf(r.VacationDetail.ManagerId),
                 ManagerApprovalDate = r.VacationDetail.ManagerApprovalDate,
                 ManagerComments = r.VacationDetail.ManagerComments,
                 HRApprovedBy = r.VacationDetail.HRApprovedBy,
+                HRApprovedByName = NameOf(r.VacationDetail.HRApprovedBy),
                 HRApprovalDate = r.VacationDetail.HRApprovalDate,
                 HRComments = r.VacationDetail.HRComments,
                 EmergencyContactName = r.VacationDetail.EmergencyContactName,
@@ -164,6 +177,7 @@ public class GetRequestDetailQueryHandler
                 TotalHours = r.PermissionDetail.TotalHours,
                 Reason = r.PermissionDetail.Reason,
                 ManagerId = r.PermissionDetail.ManagerId,
+                ManagerName = NameOf(r.PermissionDetail.ManagerId),
                 ManagerApprovalDate = r.PermissionDetail.ManagerApprovalDate,
                 ManagerComments = r.PermissionDetail.ManagerComments,
             } : null,
