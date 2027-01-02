@@ -176,6 +176,36 @@ public sealed class FinalSettlementTests
         run.GetProperty("warnings").ToString().Should().Contain("final settlement");
     }
 
+    // BUG-07: two paid types with days left (annual + sick added by HR) → two settlement transactions for one reference.
+    [Fact]
+    public async Task Settlement_Approval_Encashes_Two_Paid_Types_With_Days_Left()
+    {
+        var (shared, org, _, hr) = await SetupAsync();
+        await AddLeaveAsync(shared, org, 10, paid: true);
+        await Query(shared, async db =>
+        {
+            var sick = new VacationType { NameEn = "Sick", NameAr = "مرضية", IsPaid = true, TenantId = org.OrganizationId };
+            db.VacationTypes.Add(sick);
+            db.EmployeeLeaveBalances.Add(new EmployeeLeaveBalance
+            {
+                EmployeeId = org.EmployeeId, VacationTypeId = sick.Id, Year = LastDay.Year, AllocatedDays = 5,
+                TenantId = org.OrganizationId, BranchId = org.BranchId
+            });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        var draft = await DataAsync(await hr.PostAsJsonAsync("api/final-settlements", Body(org)));
+        draft.GetProperty("leaveEncashmentDays").GetDecimal().Should().Be(15m);
+        await DataAsync(await hr.PostAsync($"api/final-settlements/{draft.GetProperty("id").GetGuid()}/approve", null));
+
+        var balances = await Query(shared, db => db.EmployeeLeaveBalances.IgnoreQueryFilters()
+            .Where(b => b.EmployeeId == org.EmployeeId).ToListAsync());
+        balances.Select(b => b.CalculateAvailableDays()).Should().Equal(0m, 0m);
+        (await Query(shared, db => db.EmployeeLeaveTransactions.IgnoreQueryFilters()
+            .CountAsync(t => t.EmployeeId == org.EmployeeId && t.ReferenceType == "FinalSettlement"))).Should().Be(2);
+    }
+
     [Fact]
     public async Task Settlement_Override_OA_Only_Audited_Paid_Immutable_Employee_Sees_After_Paid()
     {

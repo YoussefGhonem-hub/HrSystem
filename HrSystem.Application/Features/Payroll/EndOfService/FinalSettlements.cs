@@ -223,7 +223,9 @@ public class ApproveFinalSettlementCommandHandler(ApplicationDbContext context, 
                     EmployeeId = employee.Id,
                     VacationTypeId = balance.VacationTypeId,
                     Year = balance.Year,
-                    TransactionType = LeaveTransactionType.Deduction,
+                    // BUG-07: the balance changes through ManualAdjustmentDays, so this is an adjustment. A deduction
+                    // is one per reference (REQ-12), and a second paid type made the approval fail with 409.
+                    TransactionType = LeaveTransactionType.Adjustment,
                     DaysChanged = -available,
                     BalanceAfter = 0,
                     ReferenceType = "FinalSettlement",
