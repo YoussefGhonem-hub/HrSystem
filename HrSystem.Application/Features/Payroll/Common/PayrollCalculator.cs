@@ -127,6 +127,9 @@ public static class PayrollCalculator
 
     public static decimal Round(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
+    /// <summary>D-13: late minutes at the hourly rate (basic / 240), rounded to the piastre. The payslip and the payroll attendance report both use it.</summary>
+    public static decimal LateDeduction(double lateMinutes, decimal hourlyRate) => Round((decimal)lateMinutes * hourlyRate / 60m);
+
     public static Result Calculate(Input input)
     {
         if (input.PeriodDays <= 0)
@@ -187,7 +190,7 @@ public static class PayrollCalculator
 
         // D-13: late minutes at the overtime hourly rate (basic / 240), as the payroll attendance report shows them.
         var late = input.DeductLateness && input.LateMinutes > 0
-            ? Math.Min(Round((decimal)(input.LateMinutes / 60.0) * hourly), Math.Max(0m, basicSalary - absence - leave))
+            ? Math.Min(LateDeduction(input.LateMinutes, hourly), Math.Max(0m, basicSalary - absence - leave))
             : 0m;
 
         // 4. Social insurance.

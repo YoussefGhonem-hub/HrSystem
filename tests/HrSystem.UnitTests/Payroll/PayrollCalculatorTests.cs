@@ -307,6 +307,17 @@ public class PayrollCalculatorTests
     }
 
     [Fact]
+    public void Late_Deduction_Exact_Half_Rounds_Up()
+    {
+        // BUG-03 (D-13): 125 late minutes at 9,000 / 240 = 37.50 an hour → 125 ÷ 60 × 37.50 = 78.125 → 78.13.
+        // The double 125 / 60.0 is 2.08333…3 and gave 78.12.
+        var result = Calculate(Month(Salary(9_000)) with { DeductLateness = true, LateMinutes = 125 });
+
+        result.Deductions.Single(l => l.NameEn == "Late Deduction").Amount.Should().Be(78.13m);
+        LateDeduction(125, 9_000m / 240).Should().Be(78.13m, "the payroll attendance report uses the same formula");
+    }
+
+    [Fact]
     public void Rounding_Half_Away_From_Zero()
     {
         // 10,000 × 1/3 = 3,333.333… → 3,333.33; 0.125 → 0.13 (banker's rounding would give 0.12).

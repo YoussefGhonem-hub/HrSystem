@@ -100,7 +100,7 @@ public class GetPayrollAttendanceReportQueryHandler
             var hourlyRate = basic / MonthlyHours;
 
             var absentDeduction = deductAbsence ? Math.Min(proratedBasic, s.AbsentDays * dailyRate) : 0m;
-            var lateDeduction = deductLateness ? (decimal)(s.LateMinutes / 60.0) * hourlyRate : 0m;
+            var lateDeduction = deductLateness ? PayrollCalculator.LateDeduction(s.LateMinutes, hourlyRate) : 0m;
 
             overtime.TryGetValue(e.Id, out var otRequests);
             var otHours = 0d;
