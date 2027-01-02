@@ -195,7 +195,8 @@ public static class AttendanceMetricsCalculator
             if (schedule.IsOvertimeEnabled && workedHours > schedule.OvertimeStartsAfterHours)
             {
                 attendance.IsOvertime = true;
-                attendance.OvertimeHours = TimeSpan.FromHours((double)(workedHours - schedule.OvertimeStartsAfterHours));
+                // BUG-10: subtract as TimeSpan; through decimal and double 8:10 - 8 came out as 00:09:59.9999999.
+                attendance.OvertimeHours = effectiveWorkedHours - TimeSpan.FromHours((double)schedule.OvertimeStartsAfterHours);
             }
         }
         else
