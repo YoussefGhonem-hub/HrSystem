@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using HrSystem.Application.Features.Attendance.Common;
@@ -194,6 +195,46 @@ public sealed class AttendanceReportsAgreeTests
         lateDay.GetProperty("presentCount").GetInt32().Should().Be(1);
         lateDay.GetProperty("lateCount").GetInt32().Should().Be(1);
         lateDay.GetProperty("absentCount").GetInt32().Should().Be(1, "the HR user has no punch");
+    }
+
+    // QA sheet API-050: editing the check-in / check-out by hand must recalculate every derived field.
+    [Fact]
+    public async Task Manual_Edit_Of_The_Punch_Times_Recalculates_Every_Derived_Field()
+    {
+        var shared = await _sql.WorldAsync();
+        var org = await MonthOrgAsync(shared, MissingCheckoutPolicy.Present);
+        var hr = await shared.Api.AsAsync(org.Hr);
+        var id = await AttendanceTestData.QueryAsync(shared, db => db.Attendances.IgnoreQueryFilters()
+            .Where(a => a.EmployeeId == org.EmployeeId && a.Date == new DateTime(Year, Month, 1)).Select(a => a.Id).SingleAsync());
+
+        async Task<JsonElement> EditAsync(string checkIn, string checkOut)
+        {
+            var put = await hr.PutAsJsonAsync($"api/Attendance/{id}", new
+            {
+                id, checkInTime = checkIn, checkOutTime = checkOut, statusId = AttendanceStatusIds.Present,
+                isLate = false, isEarlyLeave = false, isOvertime = false, notes = "API-050"
+            });
+            put.StatusCode.Should().Be(HttpStatusCode.OK, await put.Content.ReadAsStringAsync());
+            return await DataAsync(hr, $"api/Attendance/{id}");
+        }
+
+        // 09:00–17:00 becomes 10:10–14:00: 55 minutes late and 2:45 early (15 minutes of grace each), 3:50 worked.
+        var shortDay = await EditAsync("10:10:00", "14:00:00");
+        shortDay.GetProperty("isLate").GetBoolean().Should().BeTrue();
+        shortDay.GetProperty("lateMinutes").GetString().Should().Be("00:55:00");
+        shortDay.GetProperty("isEarlyLeave").GetBoolean().Should().BeTrue();
+        shortDay.GetProperty("earlyLeaveMinutes").GetString().Should().Be("02:45:00");
+        shortDay.GetProperty("workedHours").GetString().Should().Be("03:50:00");
+        shortDay.GetProperty("halfDayRule").GetString().Should().Be("HALF_DAY");
+        shortDay.GetProperty("isOvertime").GetBoolean().Should().BeFalse();
+
+        // 09:00–19:00: on time, 2 hours over the 8.
+        var longDay = await EditAsync("09:00:00", "19:00:00");
+        longDay.GetProperty("isLate").GetBoolean().Should().BeFalse();
+        longDay.GetProperty("isEarlyLeave").GetBoolean().Should().BeFalse();
+        longDay.GetProperty("isOvertime").GetBoolean().Should().BeTrue();
+        longDay.GetProperty("overtimeHours").GetString().Should().Be("02:00:00");
+        longDay.GetProperty("halfDayRule").GetString().Should().Be("FULL_DAY");
     }
 
     // BUG-08: the attendance dashboard filtered by the caller's own branch for every role, so an organization admin
