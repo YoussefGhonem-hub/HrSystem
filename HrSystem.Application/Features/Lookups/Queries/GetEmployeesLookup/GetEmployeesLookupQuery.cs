@@ -11,8 +11,10 @@ namespace HrSystem.Application.Features.Lookups.Queries.GetEmployeesLookup;
 /// <summary>
 /// The employees the caller may act on (P11): the branch scope and <see cref="EmployeeScope"/> as for every employee read,
 /// so an HR user sees their branch and a department manager their team. <paramref name="BranchId"/> narrows it further.
+/// BUG-15: <paramref name="EmployedOn"/> keeps only the employees working that day (joined by then, last working day
+/// not before it), for screens that record a day. Without it the list is unchanged (filters of old records need leavers).
 /// </summary>
-public record GetEmployeesLookupQuery(Guid? BranchId = null) : IRequest<ErrorOr<GenericResponse<List<EmployeeLookupDto>>>>;
+public record GetEmployeesLookupQuery(Guid? BranchId = null, DateTime? EmployedOn = null) : IRequest<ErrorOr<GenericResponse<List<EmployeeLookupDto>>>>;
 
 public class GetEmployeesLookupQueryHandler : IRequestHandler<GetEmployeesLookupQuery, ErrorOr<GenericResponse<List<EmployeeLookupDto>>>>
 {
@@ -28,6 +30,12 @@ public class GetEmployeesLookupQueryHandler : IRequestHandler<GetEmployeesLookup
         var scoped = await EmployeeScope.ApplyAsync(_context.Employees.ApplyBranchScope(), _context, cancellationToken);
         if (request.BranchId.HasValue)
             scoped = scoped.Where(e => e.BranchId == request.BranchId);
+        if (request.EmployedOn is { } day)
+        {
+            var date = day.Date;
+            scoped = scoped.Where(e => (e.HiringDate == null || e.HiringDate.Value.Date <= date)
+                && (e.TerminationDate == null || e.TerminationDate.Value.Date >= date));
+        }
 
         var employees = await scoped
             .WhereNotDeleted()

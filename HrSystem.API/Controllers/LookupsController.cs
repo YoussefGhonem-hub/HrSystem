@@ -347,9 +347,9 @@ public class LookupsController : APIBaseController
     /// </summary>
     [HttpGet("employees")]
     [Authorize(Policy = Policies.HrStaffAndManagers)]
-    public async Task<IActionResult> GetEmployees([FromQuery] Guid? branchId = null)
+    public async Task<IActionResult> GetEmployees([FromQuery] Guid? branchId = null, [FromQuery] DateTime? employedOn = null)
     {
-        var result = await _mediator.Send(new GetEmployeesLookupQuery(branchId));
+        var result = await _mediator.Send(new GetEmployeesLookupQuery(branchId, employedOn));
         return result.Match(Ok, Problem);
     }
 
