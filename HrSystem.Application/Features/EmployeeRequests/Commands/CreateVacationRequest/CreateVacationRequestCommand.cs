@@ -40,13 +40,15 @@ public class CreateVacationRequestCommandHandler(ApplicationDbContext context, R
             return start.Errors;
         var draft = start.Value;
 
-        // Overlap: reject full, partial and contained overlaps with the employee's open vacation requests.
+        // Overlap: reject full, partial and contained overlaps with the employee's other vacation requests,
+        // approved ones included (API-066). Only rejected and cancelled requests free their days.
         var startDate = request.StartDate.Date;
         var endDate = request.EndDate.Date;
         var hasOverlap = await context.EmployeeRequests.AnyAsync(r =>
             r.EmployeeId == request.EmployeeId &&
             r.RequestTypeId == draft.RequestType.Id &&
-            RequestSubmitter.OpenStatuses.Contains(r.Status) &&
+            r.Status != EmployeeRequestStatus.Rejected &&
+            r.Status != EmployeeRequestStatus.Cancelled &&
             r.StartDate.HasValue && r.EndDate.HasValue &&
             r.StartDate.Value.Date <= endDate &&
             r.EndDate.Value.Date >= startDate,
