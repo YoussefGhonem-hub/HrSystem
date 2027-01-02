@@ -17,12 +17,16 @@ namespace HrSystem.Infrustructure.Persistence;
 /// row for every create / update / delete / restore of an audited entity.
 ///
 /// Audited modules:
-///   - Employees:             Employee, EmployeeDocument
-///   - Attendance:            Attendance, EmployeeBiometric
+///   - Employees:             Employee, EmployeeDocument, the employee's request limits (BUG-12)
+///   - Attendance:            Attendance, EmployeeBiometric, the employee's own schedule (BUG-12)
 ///   - OrganizationSettings:  Organization, OrganizationPayrollSettings, Branch,
 ///                            BranchWorkSchedule, BranchHoliday, BranchAttendanceSetting,
-///                            BranchCheckInPoint, BranchRequestSetting, Department, JobTitle
+///                            BranchCheckInPoint, BranchRequestSetting, Department, JobTitle,
+///                            the request types offered, the type lists and attendance devices (BUG-12)
 ///   - Payroll (P7), Requests, Assets, Performance and Users/Roles (P9, STR-06)
+///
+/// A record that belongs to an employee is logged under the employee's branch (BUG-12), so an HR manager sees
+/// the changes of their own branch's employees and no other.
 /// </summary>
 public static class AuditTrailCollector
 {
@@ -46,6 +50,22 @@ public static class AuditTrailCollector
         [typeof(BranchRequestSetting)] = AuditModules.OrganizationSettings,
         [typeof(Department)] = AuditModules.OrganizationSettings,
         [typeof(JobTitle)] = AuditModules.OrganizationSettings,
+        // BUG-12 (QA API-051): an employee's schedule and grace change their lateness; their limits, what they may request;
+        // the company's request types, type lists and devices, how everyone's requests and punches are handled.
+        [typeof(EmployeeAttendancePolicy)] = AuditModules.Attendance,
+        [typeof(EmployeeVacationLimit)] = AuditModules.Employees,
+        [typeof(EmployeePermissionLimit)] = AuditModules.Employees,
+        [typeof(EmployeeGlobalPermissionLimit)] = AuditModules.Employees,
+        [typeof(TenantRequestTypeSetting)] = AuditModules.OrganizationSettings,
+        [typeof(AttendanceDevice)] = AuditModules.OrganizationSettings,
+        [typeof(VacationType)] = AuditModules.OrganizationSettings,
+        [typeof(PermissionType)] = AuditModules.OrganizationSettings,
+        [typeof(OvertimeType)] = AuditModules.OrganizationSettings,
+        [typeof(TrainingType)] = AuditModules.OrganizationSettings,
+        [typeof(MiscellaneousType)] = AuditModules.OrganizationSettings,
+        [typeof(PersonalType)] = AuditModules.OrganizationSettings,
+        [typeof(FeedbackType)] = AuditModules.OrganizationSettings,
+        [typeof(AttendanceCorrectionType)] = AuditModules.OrganizationSettings,
 
         // STR-06 (P7): every payroll and loan change. Read by HrManagers only (no HR specialist: D-08).
         [typeof(HrSystem.Domain.Entities.Payroll.Salary)] = AuditModules.Payroll,
@@ -106,7 +126,9 @@ public static class AuditTrailCollector
         nameof(BaseEntity.DeletedDate),
         nameof(BaseEntity.DeletedBy),
         "RowVersion",
-        "ConcurrencyStamp"
+        "ConcurrencyStamp",
+        // BUG-12: a device's last punch time moves on every punch; it is not a change to the device.
+        nameof(AttendanceDevice.LastUsedAt)
     };
 
     /// <summary>Sensitive / bulky columns whose values must never be written to the trail.</summary>
@@ -152,10 +174,11 @@ public static class AuditTrailCollector
         var logs = new List<AuditLog>();
         CollectAccounts(context, userEntries, roleEntries, logs, now, userId, userName, ip);
         var employeeLabels = PrefetchEmployeeLabels(context, entries);
+        var employeeBranches = PrefetchEmployeeBranches(context, entries);
 
         foreach (var entry in entries)
         {
-            var log = BuildLog(context, entry, now, userId, userName, ip, employeeLabels);
+            var log = BuildLog(context, entry, now, userId, userName, ip, employeeLabels, employeeBranches);
             if (log != null)
                 logs.Add(log);
         }
@@ -171,11 +194,16 @@ public static class AuditTrailCollector
         Guid? userId,
         string? userName,
         string? ip,
-        IReadOnlyDictionary<Guid, string> employeeLabels)
+        IReadOnlyDictionary<Guid, string> employeeLabels,
+        IReadOnlyDictionary<Guid, Guid?> employeeBranches)
     {
         var entity = entry.Entity;
         var clrType = entry.Metadata.ClrType;
         var module = AuditedTypes[clrType];
+        var owner = OwnerEmployeeId(entry);
+        var branchId = owner.HasValue && employeeBranches.TryGetValue(owner.Value, out var ownerBranch) && ownerBranch.HasValue
+            ? ownerBranch
+            : entity.BranchId;
 
         string action;
         List<AuditFieldChange> changes;
@@ -233,7 +261,7 @@ public static class AuditTrailCollector
         return new AuditLog
         {
             TenantId = entity.TenantId,
-            BranchId = entity.BranchId,
+            BranchId = branchId,
             CreatedDate = now,
             CreatedBy = userId,
             Module = module,
@@ -445,9 +473,72 @@ public static class AuditTrailCollector
                 return ReadString(g, "Title") ?? ReadString(g, "TitleEn") ?? g.Id.ToString();
             case HrSystem.Domain.Entities.Performance.KPI k:
                 return ReadString(k, "NameEn") ?? ReadString(k, "Name") ?? k.Id.ToString();
+            case EmployeeAttendancePolicy p:
+                return $"{employeeLabels.GetValueOrDefault(p.EmployeeId) ?? p.EmployeeId.ToString()} attendance schedule";
+            case EmployeeVacationLimit or EmployeePermissionLimit or EmployeeGlobalPermissionLimit:
+                var limitOwner = OwnerEmployeeId(entity);
+                return $"{(limitOwner.HasValue ? employeeLabels.GetValueOrDefault(limitOwner.Value) ?? limitOwner.Value.ToString() : entity.Id.ToString())} request limits";
+            case TenantRequestTypeSetting ts:
+                return ts.DisplayNameEn ?? $"Request type {ts.RequestTypeId}";
+            case AttendanceDevice device:
+                return device.Name;
             default:
-                return entity.Id.ToString();
+                // BUG-12: the type lists (vacation, permission, overtime ... types) carry their English name.
+                return ReadString(entity, "NameEn") ?? entity.Id.ToString();
         }
+    }
+
+    /// <summary>BUG-12: the employee a record belongs to (its EmployeeId), or null for the employee record itself and non-employee data.</summary>
+    private static Guid? OwnerEmployeeId(object entity)
+    {
+        if (entity is Employee)
+            return null;
+        var value = entity.GetType().GetProperty("EmployeeId")?.GetValue(entity);
+        return value is Guid id && id != Guid.Empty ? id : null;
+    }
+
+    private static Guid? OwnerEmployeeId(EntityEntry<BaseEntity> entry) => OwnerEmployeeId(entry.Entity);
+
+    /// <summary>
+    /// BUG-12: the branch of every employee that owns a record saved in this batch, in one query (tracked employees
+    /// first). The audit row takes the employee's branch, not the branch of whoever made the change.
+    /// </summary>
+    private static Dictionary<Guid, Guid?> PrefetchEmployeeBranches(DbContext context, List<EntityEntry<BaseEntity>> entries)
+    {
+        var branches = context.ChangeTracker.Entries<Employee>()
+            .Select(x => x.Entity)
+            .GroupBy(x => x.Id)
+            .ToDictionary(g => g.Key, g => g.First().BranchId);
+
+        var missing = entries
+            .Select(OwnerEmployeeId)
+            .Where(id => id.HasValue && !branches.ContainsKey(id.Value))
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+        if (missing.Count == 0)
+            return branches;
+
+        try
+        {
+            foreach (var chunk in missing.Chunk(1000))
+            {
+                var rows = context.Set<Employee>()
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(x => chunk.Contains(x.Id))
+                    .Select(x => new { x.Id, x.BranchId })
+                    .ToList();
+                foreach (var row in rows)
+                    branches[row.Id] = row.BranchId;
+            }
+        }
+        catch
+        {
+            // Best effort: the row keeps the record's own branch.
+        }
+
+        return branches;
     }
 
     /// <summary>
@@ -467,6 +558,8 @@ public static class AuditTrailCollector
                 Attendance a when a.Employee == null => a.EmployeeId,
                 EmployeeRequest r => r.EmployeeId,
                 HrSystem.Domain.Entities.Leave.EmployeeLeaveBalance lb => lb.EmployeeId,
+                EmployeeAttendancePolicy or EmployeeVacationLimit or EmployeePermissionLimit or EmployeeGlobalPermissionLimit
+                    => OwnerEmployeeId(e.Entity),
                 _ => (Guid?)null
             })
             .Where(id => id.HasValue && !labels.ContainsKey(id.Value))
