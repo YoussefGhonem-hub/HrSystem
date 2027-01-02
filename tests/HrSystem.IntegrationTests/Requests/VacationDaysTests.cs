@@ -72,6 +72,31 @@ public sealed class VacationDaysTests
         acrossYears.StatusCode.Should().Be(HttpStatusCode.BadRequest, await acrossYears.Content.ReadAsStringAsync());
     }
 
+    // QA sheet API-067: submitting a vacation gave 500 when the direct manager has an account: the HR-role check
+    // of the manager used StringComparer inside an EF query. With an HR manager as direct manager the request
+    // is accepted and skips the manager step.
+    [Fact]
+    public async Task Vacation_With_An_HR_Manager_As_Direct_Manager_Is_Accepted_And_Skips_The_Manager_Step()
+    {
+        var shared = await _sql.WorldAsync();
+        var manager = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.HRManager);
+        var owner = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+        await QueryAsync(shared, async db =>
+        {
+            var employee = await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == owner.EmployeeId);
+            employee.DirectManagerId = manager.EmployeeId;
+            return await db.SaveChangesAsync();
+        });
+        var monday = FirstMondayOfJune(DateTime.UtcNow.Year + 2).AddDays(28);
+
+        var response = await SubmitAsync(shared, owner, "API-067 vacation", monday, monday);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await QueryAsync(shared, db => db.EmployeeRequests.IgnoreQueryFilters()
+                .Where(r => r.EmployeeId == owner.EmployeeId && r.Title == "API-067 vacation").Select(r => r.Status).SingleAsync()))
+            .Should().Be(HrSystem.Domain.Enums.EmployeeRequestStatus.ManagerApproved);
+    }
+
     private static async Task<HttpResponseMessage> SubmitAsync(
         SharedWorld shared, TestUser owner, string title, DateTime start, DateTime end, bool isHalfDay = false, string totalDays = "1")
     {
