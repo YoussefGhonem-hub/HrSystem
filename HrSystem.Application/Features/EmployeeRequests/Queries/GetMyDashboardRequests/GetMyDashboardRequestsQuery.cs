@@ -448,6 +448,7 @@ public class GetMyDashboardRequestsQueryHandler
     {
         Id = r.Id,
         RequestTypeId = r.RequestTypeId,
+        RequestTypeCode = r.RequestTypeRef?.Code ?? "",
         RequestTypeName = r.RequestTypeRef?.Code ?? "",
         Status = r.Status,
         EmployeeId = RequestReadGuard.HidesRequester(r) ? Guid.Empty : r.EmployeeId,

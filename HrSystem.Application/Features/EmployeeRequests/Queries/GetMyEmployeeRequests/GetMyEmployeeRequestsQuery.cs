@@ -61,6 +61,8 @@ public class GetMyEmployeeRequestsQueryHandler
         {
             Id = r.Id,
             RequestTypeId = r.RequestTypeId,
+            RequestTypeCode = r.RequestTypeRef?.Code ?? "",
+            // The web list maps its type from this field, so it keeps carrying the code here.
             RequestTypeName = r.RequestTypeRef?.Code ?? "",
             Status = r.Status,
             EmployeeId = r.EmployeeId,

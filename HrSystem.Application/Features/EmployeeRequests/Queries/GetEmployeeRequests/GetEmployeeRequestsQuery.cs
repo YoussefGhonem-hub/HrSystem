@@ -155,6 +155,7 @@ public class GetEmployeeRequestsQueryHandler
         {
             Id = r.Id,
             RequestTypeId = r.RequestTypeId,
+            RequestTypeCode = r.RequestTypeRef?.Code ?? "",
             RequestTypeName = r.RequestTypeRef?.Code ?? "",
             Status = r.Status,
             EmployeeId = r.EmployeeId,
