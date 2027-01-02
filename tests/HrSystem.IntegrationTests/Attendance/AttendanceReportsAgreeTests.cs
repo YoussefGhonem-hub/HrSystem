@@ -340,6 +340,38 @@ public sealed class AttendanceReportsAgreeTests
         workbook.Worksheets.First().RowsUsed().Count().Should().BeGreaterThan(6, "exports are never paged");
     }
 
+    /// <summary>QA API-073: the daily report's PDF failed with 500. Every report exports a PDF, in Arabic and in English.</summary>
+    [Fact]
+    public async Task Every_Report_Exports_A_Pdf_In_Arabic_And_English()
+    {
+        var shared = await _sql.WorldAsync();
+        var org = await MonthOrgAsync(shared, MissingCheckoutPolicy.Present);
+        var hr = await shared.Api.AsAsync(org.Hr);
+        var range = $"fromDate={Year}-{Month:D2}-01&toDate={Year}-{Month:D2}-30";
+        var reports = new[]
+        {
+            $"daily?date={Year}-{Month:D2}-09",
+            $"monthly-summary?month={Month}&year={Year}",
+            $"payroll?month={Month}&year={Year}",
+            $"late-arrivals?{range}",
+            $"absenteeism?{range}",
+            $"overtime?{range}",
+            $"departments?{range}"
+        };
+
+        foreach (var language in new[] { "ar", "en" })
+        foreach (var report in reports)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"api/attendance-reports/{report}&format=pdf");
+            request.Headers.AcceptLanguage.ParseAdd(language);
+            var response = await hr.SendAsync(request);
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            response.StatusCode.Should().Be(HttpStatusCode.OK, $"{report} ({language}): {System.Text.Encoding.UTF8.GetString(bytes.Take(300).ToArray())}");
+            response.Content.Headers.ContentType?.MediaType.Should().Be("application/pdf", report);
+            System.Text.Encoding.ASCII.GetString(bytes, 0, 4).Should().Be("%PDF", report);
+        }
+    }
+
     // ── fixture ──────────────────────────────────────────────
 
     private sealed record MonthOrg(Guid OrganizationId, Guid BranchId, Guid DepartmentId, Guid EmployeeId, TestUser Hr);
