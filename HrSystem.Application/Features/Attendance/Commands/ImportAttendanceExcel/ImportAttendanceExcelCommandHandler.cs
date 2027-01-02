@@ -100,7 +100,7 @@ public class ImportAttendanceExcelCommandHandler
         var codes = days.Select(d => d.EmployeeCode).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var employees = await _context.Employees.AsNoTracking()
             .Where(e => codes.Contains(e.EmployeeCode) && e.BranchId == request.BranchId && !e.IsDeleted)
-            .Select(e => new { e.Id, e.EmployeeCode, e.TenantId, e.HiringDate })
+            .Select(e => new { e.Id, e.EmployeeCode, e.TenantId, e.HiringDate, e.TerminationDate })
             .ToListAsync(cancellationToken);
         // ATT-17: a code held by two employees is reported, not a 500.
         var duplicateCodes = employees.GroupBy(e => e.EmployeeCode, StringComparer.OrdinalIgnoreCase)
@@ -154,6 +154,12 @@ public class ImportAttendanceExcelCommandHandler
             if (emp.HiringDate.HasValue && day.Date < emp.HiringDate.Value.Date)
             {
                 errors.Add(RowError(day, "Attendance date cannot be before the employee's joining date."));
+                continue;
+            }
+            // BUG-11: nothing after the last working day.
+            if (EmploymentPeriod.Refusal(null, emp.TerminationDate, day.Date) is { } afterLastDay)
+            {
+                errors.Add(RowError(day, afterLastDay.Description));
                 continue;
             }
 

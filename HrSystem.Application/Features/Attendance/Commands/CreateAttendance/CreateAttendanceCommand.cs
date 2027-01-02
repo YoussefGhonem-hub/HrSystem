@@ -47,11 +47,17 @@ public class CreateAttendanceCommandHandler : IRequestHandler<CreateAttendanceCo
         var owner = await _context.Employees
             .AsNoTracking()
             .Where(e => e.Id == request.EmployeeId)
-            .Select(e => new { e.TenantId, e.BranchId })
+            .Select(e => new { e.TenantId, e.BranchId, e.HiringDate, e.TerminationDate })
             .FirstOrDefaultAsync(cancellationToken);
         if (owner is null)
         {
             return Error.NotFound("Employee.NotFound", "Employee not found");
+        }
+
+        // BUG-11: from the joining date to the last working day.
+        if (EmploymentPeriod.Refusal(owner.HiringDate, owner.TerminationDate, request.Date) is { } outside)
+        {
+            return outside;
         }
 
         attendance.TenantId = owner.TenantId;

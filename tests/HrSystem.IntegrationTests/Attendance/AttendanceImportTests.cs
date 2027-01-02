@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using ClosedXML.Excel;
@@ -154,6 +155,51 @@ public sealed class AttendanceImportTests
         messages.Should().Contain(m => m!.Contains("future"));
         messages.Should().Contain(m => m!.Contains("joining date"));
         messages.Should().Contain(m => m!.Contains("Invalid check-in time"));
+    }
+
+    // BUG-11: attendance was accepted for a day after the employee's last working day (quick check, manual
+    // entry, Excel import), although the joining date was already a limit.
+    [Fact]
+    public async Task Attendance_After_The_Last_Working_Day_Is_Refused_Everywhere()
+    {
+        var shared = await _sql.WorldAsync();
+        var org = await NewOrgAsync(shared, employees: 1);
+        var (employeeId, code) = org.Employees[0];
+        var lastDay = Today.AddDays(-5);
+        await AttendanceTestData.QueryAsync(shared, async db =>
+        {
+            var emp = await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == employeeId);
+            emp.StatusId = EmployeeStatusIds.Terminated;
+            emp.TerminationDate = lastDay;
+            return await db.SaveChangesAsync();
+        });
+        var hr = await shared.Api.AsAsync(org.Hr);
+        var after = lastDay.AddDays(2);
+
+        var quick = await hr.PostAsJsonAsync("api/Attendance/quick-check", new
+        {
+            employeeId, punchType = (int)AttendancePunchType.CheckIn,
+            eventDateTime = new DateTimeOffset(after.AddHours(9), Cairo.GetUtcOffset(after)).ToString("o")
+        });
+        quick.StatusCode.Should().Be(HttpStatusCode.BadRequest, await quick.Content.ReadAsStringAsync());
+
+        var manual = await hr.PostAsJsonAsync("api/Attendance", new
+        {
+            employeeId, date = after.ToString("yyyy-MM-dd"), checkInTime = "09:00:00", checkOutTime = "17:00:00",
+            statusId = AttendanceStatusIds.Present
+        });
+        manual.StatusCode.Should().Be(HttpStatusCode.BadRequest, await manual.Content.ReadAsStringAsync());
+
+        var imported = await ImportAsync(shared, org, Csv(code, after.ToString("yyyy-MM-dd"), "09:00", "17:00"), "after.csv");
+        imported.GetProperty("successCount").GetInt32().Should().Be(0);
+        imported.GetProperty("errors").EnumerateArray().Single().GetProperty("errorMessage").GetString()
+            .Should().Contain("last working day");
+
+        (await RowsAsync(shared, employeeId)).Should().BeEmpty();
+
+        // The last day itself is still a working day.
+        var onLastDay = await ImportAsync(shared, org, Csv(code, lastDay.ToString("yyyy-MM-dd"), "09:00", "17:00"), "last.csv");
+        onLastDay.GetProperty("successCount").GetInt32().Should().Be(1);
     }
 
     [Fact]

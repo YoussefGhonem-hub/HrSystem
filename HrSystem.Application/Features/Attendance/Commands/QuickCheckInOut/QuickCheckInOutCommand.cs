@@ -69,13 +69,9 @@ public class QuickCheckInOutCommandHandler
                 "Attendance date cannot be in the future.");
         }
 
-        if (employee.HiringDate.HasValue && eventDate < employee.HiringDate.Value.Date)
-        {
-            var joiningDate = employee.HiringDate.Value.Date.ToString("yyyy-MM-dd");
-            return Error.Validation(
-                "Attendance.BeforeJoiningDate",
-                $"Attendance date cannot be before employee joining date ({joiningDate}).");
-        }
+        // BUG-11: from the joining date to the last working day.
+        if (EmploymentPeriod.Refusal(employee.HiringDate, employee.TerminationDate, eventDate) is { } outside)
+            return outside;
 
         var recorded = await _recorder.RecordAsync(new PunchInput(
             request.EmployeeId, employee.TenantId, employee.BranchId.Value, request.PunchType,

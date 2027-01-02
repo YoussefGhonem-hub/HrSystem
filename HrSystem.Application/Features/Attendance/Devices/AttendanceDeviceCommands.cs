@@ -194,6 +194,9 @@ public sealed class DevicePunchCommandHandler(
             return Error.Validation("Attendance.FutureDateNotAllowed", "Attendance time cannot be in the future.");
         if (local < localNow - MaxBacklog)
             return Error.Validation("Attendance.TooOld", "Punches older than 7 days must be imported by HR.");
+        // BUG-11: from the joining date to the last working day.
+        if (EmploymentPeriod.Refusal(employee.HiringDate, employee.TerminationDate, local.Date) is { } outside)
+            return outside;
 
         var recorded = await recorder.RecordAsync(new PunchInput(
             employee.Id, employee.TenantId, device.BranchId.Value, request.PunchType,
