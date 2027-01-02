@@ -6,6 +6,8 @@ using HrSystem.Application.Features.Employees.Commands;
 using HrSystem.Application.Features.Attendance.Common;
 using HrSystem.Application.Features.Employees.Common;
 using HrSystem.Application.Common.Security;
+using HrSystem.Application.Common.Time;
+using HrSystem.Application.Features.Payroll.Common;
 using HrSystem.Application.Features.Payroll.Commands.ConfigureEmployeePayroll;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
@@ -25,11 +27,13 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
 {
     private readonly ApplicationDbContext _context;
     private readonly IStorageService _storageService;
+    private readonly IClock _clock;
 
-    public GetEmployeeDetailsQueryHandler(ApplicationDbContext context, IStorageService storageService)
+    public GetEmployeeDetailsQueryHandler(ApplicationDbContext context, IStorageService storageService, IClock clock)
     {
         _context = context;
         _storageService = storageService;
+        _clock = clock;
     }
 
     public async Task<ErrorOr<GenericResponse<EmployeeDetailsDto>>> Handle(GetEmployeeDetailsQuery request, CancellationToken cancellationToken)
@@ -57,7 +61,7 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
         // National ID, passport, date of birth, documents and assets: HR staff or the employee themselves.
         var canSeePersonal = isSelf || Actor.IsHrStaff;
 
-        var payroll = canSeePayroll ? await GetEmployeePayrollDetailsAsync(request.EmployeeId, cancellationToken) : null;
+        var payroll = canSeePayroll ? await GetEmployeePayrollDetailsAsync(employee.Id, employee.TenantId, employee.BranchId, cancellationToken) : null;
         var payrollHistory = canSeePayroll ? await GetPayrollHistoryAsync(request.EmployeeId, cancellationToken) : new List<EmployeePayslipHistoryItemDto>();
         var attendance = await GetAttendanceConfigurationAsync(employee, cancellationToken);
         var attendanceHistory = await GetAttendanceHistoryAsync(request.EmployeeId, request.AttendanceRecentCount, cancellationToken);
@@ -225,7 +229,7 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
         };
     }
 
-    private async Task<EmployeePayrollDetailsDto?> GetEmployeePayrollDetailsAsync(Guid employeeId, CancellationToken cancellationToken)
+    private async Task<EmployeePayrollDetailsDto?> GetEmployeePayrollDetailsAsync(Guid employeeId, Guid tenantId, Guid? branchId, CancellationToken cancellationToken)
     {
         var salary = await _context.Salaries
             .Include(s => s.Allowances)
@@ -242,23 +246,20 @@ public class GetEmployeeDetailsQueryHandler : IRequestHandler<GetEmployeeDetails
         var activeAllowances = salary.Allowances.Where(a => !a.IsDeleted).ToList();
         var activeDeductions = salary.Deductions.Where(d => !d.IsDeleted).ToList();
 
-        var grossSalary = salary.BasicSalary + activeAllowances.Sum(a =>
-            a.IsPercentage ? salary.BasicSalary * (a.PercentageValue ?? 0m) / 100m : a.Amount);
-
-        var deductionTotal = activeDeductions.Sum(d =>
-            d.IsPercentage ? grossSalary * (d.PercentageValue ?? 0m) / 100m : d.Amount);
-
-        var socialInsuranceContribution = salary.IsSocialInsuranceEnabled && salary.SocialInsuranceEmployeeRate.HasValue
-            ? salary.BasicSalary * salary.SocialInsuranceEmployeeRate.Value / 100m
-            : 0m;
-
-        var netSalary = grossSalary - deductionTotal - socialInsuranceContribution;
+        // QA Web-021 / BUG-18: the payroll engine's full month (tax, insurance within the year's limits, the
+        // configured deductions), so the record shows what a payslip with no absence would pay.
+        var (month, warnings) = await PayrollRunContext.ContractMonthAsync(
+            _context, tenantId, branchId, salary, _clock.UtcNow.Year, cancellationToken);
 
         var dto = new EmployeePayrollDetailsDto
         {
             BasicSalary = salary.BasicSalary,
-            GrossSalary = grossSalary,
-            NetSalary = netSalary,
+            GrossSalary = month.GrossSalary,
+            SocialInsuranceEmployee = month.SocialInsuranceEmployee,
+            IncomeTax = month.IncomeTax,
+            TotalDeductions = month.TotalDeductions,
+            NetSalary = month.NetSalary,
+            Warnings = warnings,
             EffectiveDate = salary.EffectiveDate,
             Currency = salary.Currency,
             IncludeSocialInsurance = salary.IsSocialInsuranceEnabled,

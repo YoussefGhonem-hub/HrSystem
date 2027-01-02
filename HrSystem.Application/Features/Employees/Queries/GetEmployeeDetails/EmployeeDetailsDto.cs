@@ -60,7 +60,15 @@ public class EmployeePayrollDetailsDto
 {
     public decimal BasicSalary { get; set; }
     public decimal GrossSalary { get; set; }
+
+    /// <summary>QA Web-021: one full month as payroll pays it (no absence, overtime or loan).</summary>
+    public decimal SocialInsuranceEmployee { get; set; }
+    public decimal IncomeTax { get; set; }
+    public decimal TotalDeductions { get; set; }
     public decimal NetSalary { get; set; }
+
+    /// <summary>D-29: the month is computed with an earlier year's tax or insurance table.</summary>
+    public List<string> Warnings { get; set; } = new();
     public DateTime? EffectiveDate { get; set; }
     public string? Currency { get; set; }
     public bool IncludeSocialInsurance { get; set; }

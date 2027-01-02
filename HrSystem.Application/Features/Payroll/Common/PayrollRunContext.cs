@@ -384,6 +384,90 @@ public sealed class PayrollRunContext
         return warnings;
     }
 
+    /// <summary>
+    /// QA Web-021 / BUG-18: one full month of a salary as the calculator pays it with no absence, overtime or loan:
+    /// the salary summary of the employee's record. Tax and insurance limits of the branch's country (or the
+    /// headquarters'), for <paramref name="year"/> or the latest year before it, with the run's warning (D-29).
+    /// One-time deductions are left out: they belong to one payslip, not to the monthly salary.
+    /// </summary>
+    /// <param name="salary">Loaded with Allowances and Deductions.</param>
+    public static async Task<(PayrollCalculator.Result Result, List<string> Warnings)> ContractMonthAsync(
+        ApplicationDbContext context, Guid tenantId, Guid? branchId, Salary salary, int year, CancellationToken ct)
+    {
+        var warnings = new List<string>();
+        var branches = await context.Branches.AsNoTracking().IgnoreQueryFilters()
+            .Where(b => b.OrganizationId == tenantId && !b.IsDeleted)
+            .Select(b => new { b.Id, b.CountryId, b.IsHeadquarter })
+            .ToListAsync(ct);
+        var countryId = branches.Where(b => b.Id == branchId).Select(b => (Guid?)b.CountryId).FirstOrDefault()
+            ?? branches.OrderByDescending(b => b.IsHeadquarter).Select(b => (Guid?)b.CountryId).FirstOrDefault();
+
+        PayrollCalculator.TaxTable? tax = null;
+        PayrollCalculator.InsuranceLimits? limits = null;
+        if (countryId.HasValue)
+        {
+            var taxYear = await context.TaxBrackets.AsNoTracking()
+                .Where(t => t.IsActive && !t.IsDeleted && t.CountryId == countryId && t.Year <= year)
+                .MaxAsync(t => (int?)t.Year, ct);
+            if (taxYear.HasValue)
+            {
+                if (taxYear.Value != year) warnings.Add(TableFallbackWarning("income tax", year, taxYear.Value));
+                var bands = await context.TaxBrackets.AsNoTracking()
+                    .Where(t => t.IsActive && !t.IsDeleted && t.CountryId == countryId && t.Year == taxYear.Value)
+                    .OrderBy(t => t.MinIncome)
+                    .Select(t => new PayrollCalculator.TaxBand(t.MinIncome, t.MaxIncome, t.TaxRate, t.DropsAboveIncome))
+                    .ToListAsync(ct);
+                var exemption = await context.TaxYearSettings.AsNoTracking()
+                    .Where(s => s.IsActive && !s.IsDeleted && s.CountryId == countryId && s.Year == taxYear.Value)
+                    .Select(s => (decimal?)s.AnnualPersonalExemption)
+                    .FirstOrDefaultAsync(ct) ?? 0m;
+                tax = new PayrollCalculator.TaxTable(exemption, bands);
+            }
+
+            if (salary.IsSocialInsuranceEnabled)
+            {
+                var rate = await context.SocialInsuranceRates.AsNoTracking()
+                    .Where(r => r.IsActive && !r.IsDeleted && r.CountryId == countryId && r.Year <= year)
+                    .OrderByDescending(r => r.Year)
+                    .Select(r => new { r.Year, r.MinSalaryBase, r.MaxSalaryBase })
+                    .FirstOrDefaultAsync(ct);
+                if (rate is not null)
+                {
+                    if (rate.Year != year) warnings.Add(TableFallbackWarning("social insurance limits", year, rate.Year));
+                    limits = new PayrollCalculator.InsuranceLimits(rate.MinSalaryBase, rate.MaxSalaryBase);
+                }
+            }
+        }
+
+        const int monthDays = 30;
+        var input = new PayrollCalculator.Input
+        {
+            PeriodDays = monthDays,
+            Segments = new[]
+            {
+                new PayrollCalculator.SalarySegment(
+                    salary.BasicSalary,
+                    monthDays,
+                    salary.Allowances.Where(a => !a.IsDeleted)
+                        .Select(a => new PayrollCalculator.AllowanceLine(a.NameAr, a.NameEn, a.Amount, a.IsPercentage,
+                            a.PercentageValue, a.IsTaxable, a.IsSubjectToInsurance))
+                        .ToList(),
+                    salary.Deductions.Where(d => !d.IsDeleted)
+                        .Select(d => new PayrollCalculator.DeductionLine(d.NameAr, d.NameEn, d.Amount, d.IsPercentage,
+                            d.PercentageValue, d.IsRecurring, AppliesThisPeriod: false))
+                        .ToList())
+            },
+            DeductAbsence = false,
+            SocialInsuranceEnabled = salary.IsSocialInsuranceEnabled,
+            SocialInsuranceEmployeeRate = salary.SocialInsuranceEmployeeRate,
+            SocialInsuranceEmployerRate = salary.SocialInsuranceEmployerRate,
+            InsuranceLimits = limits,
+            Tax = tax
+        };
+
+        return (PayrollCalculator.Calculate(input), warnings);
+    }
+
     private static bool IsSuspended(Dictionary<Guid, List<(DateTime From, DateTime? To)>> suspensions, Guid employeeId, DateTime day) =>
         suspensions.TryGetValue(employeeId, out var periods) && periods.Any(p => p.From <= day && (p.To == null || day < p.To));
 }
