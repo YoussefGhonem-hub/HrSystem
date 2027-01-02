@@ -98,6 +98,27 @@ public static class ServicesRegistrationExtensions
                             context.Token = cookie;
                         }
                         return Task.CompletedTask;
+                    },
+                    // BUG-06 (QA sheet API-057, D-19): a closed account (terminated, resigned, deactivated) loses its
+                    // access token at once, not when the token expires. One primary-key lookup per request.
+                    OnTokenValidated = async context =>
+                    {
+                        var id = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                        if (!Guid.TryParse(id, out var userId))
+                        {
+                            context.Fail("The token has no user.");
+                            return;
+                        }
+
+                        var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+                        var active = await db.Users.AsNoTracking()
+                            .Where(u => u.Id == userId)
+                            .Select(u => (bool?)u.IsActive)
+                            .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+                        if (active != true)
+                        {
+                            context.Fail("The account is closed.");
+                        }
                     }
                 };
             });

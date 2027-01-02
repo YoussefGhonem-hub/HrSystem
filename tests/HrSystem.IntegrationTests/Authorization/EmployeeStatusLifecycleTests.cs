@@ -185,6 +185,27 @@ public sealed class EmployeeStatusLifecycleTests
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Theory]
+    [InlineData("terminate")]
+    [InlineData("deactivate")]
+    public async Task Closed_Account_Old_Access_Token_Is_Refused(string how)
+    {
+        // QA sheet API-057 / BUG-06 (D-19): the access token issued before the account was closed stops working at
+        // once, not when it expires.
+        var shared = await _sql.WorldAsync();
+        var (user, employee) = await AddEmployeeWithAccountAsync(shared);
+        var employeeClient = await shared.Api.AsAsync(user);
+        (await employeeClient.GetAsync("api/Payroll/my-payslips")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var hr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
+
+        var closed = how == "terminate"
+            ? await StatusProfileAsync(hr, employee.EmployeeId, EmployeeStatusIds.Terminated, null, "Misconduct")
+            : await hr.PostAsJsonAsync($"api/Users/{user.UserId}/deactivate", new { });
+        closed.StatusCode.Should().Be(HttpStatusCode.OK, await closed.Content.ReadAsStringAsync());
+
+        (await employeeClient.GetAsync("api/Payroll/my-payslips")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task Deactivate_Ends_Refresh()
     {
