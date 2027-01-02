@@ -200,6 +200,17 @@ public record LeaveRequestDto
     public DateTime? EndDate { get; init; }
     public Guid? ApprovedBy { get; init; }
     public DateTime? ApprovedDate { get; init; }
+
+    /// <summary>The leave type (Annual, Sick, Marriage...) so the dashboard does not show only "Vacation" (QA Web-082).</summary>
+    public RecentLeaveVacationDetailDto? VacationDetail { get; init; }
+}
+
+public record RecentLeaveVacationDetailDto
+{
+    public Guid VacationTypeId { get; init; }
+    public string VacationTypeName { get; init; } = string.Empty;
+    public string VacationTypeNameEn { get; init; } = string.Empty;
+    public string VacationTypeNameAr { get; init; } = string.Empty;
 }
 
 public class GetOrganizationAdminDashboardQueryHandler
@@ -713,7 +724,14 @@ public class GetOrganizationAdminDashboardQueryHandler
                 StartDate = r.StartDate,
                 EndDate = r.EndDate,
                 ApprovedBy = r.ApprovedBy,
-                ApprovedDate = r.ApprovedDate
+                ApprovedDate = r.ApprovedDate,
+                VacationDetail = r.VacationDetail == null ? null : new RecentLeaveVacationDetailDto
+                {
+                    VacationTypeId = r.VacationDetail.VacationTypeId,
+                    VacationTypeName = r.VacationDetail.VacationType.NameEn,
+                    VacationTypeNameEn = r.VacationDetail.VacationType.NameEn,
+                    VacationTypeNameAr = r.VacationDetail.VacationType.NameAr
+                }
             })
             .ToListAsync(cancellationToken);
 
