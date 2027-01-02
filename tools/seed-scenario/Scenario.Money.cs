@@ -66,6 +66,14 @@ public sealed partial class Scenario
             _facts["loanE07"] = loan?["id"]?.GetValue<string>();
         });
 
+        // Case 14: HR dismisses him at the end of his last working day (status Terminated from that day, D-19).
+        On(LastWorkingDayE14, 18, 0, "case 14 dismissed", () => api.PostFormAsync($"Employees/{_a.Users["e14"].EmployeeId}/status-profile", hr1,
+            new Dictionary<string, object?>
+            {
+                ["EmployeeId"] = _a.Users["e14"].EmployeeId, ["StatusId"] = "00000000-0000-0000-0008-000000000005",
+                ["StatusReason"] = "Dismissed (seed)", ["StatusEffectiveDate"] = D(LastWorkingDayE14)
+            }, "case 14 dismissal"));
+
         // Payroll: M1 paid on M2's first day, M2 paid on M3's first day, M3 generated on R and left open.
         On(m2, 10, 0, "payroll M1", () => RunPayrollAsync(_a, oa, M(1), pay: true));
         On(m3, 10, 0, "payroll M2", () => RunPayrollAsync(_a, oa, M(2), pay: true));

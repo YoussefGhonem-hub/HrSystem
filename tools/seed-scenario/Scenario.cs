@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace HrSystem.SeedScenario;
 
-/// <summary>One person of the scenario: a staff account or one of company A's twelve cases.</summary>
+/// <summary>One person of the scenario: a staff account or one of company A's fourteen cases.</summary>
 public sealed record Person(
     string Key, int Case, string FirstEn, string LastEn, string FirstAr, string LastAr, string Role, int Branch,
     string Department, string Job, DateOnly Hire, decimal? Basic, string? Manager, string State, string Sees)

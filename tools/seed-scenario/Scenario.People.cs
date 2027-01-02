@@ -25,7 +25,7 @@ public sealed partial class Scenario
         ["nameAr"] = ar, ["nameEn"] = en, ["isRecurring"] = true, ["amount"] = amount, ["isPercentage"] = false
     };
 
-    /// <summary>Company A: four staff accounts and the twelve cases (EXPECTED.md has the numbers).</summary>
+    /// <summary>Company A: four staff accounts and the fourteen cases (EXPECTED.md has the numbers).</summary>
     public IReadOnlyList<Person> PeopleA()
     {
         var m1 = M(1);
@@ -71,6 +71,10 @@ public sealed partial class Scenario
             new("e12", 12, "Lamia", "NoPayroll", "لمياء", "بدون-مرتب", "Employee", 1, "Technology", "Engineer", m1.AddYears(-1), null, "dm2",
                 "case 12: added by the HR specialist without salary or account (BUG-02), account given by the HR manager; no salary, no bank; attendance entered by HR", "empty payroll states")
             { BankAccount = false },
+            new("e13", 13, "Mona", "Away", "منى", "الغايبة", "Employee", 1, "Sales", "Accountant", m1.AddYears(-2), 15000m, "dm1",
+                "case 13: worked M1 and M2, absent without permission on every M3 working day (QA sheet API-045)", "a whole month of absence and a payslip with nothing to pay"),
+            new("e14", 14, "Nader", "Dismissed", "نادر", "المفصول", "Employee", 1, "Sales", "Accountant", m1.AddYears(-3), 9000m, "dm1",
+                "case 14: dismissed by HR on M3 working day 15 (status Terminated, no settlement yet); account closed (QA sheet API-057, D-19)", "cannot sign in, old token and refresh token refused"),
         ];
     }
 

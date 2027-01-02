@@ -25,6 +25,9 @@ public sealed partial class Scenario
         }
     }
 
+    /// <summary>Case 14's last working day: M3 working day 15, the day HR dismisses him.</summary>
+    public DateOnly LastWorkingDayE14 => WorkingDay(M(3), 15);
+
     private async Task LoadRequestTypesAsync(Company c, string who)
     {
         var e = c.Users[who];
@@ -86,6 +89,7 @@ public sealed partial class Scenario
             {
                 if (d < p.Hire || !IsWorkingDay(d)) continue;
                 if (p.Key == "e09" && d > LastWorkingDayE09) continue;
+                if (p.Key == "e14" && d > LastWorkingDayE14) continue;
                 var wd = WorkingDayIndex(d);
                 var month = d.Month == M(1).Month ? 1 : d.Month == M(2).Month ? 2 : d.Month == M(3).Month ? 3 : 4;
                 var day = d;
@@ -96,6 +100,8 @@ public sealed partial class Scenario
                         break;
                     case "e03" when wd is 8 or 9:
                         break; // absent, no permission
+                    case "e13" when month >= 3:
+                        break; // absent the whole of M3, no permission (API-045)
                     case "e04" when month == 2 && wd is >= 11 and <= 15:
                         break; // approved annual leave
                     case "e01" when month == 3 && wd == 12:

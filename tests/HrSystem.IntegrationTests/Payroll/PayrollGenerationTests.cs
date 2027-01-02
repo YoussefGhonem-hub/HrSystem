@@ -58,6 +58,22 @@ public sealed class PayrollGenerationTests
     }
 
     [Fact]
+    public async Task Absent_Every_Working_Day_Deducts_The_Whole_Basic()
+    {
+        // QA sheet API-045: no attendance record at all for the month (not one punch) must not pay the full salary.
+        var shared = await _sql.WorldAsync();
+        var org = await PayrollOrgAsync(shared);
+        await AddSalaryAsync(shared, org, 15_000, new DateTime(2020, 1, 1), insurance: true);
+
+        var payslip = await GenerateAsync(shared, org);
+
+        payslip.AbsentDays.Should().Be(22, "every Sunday–Thursday of November 2026");
+        payslip.PayslipDeductions.Single(d => d.DeductionNameEn == "Absence Deduction").Amount.Should().Be(15_000);
+        payslip.IncomeTax.Should().Be(0, "nothing is left to tax");
+        payslip.NetSalary.Should().Be(0, "a month of absence pays nothing");
+    }
+
+    [Fact]
     public async Task Generate_MidPeriod_Does_Not_Deduct_Future_Days()
     {
         var shared = await _sql.WorldAsync();

@@ -24,7 +24,7 @@ It uses the Testing environment: no Hangfire (the seeder runs the jobs itself on
 ## What it builds
 
 - One SuperAdmin (`superadmin@seed.test`).
-- Company A `SEEDA` (PROFESSIONAL): 2 branches, 4 departments, job titles, morning and night shifts, public holidays, an OrganizationAdmin, an HR manager per branch, an HR specialist, 2 department managers and 12 employees, one case each (see `PeopleA()` in `Scenario.People.cs`).
+- Company A `SEEDA` (PROFESSIONAL): 2 branches, 4 departments, job titles, morning and night shifts, public holidays, an OrganizationAdmin, an HR manager per branch, an HR specialist, 2 department managers and 14 employees, one case each (see `PeopleA()` in `Scenario.People.cs`).
 - Company B `SEEDB` (BASIC): admin, HR manager, manager and 3 employees (for isolation checks).
 - Sign-in states: an account that must change its password, a deactivated account, a company whose trial ended, a company whose subscription ended.
 - A day-by-day replay from M1 to R: punches, HR manual attendance, requests of all 8 types in every state, the attendance job each morning, payroll for M1 and M2 (paid) and M3 (open), a loan, a resignation with its final settlement, documents, assets, goals, KPIs, reviews, invoices and notifications.
