@@ -206,6 +206,45 @@ public sealed class FinalSettlementTests
             .CountAsync(t => t.EmployeeId == org.EmployeeId && t.ReferenceType == "FinalSettlement"))).Should().Be(2);
     }
 
+    // BUG-04: a balance of a year after the last working day (made by the January job before the approval)
+    // is not encashed and stays open after the settlement.
+    [Fact]
+    public async Task Settlement_Approval_Closes_Balances_Of_Years_After_The_Last_Day_Without_Paying_Them()
+    {
+        var (shared, org, _, hr) = await SetupAsync();
+        await AddLeaveAsync(shared, org, 10, paid: true);
+        var laterIds = await Query(shared, async db =>
+        {
+            var ids = new List<Guid>();
+            foreach (var paid in new[] { true, false })
+            {
+                var type = new VacationType { NameEn = paid ? "Annual next" : "Unpaid next", NameAr = paid ? "سنوية تالية" : "بدون أجر تالية", IsPaid = paid, TenantId = org.OrganizationId };
+                db.VacationTypes.Add(type);
+                var balance = new EmployeeLeaveBalance
+                {
+                    EmployeeId = org.EmployeeId, VacationTypeId = type.Id, Year = LastDay.Year + 1, AllocatedDays = 21,
+                    TenantId = org.OrganizationId, BranchId = org.BranchId
+                };
+                db.EmployeeLeaveBalances.Add(balance);
+                ids.Add(balance.Id);
+            }
+            await db.SaveChangesAsync();
+            return ids;
+        });
+
+        var draft = await DataAsync(await hr.PostAsJsonAsync("api/final-settlements", Body(org)));
+        draft.GetProperty("leaveEncashmentDays").GetDecimal().Should().Be(10m, "only the last working day's year is encashed");
+        await DataAsync(await hr.PostAsync($"api/final-settlements/{draft.GetProperty("id").GetGuid()}/approve", null));
+
+        var later = await Query(shared, db => db.EmployeeLeaveBalances.IgnoreQueryFilters().Where(b => laterIds.Contains(b.Id)).ToListAsync());
+        later.Should().HaveCount(2);
+        later.Select(b => b.CalculateAvailableDays()).Should().AllSatisfy(d => d.Should().Be(0, "no balance stays open after the employment ends"));
+        var notes = await Query(shared, db => db.EmployeeLeaveTransactions.IgnoreQueryFilters()
+            .Where(t => t.EmployeeId == org.EmployeeId && t.ReferenceType == "FinalSettlement" && t.Year == LastDay.Year + 1)
+            .Select(t => t.Notes).ToListAsync());
+        notes.Should().HaveCount(2).And.AllSatisfy(n => n.Should().Contain("not paid"));
+    }
+
     [Fact]
     public async Task Settlement_Override_OA_Only_Audited_Paid_Immutable_Employee_Sees_After_Paid()
     {

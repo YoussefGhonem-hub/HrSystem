@@ -236,6 +236,33 @@ public class ApproveFinalSettlementCommandHandler(ApplicationDbContext context, 
                 });
             }
 
+            // BUG-04: balances of the years after the last working day (the January job may have made next year's
+            // before this approval) are not encashed: they close too, so no balance stays open after the employment.
+            var later = await context.EmployeeLeaveBalances
+                .Where(b => !b.IsDeleted && b.EmployeeId == employee.Id && b.Year > s.LastWorkingDate.Year)
+                .ToListAsync(ct);
+            foreach (var balance in later)
+            {
+                var available = balance.CalculateAvailableDays();
+                if (available <= 0) continue;
+                balance.ManualAdjustmentDays -= available;
+                context.EmployeeLeaveTransactions.Add(new EmployeeLeaveTransaction
+                {
+                    EmployeeLeaveBalanceId = balance.Id,
+                    EmployeeId = employee.Id,
+                    VacationTypeId = balance.VacationTypeId,
+                    Year = balance.Year,
+                    TransactionType = LeaveTransactionType.Adjustment,
+                    DaysChanged = -available,
+                    BalanceAfter = 0,
+                    ReferenceType = "FinalSettlement",
+                    ReferenceId = s.Id,
+                    Notes = "Closed by the final settlement: after the last working day, not paid",
+                    TenantId = balance.TenantId,
+                    BranchId = balance.BranchId
+                });
+            }
+
             s.Status = FinalSettlementStatus.Approved;
             s.ApprovedBy = CurrentUser.Id;
             s.ApprovedAt = DateTime.UtcNow;
