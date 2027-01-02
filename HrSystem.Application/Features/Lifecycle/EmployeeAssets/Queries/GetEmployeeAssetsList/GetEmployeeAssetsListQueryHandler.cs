@@ -5,14 +5,20 @@ using HrSystem.Shared.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using HrSystem.Application.Common.Extensions;
+using Storage.AWS3.Services;
 
 namespace HrSystem.Application.Features.Lifecycle.EmployeeAssets.Queries.GetEmployeeAssetsList;
 
 public class GetEmployeeAssetsListQueryHandler : IRequestHandler<GetEmployeeAssetsListQuery, ErrorOr<GenericResponse<PagedResult<EmployeeAssetListDto>>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IStorageService _storageService;
 
-    public GetEmployeeAssetsListQueryHandler(ApplicationDbContext context) => _context = context;
+    public GetEmployeeAssetsListQueryHandler(ApplicationDbContext context, IStorageService storageService)
+    {
+        _context = context;
+        _storageService = storageService;
+    }
 
     public async Task<ErrorOr<GenericResponse<PagedResult<EmployeeAssetListDto>>>> Handle(
         GetEmployeeAssetsListQuery request,
@@ -41,7 +47,7 @@ public class GetEmployeeAssetsListQueryHandler : IRequestHandler<GetEmployeeAsse
 
         var assets = await query.ToListAsync(cancellationToken);
 
-        var dtos = assets.Select(a => new EmployeeAssetListDto
+        var dtos = await assets.Select(a => new EmployeeAssetListDto
         {
             Id = a.Id,
             EmployeeId = a.EmployeeId,
@@ -55,7 +61,7 @@ public class GetEmployeeAssetsListQueryHandler : IRequestHandler<GetEmployeeAsse
             Value = a.Value,
             Condition = a.Condition,
             ImageUrl = a.ImageUrl
-        }).ToList();
+        }).WithImageLinksAsync(_storageService, cancellationToken);
 
         var pagedResult = new PagedResult<EmployeeAssetListDto>
         {
