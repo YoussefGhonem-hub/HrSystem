@@ -279,6 +279,9 @@ public record AttendanceCorrectionDetailDto
     public string? AttendanceCorrectionTypeName { get; init; }
     public DateTime AttendanceDate { get; init; }
     public TimeSpan CorrectedTime { get; init; }
+    /// <summary>QA Web-054: the employee's reason and notes, so clients never show the raw description lines.</summary>
+    public string? Reason { get; init; }
+    public string? Notes { get; init; }
 }
 #endregion
 

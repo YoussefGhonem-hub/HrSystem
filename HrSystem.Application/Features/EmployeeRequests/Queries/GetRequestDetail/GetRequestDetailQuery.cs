@@ -283,7 +283,9 @@ public class GetRequestDetailQueryHandler
             AttendanceCorrectionTypeId = correctionTypeId,
             AttendanceCorrectionTypeName = correctionTypeName,
             AttendanceDate = attendanceDate.Date,
-            CorrectedTime = correctedTime
+            CorrectedTime = correctedTime,
+            Reason = TryExtractDescriptionValue(description, "Reason", out var reason) ? reason : null,
+            Notes = TryExtractDescriptionValue(description, "Notes", out var notes) ? notes : null
         };
     }
 
