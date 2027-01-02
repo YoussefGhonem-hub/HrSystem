@@ -196,6 +196,50 @@ public sealed class AttendanceReportsAgreeTests
         lateDay.GetProperty("absentCount").GetInt32().Should().Be(1, "the HR user has no punch");
     }
 
+    // BUG-08: the attendance dashboard filtered by the caller's own branch for every role, so an organization admin
+    // saw one branch while the daily report and the org-admin dashboard showed the whole organization.
+    [Fact]
+    public async Task OrgAdmin_Attendance_Dashboard_Counts_Every_Branch_Like_The_Daily_Report()
+    {
+        var shared = await _sql.WorldAsync();
+        var org = await MonthOrgAsync(shared, MissingCheckoutPolicy.Present, role: RoleNames.OrganizationAdmin);
+        var secondBranchId = await AttendanceTestData.QueryAsync(shared, async db =>
+        {
+            var hq = await db.Branches.IgnoreQueryFilters().SingleAsync(b => b.Id == org.BranchId);
+            var other = new Branch
+            {
+                NameEn = hq.NameEn + " 2", NameAr = hq.NameAr + " 2", Code = hq.Code + "-2", OrganizationId = org.OrganizationId,
+                TenantId = org.OrganizationId, CountryId = hq.CountryId, TimeZone = hq.TimeZone, IsActive = true
+            };
+            other.BranchId = other.Id;
+            db.Branches.Add(other);
+            db.BranchWorkSchedules.Add(new BranchWorkSchedule
+            {
+                BranchId = other.Id, TenantId = org.OrganizationId, StartTime = new TimeSpan(9, 0, 0), EndTime = new TimeSpan(17, 0, 0),
+                GracePeriodLate = TimeSpan.FromMinutes(15), GracePeriodEarlyLeave = TimeSpan.FromMinutes(15),
+                MinimumFullDayHours = 6, MinimumHalfDayHours = 3, AbsentThresholdHours = 3,
+                IsBreakTimeDeducted = false, IsOvertimeEnabled = true, OvertimeStartsAfterHours = 8,
+                IsDefault = true, IsActive = true
+            });
+            await db.SaveChangesAsync();
+            return other.Id;
+        });
+        await TenantFixture.AddEmployeesToBranchAsync(shared.Factory, org.OrganizationId, secondBranchId, 2);
+        var admin = await shared.Api.AsAsync(org.Hr);
+
+        // Monday 2 November: in the first branch the employee worked and the admin has no punch; the two employees
+        // of the second branch have no punch either.
+        const string day = "2026-11-02";
+        var daily = (await DataAsync(admin, $"api/attendance-reports/daily?date={day}&pageSize=100"))
+            .GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("status").GetString()!).ToList();
+        daily.Count(s => s == "Absent").Should().Be(3);
+        daily.Count(s => s == "Present").Should().Be(1);
+
+        var dashboard = await DataAsync(admin, $"api/Attendance/dashboard?date={day}");
+        dashboard.GetProperty("absentToday").GetInt32().Should().Be(3, "the organization admin sees every branch");
+        dashboard.GetProperty("totalPresent").GetInt32().Should().Be(1);
+    }
+
     [Fact]
     public async Task Reports_Page_By_Employee_And_Exports_Hold_Everyone()
     {
@@ -235,9 +279,10 @@ public sealed class AttendanceReportsAgreeTests
         return JsonDocument.Parse(body).RootElement.GetProperty("data").Clone();
     }
 
-    private static async Task<MonthOrg> MonthOrgAsync(SharedWorld shared, MissingCheckoutPolicy policy, int? hiringDay = null)
+    private static async Task<MonthOrg> MonthOrgAsync(SharedWorld shared, MissingCheckoutPolicy policy, int? hiringDay = null,
+        string role = RoleNames.HRManager)
     {
-        var (orgId, hr) = await TenantFixture.AddOrganizationWithUserAsync(shared.Factory, role: RoleNames.HRManager);
+        var (orgId, hr) = await TenantFixture.AddOrganizationWithUserAsync(shared.Factory, role: role);
         var branchId = await AttendanceTestData.QueryAsync(shared, db => db.Branches.IgnoreQueryFilters()
             .Where(b => b.TenantId == orgId).Select(b => b.Id).SingleAsync());
         var employee = (await TenantFixture.AddEmployeesToBranchAsync(shared.Factory, orgId, branchId, 1))[0];

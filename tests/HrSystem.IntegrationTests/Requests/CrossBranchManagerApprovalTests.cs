@@ -100,6 +100,27 @@ public sealed class CrossBranchManagerApprovalTests
         (await StatusAsync(shared, requestId)).Should().Be(EmployeeRequestStatus.Pending);
     }
 
+    // BUG-08 (same mistake): the request inbox filtered the HR step by the caller's own branch for the organization
+    // admin too, so a request of another branch waiting for HR was missing from the admin's list although the
+    // admin may approve it.
+    [Fact]
+    public async Task Organization_Admin_Inbox_Lists_Requests_Of_Every_Branch_Waiting_For_HR()
+    {
+        var shared = await _sql.WorldAsync();
+        var report = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee, branch: 2);
+        var requestId = await RequestScopeTests.SeedFeedbackAsync(shared, report.EmployeeId!.Value, anonymous: false);
+
+        var admin = await shared.Api.AsAsync(shared.World.A.User(RoleNames.OrganizationAdmin));
+        var inbox = await DataAsync(await admin.GetAsync("api/EmployeeRequests/dashboard?pendingApprovalPageSize=200"));
+        inbox.GetProperty("pendingApprovalRequests").ToString().Should().Contain(requestId.ToString(),
+            "the organization admin approves requests of every branch");
+
+        var branchOneHr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager, branch: 1));
+        var hrInbox = await DataAsync(await branchOneHr.GetAsync("api/EmployeeRequests/dashboard?pendingApprovalPageSize=200"));
+        hrInbox.GetProperty("pendingApprovalRequests").ToString().Should().NotContain(requestId.ToString(),
+            "HR of a branch keeps to its own branch");
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────
 
     private static async Task<(TestUser Manager, TestUser Report)> CrossBranchTeamAsync(SharedWorld shared, string managerRole)

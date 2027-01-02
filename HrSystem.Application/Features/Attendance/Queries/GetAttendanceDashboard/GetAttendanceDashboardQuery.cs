@@ -34,7 +34,7 @@ public class GetAttendanceDashboardQueryHandler : IRequestHandler<GetAttendanceD
         var date = request.Date?.Date ?? await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
         var yesterday = date.AddDays(-1);
         var sameDayLastWeek = date.AddDays(-7);
-        var branchId = CurrentUser.BranchId;
+        var branchId = AttendanceReportScope.BranchFilter; // BUG-08: organization-wide roles see every branch
 
         var employeesQuery = _context.Employees.AsNoTracking()
             .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));

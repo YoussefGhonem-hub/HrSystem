@@ -98,7 +98,8 @@ public class GetMyDashboardRequestsQueryHandler
             .Where(r => !string.IsNullOrWhiteSpace(r))
             .ToArray();
         var employeeId = CurrentUser.EmployeeId;
-        var branchId = CurrentUser.BranchId;
+        // BUG-08: the organization admin (and super admin) take the HR step in every branch.
+        var branchId = CurrentUser.IsSuperAdmin || CurrentUser.IsOrganizationAdmin ? null : CurrentUser.BranchId;
 
         // Determine the effective role (highest privilege wins)
         var isHR = roles.Any(r => string.Equals(r, RoleNames.HRManager, StringComparison.OrdinalIgnoreCase))
