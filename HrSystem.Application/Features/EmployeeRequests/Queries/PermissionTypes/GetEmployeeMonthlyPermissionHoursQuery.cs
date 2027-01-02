@@ -28,9 +28,10 @@ public record EmployeeMonthlyPermissionHoursDto
     public decimal ApprovedHours { get; init; }
     public decimal PendingHours { get; init; }
     public decimal TotalUsedHours => ApprovedHours + PendingHours;
-    public decimal RemainingHours => MaxHoursPerMonth.HasValue 
-        ? Math.Max(0, MaxHoursPerMonth.Value - TotalUsedHours) 
-        : decimal.MaxValue;
+    /// <summary>Null when the type has no monthly limit (QA API-058: never decimal.MaxValue).</summary>
+    public decimal? RemainingHours => MaxHoursPerMonth.HasValue
+        ? Math.Max(0, MaxHoursPerMonth.Value - TotalUsedHours)
+        : null;
     public bool HasMonthlyLimit => MaxHoursPerMonth.HasValue;
 }
 
