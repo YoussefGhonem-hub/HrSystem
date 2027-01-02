@@ -153,6 +153,34 @@ public sealed class PayrollIntegrityTests
         after.NetSalary.Should().Be(payslip.NetSalary + 300);
     }
 
+    // QA sheet API-052: a loan ending in July was still a pending disbursement for August.
+    [Fact]
+    public async Task Pending_Disbursements_Stop_After_The_Loan_End_Month()
+    {
+        var shared = await _sql.WorldAsync();
+        var org = await PayrollOrgAsync(shared, deductAbsence: false);
+        var hr = await shared.Api.AsAsync(org.Hr);
+        var created = await hr.PostAsJsonAsync("api/Loans", new
+        {
+            employeeId = org.EmployeeId, loanName = "Ends July", totalAmount = 2_000, monthlyDeduction = 1_000, installmentMonths = 2,
+            startDate = "2027-06-01"
+        });
+        created.StatusCode.Should().Be(HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
+
+        async Task<int> PendingAsync(int month)
+        {
+            var response = await hr.GetAsync($"api/Loans/pending-disbursements?month={month}&year=2027");
+            var body = await response.Content.ReadAsStringAsync();
+            response.StatusCode.Should().Be(HttpStatusCode.OK, body);
+            return System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("data").GetArrayLength();
+        }
+
+        (await PendingAsync(5)).Should().Be(0, "the loan starts in June");
+        (await PendingAsync(6)).Should().Be(1);
+        (await PendingAsync(7)).Should().Be(1, "July is the last installment month");
+        (await PendingAsync(8)).Should().Be(0, "the loan ended in July");
+    }
+
     [Fact]
     public async Task Loan_Validator_Installments_Must_Cover_Total()
     {
