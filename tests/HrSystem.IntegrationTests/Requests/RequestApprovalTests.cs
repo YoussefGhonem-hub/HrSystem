@@ -292,6 +292,33 @@ public sealed class RequestApprovalTests
         (await LoadAsync(shared, requestId)).Status.Should().Be(EmployeeRequestStatus.Pending);
     }
 
+    [Fact]
+    public async Task A_Decided_Request_Cannot_Be_Approved_Or_Rejected_Again()
+    {
+        // QA Mobile-003: approve / reject stayed on requests already approved or rejected. The screens hide them
+        // (ApprovalRules on mobile); the server is the authority and refuses a second decision either way.
+        var shared = await _sql.WorldAsync();
+        var hr = await shared.Api.AsAsync(shared.World.A.User(RoleNames.HRManager));
+
+        foreach (var first in new[] { true, false })
+        {
+            var owner = await TenantFixture.AddUserAsync(shared.Factory, shared.World.A, RoleNames.Employee);
+            var requestId = await SeedOvertimeAsync(shared, owner.EmployeeId!.Value);
+            var decision = await hr.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval", new { isApproved = first, comments = "First decision" });
+            decision.StatusCode.Should().Be(HttpStatusCode.OK, await decision.Content.ReadAsStringAsync());
+            var decided = first ? EmployeeRequestStatus.Approved : EmployeeRequestStatus.Rejected;
+
+            foreach (var again in new[] { true, false })
+            {
+                var second = await hr.PostAsJsonAsync($"api/EmployeeRequests/{requestId}/approval", new { isApproved = again, comments = "Second decision" });
+                second.StatusCode.Should().Be(HttpStatusCode.BadRequest, $"{decided} then isApproved={again}");
+                (await second.Content.ReadAsStringAsync()).Should().Contain("current status");
+            }
+
+            (await LoadAsync(shared, requestId)).Status.Should().Be(decided);
+        }
+    }
+
     private static Task<decimal> UsedDaysAsync(SharedWorld shared, Guid employeeId, Guid vacationTypeId, int year) =>
         QueryAsync(shared, db => db.EmployeeLeaveBalances.IgnoreQueryFilters()
             .Where(b => b.EmployeeId == employeeId && b.VacationTypeId == vacationTypeId && b.Year == year)
