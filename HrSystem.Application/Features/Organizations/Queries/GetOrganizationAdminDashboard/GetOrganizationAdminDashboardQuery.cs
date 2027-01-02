@@ -1,5 +1,8 @@
 using ErrorOr;
 using HrSystem.Application.Common.PaginatedList;
+using HrSystem.Application.Common.Time;
+using HrSystem.Application.Features.Attendance.Common;
+using HrSystem.Application.Features.Attendance.Queries.Reports;
 using HrSystem.Domain.Enums;
 using HrSystem.Infrustructure.Persistence;
 using HrSystem.Shared.Common;
@@ -203,10 +206,12 @@ public class GetOrganizationAdminDashboardQueryHandler
     : IRequestHandler<GetOrganizationAdminDashboardQuery, ErrorOr<GenericResponse<OrganizationAdminDashboardDto>>>
 {
     private readonly ApplicationDbContext _context;
+    private readonly IClock _clock;
 
-    public GetOrganizationAdminDashboardQueryHandler(ApplicationDbContext context)
+    public GetOrganizationAdminDashboardQueryHandler(ApplicationDbContext context, IClock clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<ErrorOr<GenericResponse<OrganizationAdminDashboardDto>>> Handle(
@@ -219,7 +224,8 @@ public class GetOrganizationAdminDashboardQueryHandler
             return Error.Forbidden(description: "No organization context");
         }
 
-        var date = request.Date?.Date ?? DateTime.UtcNow.Date;
+        // API-065: the branch's today, like the attendance dashboard (not the UTC date).
+        var date = request.Date?.Date ?? await AttendanceReportScope.TodayAsync(_context, _clock, cancellationToken);
         var year = date.Year;
         var scopedEmployeeIds = await ResolveScopedEmployeeIds(cancellationToken);
 
@@ -556,19 +562,38 @@ public class GetOrganizationAdminDashboardQueryHandler
         }
 
         var totalRecords = await attendanceQuery.CountAsync(cancellationToken);
-        var presentCount = await attendanceQuery.CountAsync(a => a.StatusId == AttendanceStatusIds.Present, cancellationToken);
-        var explicitAbsent = await attendanceQuery.CountAsync(a => a.StatusId == AttendanceStatusIds.Absent, cancellationToken);
-        var onLeaveCount = await attendanceQuery.CountAsync(a => a.StatusId == AttendanceStatusIds.OnLeave, cancellationToken);
-        var lateCount = await attendanceQuery.CountAsync(a => a.IsLate, cancellationToken);
 
-        // Employees with no record today are implicitly absent.
+        // API-065 / ATT-11: the day of each active employee comes from the attendance ledger, so weekends, holidays
+        // and approved leave are never absences, and the counts match the attendance dashboard and the daily report.
+        // (It counted every active employee without a record as absent, on a weekend too.)
         var activeEmployeesQuery = _context.Employees.AsNoTracking()
-            .Where(e => e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation);
+            .Where(e => !e.IsDeleted && (e.StatusId == EmployeeStatusIds.Active || e.StatusId == EmployeeStatusIds.Probation));
         if (scopedEmployeeIds is not null)
             activeEmployeesQuery = activeEmployeesQuery.Where(e => scopedEmployeeIds.Contains(e.Id));
-        var totalActive = await activeEmployeesQuery.CountAsync(cancellationToken);
-        var employeesWithRecordToday = await attendanceQuery.Select(a => a.EmployeeId).Distinct().CountAsync(cancellationToken);
-        var absentCount = explicitAbsent + Math.Max(0, totalActive - employeesWithRecordToday);
+        var ledgerEmployees = await activeEmployeesQuery
+            .Select(e => new AttendanceLedger.Employee(e.Id, e.BranchId, e.HiringDate, e.TerminationDate))
+            .ToListAsync(cancellationToken);
+        var ledger = await AttendanceLedger.BuildAsync(_context, _clock, ledgerEmployees, date, date, cancellationToken);
+        int presentCount = 0, absentCount = 0, onLeaveCount = 0, lateCount = 0;
+        foreach (var employee in ledgerEmployees)
+        {
+            var day = ledger.DayOf(employee.Id, date);
+            if (day is null) continue;
+            switch (day.Kind)
+            {
+                case AttendanceLedger.DayKind.Present:
+                case AttendanceLedger.DayKind.HalfDay:
+                    presentCount++;
+                    if (day.IsLate) lateCount++;
+                    break;
+                case AttendanceLedger.DayKind.Absent:
+                    absentCount++;
+                    break;
+                case AttendanceLedger.DayKind.Leave:
+                    onLeaveCount++;
+                    break;
+            }
+        }
 
         var dailySummary = new DailyAttendanceSummaryDto
         {

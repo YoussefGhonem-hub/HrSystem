@@ -171,6 +171,31 @@ public sealed class AttendanceReportsAgreeTests
         lateDay.GetProperty("lateArrivalToday").GetInt32().Should().Be(1);
     }
 
+    // QA sheet API-065: the org-admin dashboard counted every active employee without a record as absent, on a
+    // weekend, a holiday or an approved leave day too. It must give the same day counts as the attendance dashboard.
+    [Fact]
+    public async Task OrgAdmin_Dashboard_Day_Counts_Match_The_Attendance_Dashboard()
+    {
+        var shared = await _sql.WorldAsync();
+        var org = await MonthOrgAsync(shared, MissingCheckoutPolicy.Present);
+        var hr = await shared.Api.AsAsync(org.Hr);
+
+        async Task<JsonElement> On(int day) =>
+            (await DataAsync(hr, $"api/Organizations/dashboard/org-admin?date={Year}-{Month:D2}-{day:D2}"))
+                .GetProperty("attendanceAndLeave").GetProperty("dailyAttendanceSummary");
+
+        (await On(7)).GetProperty("absentCount").GetInt32().Should().Be(0, "Saturday is a weekend");
+        (await On(10)).GetProperty("absentCount").GetInt32().Should().Be(0, "the 10th is a branch holiday");
+        (await On(19)).GetProperty("absentCount").GetInt32().Should().Be(0, "the 19th is a recurring holiday");
+        var leaveDay = await On(16);
+        leaveDay.GetProperty("onLeaveCount").GetInt32().Should().Be(1);
+        leaveDay.GetProperty("absentCount").GetInt32().Should().Be(1, "only the HR user, not the employee on leave");
+        var lateDay = await On(5);
+        lateDay.GetProperty("presentCount").GetInt32().Should().Be(1);
+        lateDay.GetProperty("lateCount").GetInt32().Should().Be(1);
+        lateDay.GetProperty("absentCount").GetInt32().Should().Be(1, "the HR user has no punch");
+    }
+
     [Fact]
     public async Task Reports_Page_By_Employee_And_Exports_Hold_Everyone()
     {
