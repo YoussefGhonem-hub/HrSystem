@@ -62,6 +62,40 @@ public sealed class EmployeeCreateAndUserTests
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync());
     }
 
+    // QA sheet Web-009: the wizard sends no Amount for a percentage allowance or deduction; the salary keeps the
+    // percentage and the payslip pays it on the basic.
+    [Fact]
+    public async Task CreateEmployee_Percentage_Lines_Without_Amount_Are_Paid_On_The_Basic()
+    {
+        var shared = await _sql.WorldAsync();
+        var (hr, fields) = await WizardAsync(shared);
+        fields["JobInfo.HiringDate"] = "2026-10-01";
+        fields["Payroll.EffectiveDate"] = "2026-10-01";
+        fields["Payroll.Allowances[0].NameEn"] = "Housing";
+        fields["Payroll.Allowances[0].NameAr"] = "سكن";
+        fields["Payroll.Allowances[0].IsPercentage"] = "true";
+        fields["Payroll.Allowances[0].PercentageValue"] = "10";
+        fields["Payroll.Deductions[0].NameEn"] = "Union";
+        fields["Payroll.Deductions[0].NameAr"] = "نقابة";
+        fields["Payroll.Deductions[0].IsRecurring"] = "true";
+        fields["Payroll.Deductions[0].IsPercentage"] = "true";
+        fields["Payroll.Deductions[0].PercentageValue"] = "5";
+
+        var created = await hr.PostAsync("api/Employees/full", Form(fields));
+        var body = await created.Content.ReadAsStringAsync();
+        created.StatusCode.Should().Be(HttpStatusCode.OK, body);
+        var employeeId = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("data").GetProperty("id").GetGuid();
+
+        var run = await hr.PostAsJsonAsync("api/Payroll/generate-payslips", new { month = 11, year = 2026, employeeId });
+        run.StatusCode.Should().Be(HttpStatusCode.OK, await run.Content.ReadAsStringAsync());
+
+        var payslip = await WithDbAsync(shared, db => db.Payslips.IgnoreQueryFilters()
+            .Include(p => p.PayslipAllowances).Include(p => p.PayslipDeductions)
+            .SingleAsync(p => p.EmployeeId == employeeId && !p.IsDeleted));
+        payslip.PayslipAllowances.Single(a => a.AllowanceNameEn == "Housing").Amount.Should().Be(1_000m, "10% of 10,000");
+        payslip.PayslipDeductions.Single(d => d.DeductionNameEn == "Union").Amount.Should().Be(500m, "5% of 10,000");
+    }
+
     [Fact]
     public async Task NationalId_Longer_Than_Column_Returns_400_Not_500()
     {
